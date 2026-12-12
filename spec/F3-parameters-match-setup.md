@@ -502,7 +502,6 @@ Origin: GDD §23
 A setup is the set of values from which match setup makes the start of one match. It holds exactly these setup values, each under its name. `player_count` is a whole number. `player_kinds` is a list of names, each of which is `human` or `computer`. `teams` is a list of whole numbers. `map_kind` is the name `symmetric` or the name `balanced`. `map_width` is a whole number of cells along a row; on a map whose odd rows are one cell shorter than its even rows, it is the number of cells of an even row, and W-TERRAIN.024 of `W1-terrain.md` states which maps have such rows. `map_height` is a whole number of rows. `map_number` is a whole number. `seed` is a whole number. `match_speed` is one of the names `first`, `second`, `third` and `fourth`. `pause_orders` is the name `refused` or the name `allowed`. `recorded_messages` is one of the names `none`, `all` and `public`. `surrendered_player` is the name `neutral` or the name `computer`. `parameter_changes` is a list of pairs, each of two texts (F-PARAM.005). A whole number is a whole number of F-FIX.001. Match setup rejects a setup (F-SETUP.003) that lacks one of these setup values, that holds a value under another name, or that holds under one of these names a value that this rule does not allow. `N1-protocol-server-bridge.md` states who sends a setup to the server and in which form; a match file holds a setup under its key `setup`. `refused`, `none` and `neutral` are the values that a setup holds where no person has chosen another. In every form, these are values that this rule does not allow: a name that stands more than once in the setup; and, in a place where this rule names a whole number, a number above the largest whole number, a number below the smallest whole number, a number with a decimal point, and a text.
 
 Origin: GDD §5.8
-Question: Q-GEN-081
 
 ### F-SETUP.002
 
@@ -527,8 +526,6 @@ Origin: GDD §5.8
 Match setup rejects a setup (F-SETUP.003) if one of these holds. (a) `map_width` is below param:map.size.side_min or above param:map.size.side_max. (b) `map_height` is below param:map.size.side_min or above param:map.size.side_max. (c) `map_number` is below 0. (d) `seed` is below 0. (e) `map_kind` is `symmetric`, `player_count` equals the count of shares that a half turn around the centre of the map makes, which is two, and `map_height` is an odd number. (f) `map_kind` is `symmetric`, `player_count` equals the count of shares that the mirror across the middle row and the mirror across the middle column make together, which is four, and `map_height` is an even number. (g) `map_kind` is `symmetric`, and `player_count` equals neither of the two counts of the parts (e) and (f). A symmetric map for two players has full rows and is made equal by the half turn, which needs an even number of rows; a symmetric map for four players has odd rows that are one cell shorter (W-TERRAIN.024) and is made equal by both mirrors, and the mirror across the middle row then needs an odd number of rows (§3.2). §3.2 names a symmetric map for no other count of players, so a match of another count of players is played on a balanced map. The width and the height are checked apart from each other, and the parts (e), (f) and (g) read no width: every pair of a width and a height within the limits of the parts (a) and (b) is accepted unless part (e), (f) or (g) rejects the setup. A balanced map accepts every height within these limits, whatever the count of players. The rule needs param:map.size.side_min and param:map.size.side_max as whole numbers (F-FIX.021): in part (a) each is a count of cells along a row, and in part (b) a count of rows. If param:map.size.side_min is above param:map.size.side_max, the parts (a) and (b) reject every setup.
 
 Origin: GDD §3.2
-Question: Q-W1-007
-Question: Q-GEN-081
 
 ### F-SETUP.006
 
@@ -553,7 +550,6 @@ Origin: GDD §5.8
 Each player of a match holds a cooperation level toward each other player of the match, in `match.cooperation`. The cooperation levels are `war`, `alliance` and `shared_ground`, in ascending order. The level in force between two different players is the lower of the two levels that they hold toward each other. Two different players of a match are teammates if the level in force between them is `alliance` or `shared_ground`. A player is an enemy of every player of the match that is neither that player itself nor a teammate of it. The team of a player is the player together with its teammates. A rule of another rule file that names teammates, enemies or a team reads `match.cooperation` in this way. The rules by which a player raises or lowers a cooperation level during the match are rules of `S5-zone-victory.md`.
 
 Origin: GDD §5.8
-Question: Q-GEN-060
 
 ### F-SETUP.010
 
@@ -610,7 +606,6 @@ Origin: GDD §23
 A scaled duration is the duration of one of these activities, and of no other. This rule names the entries of the parameter file that state such a duration or from which a rule forms one; it reads no value of them. (a) The digging of a prism of soil and the mining of a prism of stone, of metal ore or of time crystal: `excavation.soil.prism_time`, `excavation.stone.prism_time`, `excavation.ore.prism_time`, `excavation.crystal.prism_time`. (b) The building and the raising of a structure by workers; the parameter file has no entry for these durations yet. (c) The recruiting of a worker or of a spy and the producing of a soldier: `worker.production.time`, `soldier.melee.production_time`, `soldier.ranged.production_time`, `soldier.magic.production_time`, `spy.production.time`. (d) Forging: `unit.forge.soldier_time`. (e) The research of one item: `research.item.time`. (f) The building of a glider: `glider.build.time`. (g) The growth of a tree to its harvest age: `forest.growth.harvest_time`. (h) The time between two timber bonuses of a permaculture farm: `farm.permaculture.timber_interval`. (i) The merging of units in the field and the splitting of a unit, whose durations a rule forms from the forging time with `unit.merge.field_time_factor` and `unit.split.merge_time_divisor`. (j) The repairing of a structure by workers, whose duration a rule forms with `structure.wall.repair_time_factor`. (k) The recycling of a structure; the parameter file has no entry for this duration yet. (l) The elimination countdown: `match.elimination.countdown_time`. (m) The drying of mud: `water.mud.drying_time`. (n) The times of the market: the time after which a trade offer ends, `trade.offer.time`; the time for which the price factors of a trade embargo hold, `trade.broken_deal.price_time`; the time within which a trade embargo is declared, `trade.embargo.right_time`; and the time of the lock of a trade embargo, `trade.embargo.lock_time`. A duration of one of these activities is a scaled duration also where a rule forms it by multiplying or dividing another duration by a quantity that is no duration, whether or not that other duration is a scaled duration. The duration of every other activity is no scaled duration, also where a rule forms it from a scaled duration: the rule then takes the scaled duration as the parameter set of the match states it, with no division by the speed factor. The healing time, which a rule forms with `unit.heal.time_percent` from the time to recruit or to produce a unit, is such a duration.
 
 Origin: GDD §5.8
-Question: Q-F3-020
 
 ### F-SETUP.019
 
@@ -641,7 +636,6 @@ Origin: GDD §5.8
 In `step_commands`, a command `surrender` of a player whose `match.surrendered` and `match.computer_played` are both false sets one of the two values of that player to true: `match.surrendered` if `setup.surrendered_player` is `neutral`, and `match.computer_played` if it is `computer` (F-SETUP.044). A command `surrender` of a player of whom one of the two values is true is rejected: no state value changes. Both are values of the reversible state, so a rewind to a tick before the command restores the value false. The rule that eliminates a player whose `match.surrendered` is true is a rule of `S5-zone-victory.md`.
 
 Origin: GDD §5.8
-Question: Q-F3-019
 
 ### F-SETUP.024
 
@@ -654,7 +648,6 @@ Origin: GDD §5.8
 In `step_commands`, a command `pause` that F-SETUP.024 does not reject does one of two things. If `match.pause_ordered` is false, the command sets `match.pause_ordered` to true and `match.pause_player` to the player number of the command. If `match.pause_ordered` is true, the pause is queued: the player number of the command is added to the end of `match.pause_queue`. A player whose pause is ordered or queued in this tick can queue a further pause in the same tick.
 
 Origin: GDD §5.8
-Question: Q-F3-021
 
 ### F-SETUP.026
 
@@ -673,14 +666,12 @@ Origin: GDD §5.8
 Directly after `step_snapshot` of a tick that is not a replayed tick has ended, before the reading of F-SNAP.009 and before the server receives a waiting command (F-TICK.034), the server reads `match.paused`, outside a step. If the value is false, nothing follows from the reading. If the value is true, a pause starts at this moment (F-SETUP.049), and the match is paused: the server computes no tick until this pause and every queued pause have ended (F-SETUP.029, F-SETUP.049). The reading of F-SNAP.009 follows the reading that finds the value false, or the end of the last of these pauses. A rewind that was ordered in the tick is therefore carried out after the pause, and no pause follows that rewind: the server makes no further reading of `match.paused` before the next tick that is not a replayed tick has been computed. The reading changes no state value. While the match is paused, `sim.tick`, `match.clock` and every value of the reversible state keep their values, because no tick is computed. The match is also paused from the start of a pause of F-SETUP.047 to the end of that pause and of every queued pause. F-SETUP.036 states the server for which a pause ends at the moment at which it starts. `N2-player-views.md` states the notice that every player sees while the match is paused and `snapshot.rewind_pending` is true.
 
 Origin: GDD §5.8
-Question: Q-F3-015
 
 ### F-SETUP.029
 
 A pause of a server that is started with clients (F-SETUP.036) ends at the first of these moments. (a) The server handles a direct request `resume` that ends the pause (F-SETUP.033). (b) In a match whose count of human players (F-SETUP.007) is above 1: the real time of the pause is not below the pause time. (c) In a match whose count of human players is above 1: the connection of the client of the pause player (F-SETUP.049) ends; `N1-protocol-server-bridge.md` states when a connection ends. (d) The moment at which the pause starts, in the cases of part (a) of F-SETUP.049. The real time of the pause is counted from the start of the pause, in whole nanoseconds that have fully passed, with a clock of the operating system that never goes backwards; it is a whole number (F-FIX.001), limited as F-FIX.018 states. Each pause has a real time of its own. The server program holds the reading of the clock outside the library `crates/sim`: it is no state value, no rule of the simulation reads it, and F-STATE.003, which limits the changeable values of the simulation, does not hold for this value of the server program. The pause time in nanoseconds is the exact decimal text of param:match.pause.time_max in seconds, multiplied exactly by one thousand million, which is the count of nanoseconds of one second, rounded up to a whole number (F-FIX.007) and then limited as F-FIX.018 states; a parameter whose unit is `minutes` (F-PARAM.011) is first multiplied exactly by sixty. A pause time that is not above 0 ends the pause at its start, because the real time 0 is not below it. When a pause ends, F-SETUP.049 states what follows. The ending changes neither `match.paused` nor `match.pause_ordered`: `match.paused` stays true until F-SETUP.027 is evaluated in the next tick that is not a replayed tick. In a match with exactly one human player, the parts (b) and (c) end no pause.
 
 Origin: GDD §5.8
-Question: Q-F3-023
 
 ### F-SETUP.030
 
@@ -705,8 +696,6 @@ Origin: GDD §5.8
 The direct request `resume` has no argument. The client of every player of the match can send it. When the server handles a `resume` that F-SETUP.037 does not reject while the match is paused (F-SETUP.028), one of these follows. (a) In a match with exactly one human player, the pause ends (F-SETUP.029) if the sender is that human player, whichever player is the pause player (F-SETUP.049). (b) In a match with more than one human player, the pause ends if the sender is the pause player. (c) In a match with more than one human player, a sender that is a waiting player of the pause agrees to end the pause: the server adds the sender to the set of the players that have agreed and reports the event `pause_agreed` once to the view of each player of the match, in ascending order of the player numbers. If the sender is in the set already, nothing happens. (d) A `resume` of every other sender does nothing. A waiting player of a pause is a human player that is not the pause player, that no rule of `S5-zone-victory.md` has eliminated, whose `match.surrendered` and `match.computer_played` are false, and the connection of whose client lasts (`N1-protocol-server-bridge.md`). The pause ends when the count of its waiting players is above 0 and every waiting player is in the set. The server makes this comparison after each `resume` of part (c) and after each end of a connection during the pause. The server program holds the set outside the library `crates/sim`: it is no state value, no snapshot holds it, and F-STATE.003 does not hold for it; the set is empty when a pause starts (F-SETUP.049). When the server handles a `resume` while the match is not paused, nothing happens.
 
 Origin: GDD §5.8
-Question: Q-F3-017
-Question: Q-F3-022
 
 ### F-SETUP.034
 
@@ -737,7 +726,6 @@ Origin: GDD §5.8
 The server keeps the messages that `setup.recorded_messages` names, of the requests `message` that F-SETUP.037 does not reject. For `none` it keeps no message: after it has reported the events of a `message` (F-SETUP.034), the program holds neither the text nor a record that the message was sent. For `all` it keeps every message. For `public` it keeps every message whose `recipients` is `all`, and no other. A kept message holds the value that `sim.tick` has when the server handles the request, the player number of the sender, the name of its `recipients` and its text. A block set (F-SETUP.048) does not change which messages are kept. The server program holds the kept messages outside the library `crates/sim`: no state value holds a message, no snapshot holds one, a rewind removes none, and F-STATE.003 does not hold for them. `A3-saving-recordings-spectators.md` states the form in which a match recording holds the kept messages and who reads them, and `N2-player-views.md` states how every player sees the value of `setup.recorded_messages`.
 
 Origin: GDD §5.8
-Question: Q-F3-016
 
 ### F-SETUP.039
 
@@ -774,35 +762,30 @@ Origin: GDD §5.8
 A player whose `match.computer_played` is true is played by the computer: from the tick that follows the tick in which the value became true, the commands of that player are the commands that the computer player of `A2-computer-players-balance-matches.md` gives for it, with the units, the buildings and the stocks of that player. The surrender does not eliminate the player. The server rejects every command that reaches it from the client of that player, with the effects that part (b) of F-SETUP.030 states for a rejected command, and it handles the direct requests of that client as F-SETUP.032 states. `setup.player_kind` of the player does not change, so the count of human players (F-SETUP.007) stays as it is.
 
 Origin: GDD §5.8
-Question: Q-F3-019
 
 ### F-SETUP.045
 
 `match.departed` of a player is true if the connection of the client of that player has ended while `match.surrendered` or `match.computer_played` of the player was true. The server sets the value to true, outside a step, at the moment at which such a connection ends; `N1-protocol-server-bridge.md` states when a connection ends. No rule sets the value to false, and it is a value of the ledger, so a rewind does not change it. Directly after a rewind that was carried out has ended (F-SNAP.014), and before the server takes the waiting commands (F-SNAP.021), the server sets, outside a step and for each player in ascending order of the player numbers whose `match.departed` is true and whose `match.surrendered` and `match.computer_played` are both false, one of these two values to true, as F-SETUP.023 states for a command `surrender`. This act is no part of the rewind: F-SNAP.016 states the reversible state of the moment before it.
 
 Origin: GDD §5.8
-Question: Q-F3-019
 
 ### F-SETUP.046
 
 While the match is paused (F-SETUP.028) on a server that is started with clients, a command `pause` that reaches the server from the client of a player does not wait and receives no stamp: the server handles it at the moment at which it reaches the server, outside a step, does not add it to `command.stored` and does not change `command.arrival_count`. The command is rejected, and no state value changes, if one of these holds. (a) The count of human players (F-SETUP.007) is 1. (b) `match.surrendered` or `match.computer_played` of the player is true, or a rule of `S5-zone-victory.md` has eliminated the player. (c) `match.pauses_used` of the player is not below param:match.pause.player_count_max. Every other such command queues a pause: the player number is added to the end of `match.pause_queue`, and `match.pauses_used` of the player rises by 1, limited as F-FIX.018 states. A player can queue several pauses, and the pause player can queue a pause. A command `pause` of a match recording that reaches the server while the match is paused is received as F-SETUP.030 states for a command of a match recording.
 
 Origin: GDD §5.8
-Question: Q-F3-021
 
 ### F-SETUP.047
 
 During the shown replay of a rewind (F-SNAP.014) on a server that is started with clients, a command `pause` that reaches the server from the client of a player while the match is not paused does not wait (F-SNAP.020) and receives no stamp. If it reaches the server while a replayed tick is computed, the server handles it directly after that replayed tick has ended; in every other case the server handles it at the moment at which it reaches the server. The server handles it outside a step, does not add it to `command.stored` and does not change `command.arrival_count`. The command is rejected, and no state value changes, if one of these holds. (a) `match.surrendered` or `match.computer_played` of the player is true, or a rule of `S5-zone-victory.md` has eliminated the player. (b) The count of human players (F-SETUP.007) is above 1, and `match.pauses_used` of the player is not below param:match.pause.player_count_max. Every other such command sets `match.pause_player` to the player number of the command and starts a pause at that moment (F-SETUP.049); in a match whose count of human players is above 1, `match.pauses_used` of the player rises by 1, limited as F-FIX.018 states. The match is paused, and the server computes no replayed tick until this pause and every queued pause have ended. The server then goes on with the rewind where it stood. The rule changes neither `match.paused` nor `match.pause_ordered`. A command `pause` that reaches the server while the match is paused during the shown replay is handled as F-SETUP.046 states.
 
 Origin: GDD §5.8
-Question: Q-F3-015
 
 ### F-SETUP.048
 
 The direct requests `block` and `unblock` each have one argument, `player`, which is a player number. The client of every player of the match can send them, the client of an eliminated player included. The server program holds for each player of the match a block set: the set of the player numbers of the players whose messages that player does not receive (F-SETUP.034). Every block set is empty when the match starts. When the server handles a `block` that F-SETUP.037 does not reject, it adds the named player to the block set of the sender. When it handles an `unblock` that F-SETUP.037 does not reject, it removes the named player from the block set of the sender. A `block` of a player that the set holds and an `unblock` of a player that the set does not hold do nothing. The server reports no event for either request: the named player is not told. The server program holds the block sets outside the library `crates/sim`: they are no state value, no snapshot holds them, a rewind does not change them, and F-STATE.003 does not hold for them.
 
 Origin: GDD §5.8
-Question: Q-F3-018
 
 ### F-SETUP.049
 
@@ -1916,10 +1899,10 @@ A probe, a test parameter file and a raw value in a name are those that section 
 ## 10. Questions for the owner
 
 - Q-GEN-037
-- Q-GEN-060 (written for the recommended option)
+- Q-GEN-060
 - Q-GEN-076
 - Q-GEN-077
-- Q-GEN-081 (written for the recommended option)
+- Q-GEN-081
 - Q-F3-001
 - Q-F3-002
 - Q-F3-003
@@ -1934,17 +1917,17 @@ A probe, a test parameter file and a raw value in a name are those that section 
 - Q-F3-012
 - Q-F3-013
 - Q-F3-014
-- Q-F3-015 (written for the recommended option)
-- Q-F3-016 (written for the recommended option)
-- Q-F3-017 (written for the recommended option)
-- Q-F3-018 (written for the recommended option)
-- Q-F3-019 (written for the recommended option)
-- Q-F3-020 (written for the recommended option)
-- Q-F3-021 (written for the recommended option)
-- Q-F3-022 (written for the recommended option)
-- Q-F3-023 (written for the recommended option)
+- Q-F3-015
+- Q-F3-016
+- Q-F3-017
+- Q-F3-018
+- Q-F3-019
+- Q-F3-020
+- Q-F3-021
+- Q-F3-022
+- Q-F3-023
 - Q-W1-006
-- Q-W1-007 (written for the recommended option)
+- Q-W1-007
 
 ## 11. Choices of the specification
 

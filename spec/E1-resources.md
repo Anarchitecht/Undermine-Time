@@ -80,7 +80,6 @@ Origin: GDD §8.1
 A building is a usable building of a player when it belongs to that player, its construction is complete and it is not destroyed. The usable storing buildings of a player are the storing buildings (E-RES.003) that are usable buildings of that player. No delivery (E-RES.012) and no payment (E-RES.013) changes `storage.stock` of a storing building that is a usable building of no player; E-RES.014 states the change of its `storage.stock` when it is destroyed. `S1-buildings.md` states to which player a building belongs and when its construction is complete, and `S4-structure-damage.md` states when a building is destroyed.
 
 Origin: GDD §5.8, §8.1
-Question: Q-E1-010
 
 ### E-RES.005
 
@@ -93,7 +92,6 @@ Origin: GDD §8.1
 The storage maximum of a storing building for an ordinary resource that it stores is an amount of that resource (E-RES.002): for a granary and food, param:storage.granary.amount_max; for a lumber mill and timber, param:storage.lumber_mill.amount_max; for a quarry and stone, param:storage.quarry.amount_max; for a mine and metal, param:storage.mine.amount_max; for a city center and each of food, timber, stone and metal, the bare minimum param:storage.city_center.amount_min.
 
 Origin: GDD §5.8, §8.1
-Question: Q-E1-001
 
 ### E-RES.007
 
@@ -118,35 +116,30 @@ Origin: GDD §8.1, §9.4
 The drop-off buildings of a worker for a resource are buildings of the player to whom the worker belongs (U-UNIT.002), and they are these. (a) For an ordinary resource: the usable storing buildings of that player (E-RES.004) that store the resource and are not full for it (E-RES.007). (b) For time crystals, while at least one time tower is a usable building of that player: those of its usable time towers that are not full for time crystals. (c) For time crystals, while no time tower is a usable building of that player: those of its usable city centers that are not full for time crystals.
 
 Origin: GDD §8.1, §15.7
-Question: Q-E1-010
 
 ### E-RES.011
 
 The drop-off time from a worker to a building is the time of the fastest route on which the worker can walk from its position to the building, as `U2-movement.md` states routes and the time of a route: no other route between the same two places takes less time (§10.5). A building to which the worker has no route has no drop-off time. The drop-off target of a worker for a resource is, among its drop-off buildings for that resource (E-RES.010) that have a drop-off time from it, the one with the smallest drop-off time, and of several with the same drop-off time the one with the smallest identifier. A worker that has a route to none of its drop-off buildings for the resource has no drop-off target for it. The drop-off target is computed when a rule reads it, and it is no state value; `U3-workers-unit-behaviour.md` states when a worker reads it and how the worker carries its load there.
 
 Origin: GDD §8.1
-Question: Q-E1-006
 
 ### E-RES.012
 
 A delivery of the amount a of an ordinary resource by a worker at a building stores the lesser of a and the room of the building for that resource (E-RES.007) if the building is a drop-off building of the worker for that resource (E-RES.010), and the amount 0 if it is not. The amount of that resource in `storage.stock` of the building rises by the stored amount, and the delivery gives a minus the stored amount, as the amount that the worker still carries, back to the rule that applies the delivery. A delivery is evaluated as a part of the rule that applies it, in the step of the tick of that rule; `U3-workers-unit-behaviour.md` states when a worker delivers, and `T1-crystals-rewind.md` states the delivery of time crystals.
 
 Origin: GDD §8.1
-Question: Q-E1-007
 
 ### E-RES.013
 
 A payment of a player is a list of amounts of ordinary resources, with at most one amount for each ordinary resource. The payment is covered when, for each resource of the list, the stock of the player for that resource (E-RES.008) is at least its amount. A covered payment takes each amount of the list in the order food, timber, stone, metal: it lowers the amounts of that resource in `storage.stock` of the usable storing buildings of the player in ascending order of their identifiers, each by the lesser of its amount in the building and the part of the amount of the list that is not yet taken, until the whole amount of the list is taken. A payment that is not covered changes no state value. A payment is evaluated as a part of the rule that applies it, in the step of the tick of that rule, and that rule states what the payment pays for and what happens when the payment is not covered.
 
 Origin: GDD §8.1, §9.4
-Question: Q-E1-008
 
 ### E-RES.014
 
 When a rule destroys a storing building, the same rule sets the amount of each entry of `storage.stock` of that building to 0, in the same evaluation. `S4-structure-damage.md` states when a building is destroyed.
 
 Origin: GDD §8.1
-Question: Q-E1-009
 
 ### E-RES.015
 
@@ -159,37 +152,30 @@ Origin: GDD §8.1
 A foraging source is a cell whose `forage.food` is above 0; it is the wild source of food. A rule that places a foraging source on a cell sets `forage.food` of that cell to param:wild_source.foraging.amount, read as an amount of food (E-RES.002). `W7-map-generation.md` states the cells on which match setup places foraging sources.
 
 Origin: GDD §8.1
-Question: Q-E1-002
 
 ### E-RES.017
 
 A gathering of food at a cell takes the lesser of a load of food (E-RES.002) and `forage.food` of that cell: `forage.food` of the cell falls by that amount, and the gathering gives that amount, as the food that the worker carries, back to the rule that applies the gathering. A gathering at a cell whose `forage.food` is 0, or at a cell outside the map (W-TERRAIN.019), takes the amount 0 and changes no state value. Neither the buildings of the player of the worker nor its research items change a gathering. A gathering is evaluated as a part of the rule that applies it, in the step of the tick of that rule; `U3-workers-unit-behaviour.md` states when a worker gathers.
 
 Origin: GDD §8.1
-Question: Q-E1-002
 
 ### E-RES.018
 
 The gathering time of one load of food at a foraging source is param:wild_source.foraging.load_time. A rule that starts a timer from it divides it by the speed factor of the match (F-SETUP.014) and converts it to ticks by part (a) of F-SETUP.019, as for a scaled duration. `U3-workers-unit-behaviour.md` states the timer of a worker that gathers.
 
 Origin: GDD §5.8, §8.1
-Question: Q-E1-004
-Question: Q-E1-005
 
 ### E-RES.019
 
 The gathering time of one load of timber at a cell of wild forest is param:wild_source.wild_forest.load_time. A rule that starts a timer from it divides it by the speed factor of the match (F-SETUP.014) and converts it to ticks by part (a) of F-SETUP.019, as for a scaled duration. `U3-workers-unit-behaviour.md` states the timer of a worker that gathers, and `E3-forestry.md` states the cells of wild forest from which a worker gathers timber and how a gathering changes their timber stock.
 
 Origin: GDD §5.8, §8.1
-Question: Q-E1-004
-Question: Q-E1-005
 
 ### E-RES.020
 
 When a removal (W-TERRAIN.012), an addition of soil (W-TERRAIN.013) or a move (W-TERRAIN.014) changes the terrain elevation of a cell (W-TERRAIN.009), the same removal, addition of soil or move then sets `forage.food` of that cell to 0. The terrain elevation before and after the change is read as W-TERRAIN.016 reads it. A move that changes the terrain elevation of two cells does so for each of the two.
 
 Origin: GDD §3.2, §8.1
-Question: Q-E1-002
 
 ### E-RES.021
 
@@ -543,16 +529,16 @@ A probe, a test parameter file and "raw" in a name are those that section 9 of `
 
 ## 10. Questions for the owner
 
-- Q-E1-001 (written for the recommended option)
-- Q-E1-002 (written for the recommended option)
-- Q-E1-003 (written for the recommended option)
-- Q-E1-004 (written for the recommended option)
-- Q-E1-005 (written for the recommended option)
-- Q-E1-006 (written for the recommended option)
-- Q-E1-007 (written for the recommended option)
-- Q-E1-008 (written for the recommended option)
-- Q-E1-009 (written for the recommended option)
-- Q-E1-010 (written for the recommended option)
+- Q-E1-001
+- Q-E1-002
+- Q-E1-003
+- Q-E1-004
+- Q-E1-005
+- Q-E1-006
+- Q-E1-007
+- Q-E1-008
+- Q-E1-009
+- Q-E1-010
 
 ## 11. Choices of the specification
 

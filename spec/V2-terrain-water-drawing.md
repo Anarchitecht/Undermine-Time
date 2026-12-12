@@ -200,52 +200,42 @@ Origin: GDD §3.2
 The shape grid is the set of prisms whose column number is from 0 minus 1 to the map width, whose row number is from 0 minus 1 to the map height, and whose level is from param:terrain.level.min minus 1 to param:terrain.level.max plus 1. Each prism of the shape grid is solid or open, by the first of these that holds. (a) A prism of a cell outside the map (W-TERRAIN.019) is open. (b) A prism at the level param:terrain.level.max plus 1 is open. (c) A prism at the level param:terrain.level.min minus 1 is solid. (d) A prism whose map state is fog or visible is solid if its material is soil, stone, metal ore or time crystal, and open if its material is open space. (e) A black prism of a cell whose surface cell is black is solid if its level is at most 0, and open otherwise. (f) A black prism of a cell whose surface cell is not black is solid if its level is at most the terrain elevation that the drawn terrain holds for the cell, and open otherwise. The shape neighbours of a prism of the shape grid are the prisms of the shape grid directly above it, directly below it, and at its level in each of its six neighbouring positions (V-TERRAIN.027); unlike its face neighbours, they include prisms of cells outside the map and prisms of the levels param:terrain.level.min minus 1 and param:terrain.level.max plus 1.
 
 Origin: GDD §3.2
-Question: Q-V2-001
-Question: Q-V2-006
 
 ### V-TERRAIN.006
 
 A group is a set of six prisms of the shape grid: the prisms of three cells that are neighbouring positions of each other (V-TERRAIN.027), at the level z and at the level z plus 1. The three cells share one corner (V-TERRAIN.001); that corner and z name the group, and z is the level of the group. An edge of a group joins the centres (V-TERRAIN.001) of two of its prisms that lie in one cell or at one level, so a group has nine edges. A crossing edge joins the centre of a solid prism to the centre of an open prism (V-TERRAIN.005). A group with at least one crossing edge has one vertex, and a group without a crossing edge has none. The vertex is the mean of the midpoints of the crossing edges, formed in this order, so that every build that forms it, in every chunk (V-TERRAIN.009), gives it the same coordinates to the last bit. (a) The doubled column of a prism with the column number c and the row number r is twice c, plus 1 if r is odd. (b) With n the count of crossing edges of the group, SX is the sum, over the crossing edges, of the doubled columns of the two prisms of the edge; SR is the sum, over the crossing edges, of the row numbers of the two prisms of the edge; SY is the sum, over the crossing edges, of the levels of the two prisms of the edge minus 1. SX, SR, SY and n are whole numbers, summed exactly as whole numbers, so that the order of the crossing edges does not change them. (c) Each of SX, SR, SY and n is converted to a Godot floating-point number (V-TERRAIN.002). The coordinate X of the vertex is SX divided by the product of n and four; its coordinate Z is SR multiplied by the row spacing, and the product divided by the product of n and two; its coordinate Y is SY multiplied by the drawn level height, and the product divided by the product of n and two. Each operation is one operation of Godot floating-point numbers, in the order stated. (d) V-TERRAIN.007 then adds the raise of a ceiling to Y as the last operation, and the scripts hand X, Y and Z to the mesh as the nearest numbers of single precision (V-TERRAIN.002).
 
 Origin: GDD §3.2
-Question: Q-V2-001
 
 ### V-TERRAIN.007
 
 An underground run is a set of open prisms of one cell of the map at consecutive levels, each of them underground (V-TERRAIN.014), whose lowest prism has a solid prism directly below it and whose highest prism has a solid prism directly above it; its height is the count G of its prisms, and its ceiling pair is its highest prism together with the solid prism directly above it. The drawn height of the run is param:opening.draw.height_base plus param:opening.draw.height_per_level multiplied by G, in levels. If the drawn height is above G, the vertex of every group that holds both prisms of the ceiling pair is moved up along the axis Y by the drawn height minus G, multiplied by the drawn level height (V-TERRAIN.002), computed in Godot floating-point numbers in the order in which this rule states the operations. A vertex whose group holds the ceiling pairs of several runs is moved by the largest of these distances, and a vertex whose group holds no such ceiling pair is not moved.
 
 Origin: GDD §18.2
-Question: Q-V2-007
 
 ### V-TERRAIN.008
 
 The drawn ground has one ground face for each two prisms of the shape grid that are shape neighbours (V-TERRAIN.005), of which one is solid and the other open (V-TERRAIN.005), and for which each group that holds both prisms lies wholly in the shape grid. The solid prism is the ground prism of the ground face, and the open prism is its open prism. Two prisms of one cell at the levels z and z plus 1 are held by six groups, those of the six corners of the cell at the level z, and the axis of their ground face is the level. Two prisms at the level z of two cells, of which one is a neighbouring position of the other, are held by four groups, those of the two corners that the two cells share at the levels z minus 1 and z, and the axis of their ground face is the line of the two cells (V-TERRAIN.027): the row if one cell is the east neighbouring position of the other, the rising line if one is the upper right neighbouring position of the other, and the falling line if one is the lower right neighbouring position of the other. The vertices (V-TERRAIN.006, V-TERRAIN.007) of these groups, taken in the order in which the groups follow each other around the line that joins the centres of the two prisms, are the vertices of the ground face, and their mean is its centre point. The ground face is drawn as the triangles that join its centre point to each two of its vertices that follow each other in that order, the last and the first vertex included; a triangle whose three points lie on one line is not drawn. The front face of each triangle is its side toward the open prism, and Godot draws the front face only. The drawn ground has no other face.
 
 Origin: GDD §3.2
-Question: Q-V2-001
 
 ### V-TERRAIN.009
 
 The drawn ground and the water faces (V-TERRAIN.019) are divided into chunks. The cells of the chunk (i, j) are the cells of the map whose column number divided by param:terrain.chunk.side and rounded down is i and whose row number divided by param:terrain.chunk.side and rounded down is j, so that a chunk is a range of columns and a range of rows. The chunk holds each ground face whose ground prism is a prism of one of its cells, and each water face of a prism of one of its cells. When a value of the drawn terrain (V-TERRAIN.004) of a cell or of one of its prisms changes in a frame, the game process builds again every chunk that holds that cell or one of its neighbouring cells (V-TERRAIN.027).
 
 Origin: GDD §3.2
-Question: Q-V2-001
 
 ### V-TERRAIN.010
 
 A grey is a ratio from 0, black, to 1, white. The colour of the grey g has the red, the green and the blue g in the colour space sRGB, and a pixel of the picture that shows it holds in each of its three colour channels g multiplied by the largest value of the channel, rounded to the nearest whole number, and of two nearest to the higher. The level grey of the level z is param:terrain.grey.lowest_fraction plus the product of param:terrain.grey.step_fraction and the difference z minus param:terrain.level.min. The level of a ground face is the level of its ground prism.
 
 Origin: GDD §18.4
-Question: Q-V2-002
 
 ### V-TERRAIN.011
 
 The build of the library `crates/godot-bridge` (V-TERRAIN.003) fails and produces no program if one of these holds. (a) The sum of the level grey (V-TERRAIN.010) of the level param:terrain.level.max and param:terrain.pattern.amplitude_fraction, the lightest ground grey, is at least 1. (b) param:terrain.black.grey_fraction is below 0. (c) param:terrain.black.grey_fraction is at least the product of param:terrain.light.shade_factor and the difference param:terrain.grey.lowest_fraction minus param:terrain.pattern.amplitude_fraction. (d) The value of the decimal text of param:terrain.chunk.side is no whole number, or is below 1. (e) param:terrain.level.height_fraction or param:terrain.row.spacing_fraction is at most 0. (f) param:terrain.light.shade_factor is above 1. (g) param:terrain.water.opacity_fraction or param:terrain.water.overlay_fraction is below 0 or above 1. (h) param:terrain.grid.line_width is at most 0. (i) param:terrain.grid.grey_fraction is at most the lightest ground grey of (a), or above 1. (j) param:terrain.grid.opacity_fraction is at most 0 or above 1. The build computes each check exactly, on the values of the decimal texts of the keys `value` of the entries, with no rounding.
 
 Origin: GDD §3.2, §18.4, §18.5
-Question: Q-V2-002
-Question: Q-V2-005
-Question: Q-V2-006
 
 ### V-TERRAIN.012
 
@@ -264,65 +254,54 @@ Origin: GDD §18.4
 The drawn elevation of a cell of the map is the terrain elevation that the drawn terrain holds for it if its surface cell is not black, and 0 if its surface cell is black; the drawn elevation of a cell outside the map is param:terrain.level.min minus 1. An open prism of the shape grid is in the open air if its level is above the drawn elevation of its cell, and underground otherwise. Each ground face has one pattern, by the first of these that holds. (a) The ground face has the dark fill (V-TERRAIN.018): it has no pattern. (b) The surface cell of the cell of the ground prism is not black, the level of the ground prism is the drawn elevation of that cell, the open prism of the ground face is in the open air, and the surface condition of that cell is farmland: the pattern of fertile farmland if the fertility of the cell is at least 1, and the pattern of depleted farmland if it is below 1. (c) The same holds as in (b), with the surface condition mud in place of farmland: the pattern of mud. (d) The ground prism is a rubble prism: the pattern of rubble. (e) Otherwise the pattern of the material of the ground prism: soil, stone, metal ore or time crystal.
 
 Origin: GDD §18.4
-Question: Q-V2-003
-Question: Q-V2-004
 
 ### V-TERRAIN.015
 
 A ground face whose open prism is underground (V-TERRAIN.014) carries the excavated mark, and no other ground face carries it.
 
 Origin: GDD §18.4
-Question: Q-V2-003
 
 ### V-TERRAIN.016
 
 The ground grey of a point of a ground face that has no dark fill (V-TERRAIN.018) is formed in this order. (a) p is the pattern value of the pattern of the ground face (V-TERRAIN.014) at the point (V-TERRAIN.013); if the ground face carries the excavated mark (V-TERRAIN.015) and the pattern value of the pattern of excavated ground at the point is 1, p is 0 instead. (b) The base grey is the level grey of the level of the ground face (V-TERRAIN.010), plus param:terrain.pattern.amplitude_fraction multiplied by p, minus param:terrain.pattern.amplitude_fraction multiplied by the difference 1 minus p. (c) The ground grey is the base grey multiplied by the light factor (V-TERRAIN.017) of the triangle that holds the point. The shaders compute it in single precision (V-TERRAIN.002). The point is drawn with the colour of its ground grey (V-TERRAIN.010) if its open prism is not full of water; V-TERRAIN.022 holds otherwise.
 
 Origin: GDD §18.4
-Question: Q-V2-002
-Question: Q-V2-003
 
 ### V-TERRAIN.017
 
 The direction toward the sun is the vector of length 1 whose angle above the plane of the axes X and Z is param:terrain.sun.elevation_angle, and whose part in that plane makes the angle param:terrain.sun.azimuth_angle with the axis X, measured from the axis X toward the axis Z. The normal of a triangle of the drawn ground or of a water face is the vector of length 1 perpendicular to it that points from its back face to its front face. The light factor of a triangle or of a water face is 1 if the angle between its normal and the direction toward the sun, in degrees, rounded to the nearest whole number and of two nearest to the higher, is at most param:terrain.light.band_angle, and param:terrain.light.shade_factor otherwise.
 
 Origin: GDD §18.4
-Question: Q-V2-002
 
 ### V-TERRAIN.018
 
 A ground face has the dark fill if its ground prism is black, or if its ground prism lies at the level param:terrain.level.min minus 1. Each point of a ground face with the dark fill is drawn with the colour of the grey param:terrain.black.grey_fraction (V-TERRAIN.010); no pattern, no light factor and no water changes it.
 
 Origin: GDD §18.5
-Question: Q-V2-006
 
 ### V-TERRAIN.019
 
 A prism of the map that the drawn terrain holds as full of water has one water face toward each of its eight shape neighbours (V-TERRAIN.005) that is open (V-TERRAIN.005) and is not full of water. The water face is the face of its prism (V-TERRAIN.001) that it shares with that neighbour: for a prism of a neighbouring position at the same level, the rectangle above the side of its hexagon between the two corners that the two cells share; for the prism directly above or directly below, the hexagon of its cell at the top or at the bottom of its prism. The front face of a water face is its side toward the neighbour, and Godot draws the front face of a water face only. A prism full of water has no water face toward a solid prism and none toward a prism full of water, a prism of a cell outside the map counts as open and not full of water, and no other prism has a water face.
 
 Origin: GDD §18.4
-Question: Q-V2-005
 
 ### V-TERRAIN.020
 
 The water grey at a point of a water face, or of a ground face whose open prism is full of water, is the pattern value of the pattern of water at the flowing pattern coordinates of the point (V-TERRAIN.021), multiplied by the light factor (V-TERRAIN.017) of the water face or of the triangle that holds the point. A point of a water face is drawn with the colour of the grey: its water grey multiplied by param:terrain.water.opacity_fraction, plus the grey behind it multiplied by the difference 1 minus param:terrain.water.opacity_fraction, where the grey behind it is the grey with which the picture shows the nearest point behind the water face along the line of sight.
 
 Origin: GDD §18.4
-Question: Q-V2-005
 
 ### V-TERRAIN.021
 
 The flowing pattern coordinates of a point of a water face, or of a ground face whose open prism is full of water, are the pattern coordinates (V-TERRAIN.013) of the point P minus D, for the axis of its face. D is the vector of the flow direction of the prism full of water, the prism of the water face or the open prism of the ground face, multiplied by the flow distance. The vector of a flow direction toward a neighbouring cell is the vector from the centre of a cell to the centre of its neighbouring position of that name (V-TERRAIN.001, V-TERRAIN.027), with the coordinate Y equal to 0; the vector of upward is (0, 1, 0), that of downward (0, 0 minus 1, 0), and that of none (0, 0, 0). The flow distance is param:terrain.water.flow_speed multiplied by the time in seconds since the match scene was first shown: the reading of the clock of N-BRIDGE.006 in the present frame minus its reading in the frame in which the match scene was first shown, a count of nanoseconds, divided by one thousand million. The scripts compute D in Godot floating-point numbers (V-TERRAIN.002) and hand a shader only the shift of D: for the axis of the face, the two values from which V-TERRAIN.013 forms u and v, formed from D in place of the point, each reduced to its part after the decimal point (the value minus the largest whole number that is not above it). The shader forms u and v of the point from the values formed from P, each minus its reduced shift, before the reduction of V-TERRAIN.013; because each value is linear in the coordinates and V-TERRAIN.013 keeps only the part after the decimal point, this gives the pattern coordinates of P minus D.
 
 Origin: GDD §18.6
-Question: Q-V2-005
 
 ### V-TERRAIN.022
 
 A point of a ground face that has no dark fill (V-TERRAIN.018) and whose open prism is full of water is drawn with the colour of the grey: its ground grey (V-TERRAIN.016) multiplied by the difference 1 minus param:terrain.water.overlay_fraction, plus its water grey (V-TERRAIN.020) multiplied by param:terrain.water.overlay_fraction. This holds for an open prism in the open air and for an underground open prism alike, in a tunnel, a chamber or the space of an underground building.
 
 Origin: GDD §18.6
-Question: Q-V2-005
 
 ### V-TERRAIN.023
 
@@ -347,7 +326,6 @@ Origin: GDD §3.2
 The game process builds a chunk (V-TERRAIN.009) on a thread other than the thread on which Godot draws, from a copy of the values of the drawn terrain (V-TERRAIN.004) that the build reads, taken in the frame (N-BRIDGE.005) in which the build starts; a value that a later view changes while the build runs does not change that build. The chunks that the changes of one frame build again form the set of that frame, and their builds start in that frame. Godot draws each chunk as it was built before until a set that holds it is replaced, and draws no chunk that has no earlier build. A set is replaced in the first frame in which the builds of all its chunks are complete and every set of an earlier frame is replaced or is replaced in the same frame. In that frame each chunk of the set is replaced by its new build; sets replaced in one frame are applied in the order of their frames, so that of two builds of one chunk the build of the later frame is drawn.
 
 Origin: GDD §3.2
-Question: Q-V2-001
 
 ### V-TERRAIN.027
 
@@ -366,7 +344,6 @@ Origin: GDD §18.5
 The grid plane of a level view is the plane in which the coordinate Y is the product of z and the drawn level height (V-TERRAIN.002), where z is the level at which the view cuts or, for a view that shows several levels at once, the highest level that it shows. A level view in the style "All levels" and the surface view have no grid plane. While a level view with a grid plane is shown, Godot draws its grid lines: the points of the grid plane whose distance in that plane from the nearest side of the hexagon (V-TERRAIN.001) of a cell of the map is at most one half of param:terrain.grid.line_width. A side of a hexagon is the line between two of its corners that follow each other. Where a grid line and a ground face or a water face lie on one line of sight, the picture shows the grid line, whichever of the two is nearer to the camera; where a grid line and a figure that `V3-units-buildings-look.md` draws lie on one line of sight, the picture shows the figure.
 
 Origin: GDD §18.5
-Question: Q-V2-009
 
 ### V-TERRAIN.030
 
@@ -379,7 +356,6 @@ Origin: GDD §18.5
 The pointer line is the half-line in drawing coordinates, a starting point (Ox, Oy, Oz) and a direction (Dx, Dy, Dz), that `V1-camera-views.md` forms from the camera and the place of the pointer on the screen. While a level view with a grid plane (V-TERRAIN.029) is shown, with the coordinate Y of the grid plane P, t is P minus Oy, divided by Dy; the point under the pointer has the coordinate X equal to Ox plus the product of t and Dx and the coordinate Z equal to Oz plus the product of t and Dz, computed in Godot floating-point numbers (V-TERRAIN.002) in this order. The cell under the pointer is the cell of that point (V-TERRAIN.028); `V5-orders-drawing-tools.md` applies digging orders and the placement of underground walls to it. If Dy is 0, or t is below 0, the pointer line does not meet the grid plane, and no cell is under the pointer.
 
 Origin: GDD §18.5
-Question: Q-V2-009
 
 ## 6. Parameters
 
@@ -958,15 +934,15 @@ A probe and a test parameter file are those that section 9 of `F1-numbers-time-j
 ## 10. Questions for the owner
 
 - Q-GEN-076
-- Q-V2-001 (written for the recommended option)
-- Q-V2-002 (written for the recommended option)
-- Q-V2-003 (written for the recommended option)
-- Q-V2-004 (written for the recommended option)
-- Q-V2-005 (written for the recommended option)
-- Q-V2-006 (written for the recommended option)
-- Q-V2-007 (written for the recommended option)
+- Q-V2-001
+- Q-V2-002
+- Q-V2-003
+- Q-V2-004
+- Q-V2-005
+- Q-V2-006
+- Q-V2-007
 - Q-V2-008
-- Q-V2-009 (written for the recommended option)
+- Q-V2-009
 - Q-V2-010
 
 ## 11. Choices of the specification

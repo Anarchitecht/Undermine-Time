@@ -128,7 +128,6 @@ This file states how a unit walks on the hexagonal cells of the map. A unit stan
 A place is a cell together with a level. Each unit has a place, the cell with the column number `unit.cell_x` and the row number `unit.cell_y` at the level `unit.level`, and a next place, the cell with the column number `unit.next_x` and the row number `unit.next_y` at the level `unit.next_level`. A unit whose next place differs from its place is in a step from its place to its next place. A unit whose next place equals its place stands on its place. Each unit is in one cell, whatever its size. A rule that creates a unit (F-STATE.010) states its place, and the unit receives its place as its next place, `unit.step_progress` 0, `unit.wait_ticks` 0, `unit.route` the empty list, `unit.move_order` none, and as `unit.goal_x`, `unit.goal_y` and `unit.goal_level` the column number and the row number of the cell of its place and the level of its place.
 
 Origin: GDD §10.5
-Question: Q-U2-002
 
 ### U-MOVE.002
 
@@ -189,8 +188,6 @@ Origin: GDD §10.5, §17.1
 The hill factor of a step from a place A to a place B is param:unit.move.uphill_percent if the level of B is above the level of A, param:unit.move.downhill_percent if it is below the level of A, and 1 if the two levels are equal. In a half of a step for which a rule of another rule file states the water speed (`W3-channels.md`), the hill factor is 1.
 
 Origin: GDD §10.5
-Question: Q-U2-003
-Question: Q-U2-006
 
 ### U-MOVE.012
 
@@ -215,7 +212,6 @@ Origin: GDD §10.5, §5.1
 When a rule of this file evaluates this rule for a unit, `unit.move_order` of the unit changes in this way. (a) If another unit stands on the place of the unit, `unit.move_order` becomes room. (b) Otherwise `unit.move_order` becomes none. The rule is evaluated as a part of the rule that evaluates it, in the step of that rule.
 
 Origin: GDD §10.5
-Question: Q-U2-008
 
 ### U-MOVE.016
 
@@ -240,28 +236,24 @@ Origin: GDD §10.5
 In `step_behaviour`, each unit whose `unit.move_order` is move, which stands and whose `unit.route` is empty receives a new route, one unit after another in ascending order of their identifiers: the result of a route search (U-MOVE.027) from its place toward the goal whose cell has the column number `unit.goal_x` and the row number `unit.goal_y` and whose level is `unit.goal_level`. `unit.route` becomes that route. If the route is empty, U-MOVE.015 is evaluated for the unit.
 
 Origin: GDD §10.5
-Question: Q-U2-005
 
 ### U-MOVE.020
 
 In `step_behaviour`, after U-MOVE.019, each unit whose `unit.move_order` is room, which stands and whose `unit.route` is empty makes a room search, one unit after another in ascending order of their identifiers. A room search is the route search of U-MOVE.027 from the place of the unit whose targets are the open walkable places (U-MOVE.002) that no other unit holds (U-MOVE.008); U-MOVE.028 does not hold for it. If a target is reachable from the place of the unit, `unit.route` becomes the route of the room search, and U-MOVE.015 is evaluated for the unit if that route is empty. If no target is reachable, `unit.move_order` becomes none.
 
 Origin: GDD §10.5
-Question: Q-U2-008
 
 ### U-MOVE.021
 
 In `step_movement`, for each unit, one unit after another in ascending order of their identifiers, with E the terrain elevation of the cell of its place (W-TERRAIN.009): (a) if `unit.level` is above E, the unit falls: `unit.level` becomes E, `unit.next_level` becomes E too if the unit stands, and U-MOVE.014 is evaluated for a fall of the count of levels by which `unit.level` was above E; (b) if `unit.level` is below E, `unit.level` becomes E, and `unit.next_level` becomes E too if the unit stands; the unit takes no damage. The rule does not hold for a unit whose place is a walkable place of part (b) of U-MOVE.002, nor for a unit that a rule of another rule file holds at a place that is not walkable: on a wall top, on a ladder or in a tower.
 
 Origin: GDD §10.5
-Question: Q-U2-007
 
 ### U-MOVE.022
 
 In `step_movement`, after U-MOVE.021, for each unit in a step, one unit after another in ascending order of their identifiers: if its next place is no walkable place of part (b) of U-MOVE.002, `unit.next_level` becomes the terrain elevation of the cell of its next place (W-TERRAIN.009). Then, if the step from its place to its next place is not possible for the unit (U-MOVE.006), the step is broken off: the next place of the unit becomes its place, `unit.step_progress` becomes 0 and `unit.route` becomes the empty list.
 
 Origin: GDD §10.5
-Question: Q-U2-005
 
 ### U-MOVE.023
 
@@ -274,8 +266,6 @@ Origin: GDD §10.5, §17.1
 In `step_movement`, after U-MOVE.023, for each unit that stands, one unit after another in ascending order of their identifiers: if `unit.route` is empty, `unit.step_progress` and `unit.wait_ticks` become 0. Otherwise, with B the first place of `unit.route`: (a) if the step from the place of the unit to B is not possible for the unit (U-MOVE.006), `unit.route` becomes the empty list, and `unit.step_progress` and `unit.wait_ticks` become 0; (b) otherwise, if an enemy unit holds B (U-MOVE.008), the unit waits: `unit.step_progress` becomes 0; then, if `unit.wait_ticks` is below param:unit.detour.wait_time converted to ticks by part (a) of F-TICK.003, `unit.wait_ticks` rises by 1 and `unit.route` keeps its places, and otherwise U-MOVE.032 is evaluated for the unit and `unit.wait_ticks` becomes 0; (c) otherwise, if B is an opening and another unit that ducks in that opening (U-MOVE.007) holds B, the unit waits: `unit.route` keeps its places, and `unit.step_progress` and `unit.wait_ticks` become 0; (d) otherwise the unit starts a step: its next place becomes B, B leaves `unit.route`, `unit.step_progress` keeps its value and `unit.wait_ticks` becomes 0.
 
 Origin: GDD §10.5, §5.5
-Question: Q-U2-005
-Question: Q-U2-009
 
 ### U-MOVE.025
 
@@ -300,7 +290,6 @@ Origin: GDD §10.5, §18.5; docs/decisions/2026-12-12-hex-switch.md
 When no target of a route search toward a goal is reachable from its start place (U-MOVE.027), the substitute place is the first place, in the following order, that lies in the start area of the start place (U-MOVE.031): the cells of the map in ascending order of their hex distance to the goal cell (U-MOVE.026), the cells of one hex distance in ascending order of row number and then of column number, and the walkable places of one cell in ascending order of level. The route of the search is then the route that part (d) of U-MOVE.027 builds with the substitute place as the only target. The route is the empty list if the start area of the start place is empty, if the substitute place is the start place, or if the substitute place is not reachable from the start place. A room search (U-MOVE.020) and a detour search (U-MOVE.032) have no substitute place.
 
 Origin: GDD §10.5
-Question: Q-U2-005
 
 ### U-MOVE.029
 
@@ -1125,14 +1114,14 @@ A probe, a test parameter file and "raw" in a name are those that section 9 of `
 ## 10. Questions for the owner
 
 - Q-U2-001
-- Q-U2-002 (written for the recommended option)
-- Q-U2-003 (written for the recommended option)
+- Q-U2-002
+- Q-U2-003
 - Q-U2-004
-- Q-U2-005 (written for the recommended option)
-- Q-U2-006 (written for the recommended option)
-- Q-U2-007 (written for the recommended option)
-- Q-U2-008 (written for the recommended option)
-- Q-U2-009 (written for the recommended option)
+- Q-U2-005
+- Q-U2-006
+- Q-U2-007
+- Q-U2-008
+- Q-U2-009
 - Q-U2-010
 - Q-U2-011
 - Q-U2-012
