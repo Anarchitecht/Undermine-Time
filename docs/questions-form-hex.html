@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questions about the switch to hexagonal cells</title>
+<style>
+/* A working form for one designer, answered on a phone or a computer.
+   One card per open question; the answer choices are under the question.
+   Greyscale page, one accent colour for chosen answers; the system font, no files from the web. */
+:root{color-scheme:light dark;--bg:light-dark(#e8e5e0,#16161a);--ink:light-dark(#17171b,#ecebe8);--mute:light-dark(#55534f,#a9a7a2);--panel:light-dark(#f6f4f1,#202026);--line:light-dark(#cfcac2,#3a3a42);--acc:light-dark(#0b57d0,#8ab4ff);--accbg:light-dark(#e3ecfb,#1d2a44)}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#e8e5e0;--ink:#17171b;--mute:#55534f;--panel:#f6f4f1;--line:#cfcac2;--acc:#0b57d0;--accbg:#e3ecfb}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+main{max-width:760px;margin:0 auto;padding:0 max(4vw,12px) 40vh}
+h1{font-size:21px;line-height:1.2;margin:18px 0 4px}
+.lede{color:var(--mute);font-size:14px;margin:0 0 8px}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.count{font-weight:600;font-size:15px;margin-right:auto}
+.meter{height:6px;border-radius:3px;background:var(--line);margin:6px 0 0;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--acc);width:0}
+button.b{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border-radius:20px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.b[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,textarea:focus-visible,input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+#status{font-size:12px;color:var(--mute);margin-top:4px;min-height:1.2em}
+nav.toc{font-size:13px;margin:8px 0 0;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 12px}
+nav.toc a{color:var(--acc);text-decoration:none;white-space:nowrap}
+h2{font-size:17px;margin:28px 0 6px;scroll-margin-top:120px}
+.card{background:var(--panel);border-radius:12px;padding:12px 12px 10px;margin:10px 0;border:1.5px solid transparent;scroll-margin-top:120px}
+.card.done{border-color:var(--line)}
+.qid{font-size:12px;color:var(--mute);font-weight:600;letter-spacing:.02em;display:flex;justify-content:space-between;gap:8px}
+.src{font-size:11.5px;color:var(--mute);margin:2px 0 0}
+.qt{font-weight:600;font-size:16.5px;margin:4px 0 8px;line-height:1.35}
+.bg{background:var(--bg);border-left:3px solid var(--line);border-radius:6px;padding:8px 10px;margin:8px 0 8px;font-size:14px}
+.bg p{margin:4px 0}
+.bgh{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.why{font-size:14px;margin:6px 0 10px}
+.why b{font-weight:600}
+label.o{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;margin:6px 0;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;position:relative}
+label.o:has(input:checked),label.o.on{border-color:var(--acc);background:var(--accbg)}
+label.o input{position:absolute;opacity:0;width:1px;height:1px;left:0;top:0}
+.l{flex:none;width:26px;height:26px;border-radius:13px;border:1.5px solid var(--ink);display:grid;place-items:center;font-weight:700;font-size:13px}
+label.o:has(input:checked) .l,label.o.on .l{background:var(--acc);border-color:var(--acc);color:var(--panel)}
+.ot{font-weight:500;font-size:15px;line-height:1.35}
+.od{color:var(--mute);font-size:13.5px;line-height:1.4;margin-top:2px}
+.rw{font-size:13px;line-height:1.4;margin-top:4px;color:var(--ink)}
+.chip{display:inline-block;font-size:11px;font-weight:600;color:var(--acc);border:1px solid var(--acc);border-radius:8px;padding:0 6px;margin-left:6px;vertical-align:1px}
+textarea{display:block;width:100%;font:inherit;font-size:15px;line-height:1.4;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:8px;margin-top:6px;resize:vertical;min-height:2.6em}
+.notelab{font-size:12px;color:var(--mute);margin-top:8px}
+.saved{font-weight:500;white-space:nowrap}
+.hide{display:none}
+.small .qt{font-size:15px;margin-bottom:4px}
+.small .say{font-size:13.5px;color:var(--mute);margin:0 0 6px}
+.small label.o{padding:6px 8px;margin:4px 0}
+.small .ot{font-size:14px}
+.foot{font-size:13px;color:var(--mute);margin-top:24px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Saving: a red bar when this window cannot keep answers, a "Saved" mark beside the count, a paste-back box, a reminder to copy. */
+body{padding-top:var(--wh,0px)}
+.bar{top:var(--wh,0px)}
+.nosave{position:fixed;top:0;left:0;right:0;z-index:50;background:#b00020;color:#fff;font-weight:600;font-size:15px;line-height:1.35;padding:10px max(4vw,12px);box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.cnt{margin-right:auto;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+.sv{font-size:13px;font-weight:600;color:var(--mute);white-space:nowrap}
+.sv.warn{color:light-dark(#8a4b00,#ffb860)}
+.sv.bad{color:#fff;background:#b00020;padding:1px 8px;border-radius:6px}
+.restore{background:var(--panel);border-radius:12px;padding:8px 12px;margin:10px 0 0;font-size:14px}
+.restore summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
+.restore p{margin:4px 0;color:var(--mute)}
+.restore .row{margin-top:8px}
+#pastemsg{font-size:13px;margin-top:4px;min-height:1.2em}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:40;width:min(520px,calc(100% - 24px));background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-shadow:0 4px 14px rgba(0,0,0,.35);font-size:14px}
+.toast[hidden],.nosave[hidden]{display:none}
+.toast span{flex:1 1 200px}
+.toast button.b{border-color:var(--bg);color:var(--bg)}
+</style>
+</head>
+<body>
+<div class="nosave" id="nosave" role="alert" hidden>This window cannot save your answers. Open the file in your own browser, or press 'Copy my answers' often.</div>
+<main>
+<h1>Undermine Time: questions about the switch to hexagonal cells</h1>
+<p class="lede">The rule questions that the switch to hexagonal cells raised (2026-12-12). The work continued with answer A on each, so leaving a card at A changes nothing; any other answer is written into the rules afterwards. Each card states what the design document says, what changes in a match, and the answers to choose from. Answer A is the recommended one; it is listed first and marked. Pick an answer, or write your own under "Other". Answers are saved as you go; the mark beside the count shows the time of the last save, or "NOT SAVED". Press "Copy my answers" from time to time and keep the text: pasting it into "Paste answers back" restores every answer. When you are done, press "Copy my answers" or "Download answers" and send the text.</p>
+<p class="lede">Questions are in the order of game areas, the one with the largest effect first in each area. Two questions are not here: routes being the fastest routes, which you already decided, and how parallel jobs write their results, which changes nothing you see or hear. The last section, "Small wording points", has the recommended answer already selected; change only those you disagree with.</p>
+<div class="bar">
+<div class="row"><span class="cnt"><span class="count" id="count"></span><span class="sv" id="saved" aria-live="polite"></span></span><button class="b" id="next" type="button">Next unanswered</button><button class="b" id="only" type="button" aria-pressed="false">Unanswered only</button></div>
+<div class="row" style="margin-top:6px"><button class="b" id="copy" type="button">Copy my answers</button><button class="b" id="dl" type="button">Download answers</button></div>
+<div class="meter"><i id="meter"></i></div>
+<div id="status" aria-live="polite"></div>
+</div>
+<details class="restore" id="restore"><summary>Paste answers back</summary>
+<p>Paste the whole text that "Copy my answers" gave you, then press "Restore these answers". Every answer on this page is replaced by the pasted ones.</p>
+<textarea id="pastebox" rows="4" placeholder="Paste the copied answers here" aria-label="Copied answers to restore"></textarea>
+<div class="row"><button class="b" id="pastego" type="button">Restore these answers</button><button class="b hide" id="undo" type="button">Undo the restore</button></div>
+<div id="pastemsg" aria-live="polite"></div>
+</details>
+<nav class="toc" id="toc"></nav>
+<div id="list"></div>
+<p class="foot">This page works without a network connection. Answers are kept in this browser's storage, in this tab, and in the page address. Only the copied text is safe from a cleared browser.</p>
+</main>
+<div class="toast" id="toast" role="status" hidden><span id="toastmsg"></span><button class="b" id="toastcopy" type="button">Copy my answers</button><button class="b" id="toastx" type="button">Close</button></div>
+<script>
+"use strict";
+{
+/* Each question: id, t = title, src = source codes, gdd = what the design document says,
+   why = what changes in a match, o = options [title, effect]; o[0] is the recommended option, rw = its reason. */
+const AREAS=[
+{a:"Map and cells",qs:[
+{id:"Q-GEN-073",t:"What does a range or radius in cells measure?",src:"Q-GEN-073; §10.6, §4, §12.4",
+gdd:["§10.6, §4, §12.4 and §10 give sight radii, ranges and blast radii in cells.", "A cell's width is the distance between the centres of two neighbouring hexagons, 2.27 m as before. A hexagon of that width covers 13 % less ground than the old square, and rows lie 0.866 cell widths apart."],
+why:"Decides the shape of every range and sight area on the screen, and how far units see and shoot in each direction.",
+o:[["Straight distance between cell centres; every radius keeps its number", "Ranges and sight areas are round on the screen and keep their distance in metres. They hold about 1.155 times as many cells as before, because each cell is smaller."], ["Number of steps between neighbouring cells", "Ranges are six-sided. Toward the 6 corners they reach as far as before, between the corners only 0.866 as far, and they cover 17 % less ground than A."]],
+rw:"Ranges look round and keep their distance in metres. The measured sight method already works this way."},
+{id:"Q-GEN-071",t:"On how many hexagonal cells does a tower stand?",src:"Q-GEN-071; §5.1, §6.5",
+gdd:["§5.1: \"A tower stands on 2 × 2 cells\" (provisional). Hexagons have no 2 × 2 square.", "§6.5: the ground that holds a building up is its footprint plus a ring one cell wide around it."],
+why:"Decides how much room a tower needs, how many units can attack it at once, and how much digging brings it down.",
+o:[["4 cells in a diamond, turned in any of 3 directions", "Same number of cells as today, 13 % less ground. The ground holding it up is 14 cells instead of 16, and 10 cells touch it from which units can attack."], ["3 cells in a triangle", "Towers fit closer together and are easier to undermine (12 cells holding it up)."], ["7 cells: one cell and its 6 neighbours", "Towers need more open ground and more digging to undermine (19 cells holding it up)."]],
+rw:"Keeps the number of cells, so costs and capacities tied to the footprint stay as they are."},
+{id:"Q-GEN-080",t:"In how many directions can a farm be turned?",src:"Q-GEN-080; §8.2, §5.1",
+gdd:["§8.2: a farm is a field of 9 cells in a diamond, three cells along a row and three along a slanted direction. A diamond on hexagons can lie in 3 directions; the sentence allows only the 2 that have a side along a row.", "A tower may be turned in all 3 directions (question Q-GEN-071)."],
+why:"Decides where a farm fits, for example between two slanted walls.",
+o:[["Any of the 3 directions", "A farm fits the same places as a tower of the same shape; the player turns it when placing it, as with a tower."], ["Only the 2 directions with a side along a row", "A farm always has two edges along the rows; a field between two slanted walls fits only if one side runs along a row."]],
+rw:"Farm and tower follow one rule, and no direction is left out without a reason in play."},
+{id:"Q-GEN-077",t:"What does match setup do with a map height the chosen symmetry does not allow?",src:"Q-GEN-077; §3.2",
+gdd:["§3.2: map width and height are set separately, in steps of one cell. On a symmetric map every player's share has the same terrain, wild sources and water.", "Every second row of hexagons is shifted half a cell. A half turn (2 players) works only with an even number of rows; the mirrors that a 4-player map needs work only with an odd number, so a 4-player map has at most 511 rows, not 512."],
+why:"Decides what the setup screen offers, and whether the map can come out different from what the player chose.",
+o:[["Offer only the heights the chosen map kind and player count allow (steps of 2 rows on a symmetric map)", "The player sees and gets exactly the chosen map. A symmetric 4-player map has 129 to 511 rows. A balanced map keeps every height."], ["Accept every height and make the map one row shorter where needed", "The setup screen stays as today; the map can have one row fewer than chosen, which the screen states."], ["Accept every height and fill the missing row with closed stone at the edge", "The map has the chosen height; one edge row on one side cannot be used."]],
+rw:"The player gets the map the screen shows; no row is lost or filled without the player seeing it."},
+{id:"Q-W1-006",t:"Which symmetry does a symmetric 2-player map use?",src:"Q-W1-006; §3.2",
+gdd:["§3.2: shares are made equal by a half turn about the map centre (2 players), or by mirroring across the middle row and the middle column (2 or 4 players). For the mirror across the middle column every odd row is one cell shorter.", "The section does not say which of these a 2-player symmetric map uses. A 4-player map needs both mirrors."],
+why:"Decides the shape of 2-player symmetric maps and which heights they can have.",
+o:[["Half turn, all rows full", "A 2-player map has 128 to 512 rows in steps of 2, every row full, and can be 512 × 512. The two shares are copies turned by half a turn."], ["Mirror across the middle row, all rows full", "An odd number of rows, 129 to 511; the shares are mirror images one above the other; a 2-player map cannot be 512 rows high."], ["Mirror across the middle column, odd rows one cell shorter", "Every height from 128 to 512 works; every odd row holds one cell fewer; the shares are mirror images side by side."], ["Both mirrors for every symmetric map", "One shape for every symmetric map; a 2-player map has an odd number of rows, at most 511, and the half turn of §3.2 is never used."]],
+rw:"It uses the symmetry §3.2 names for 2 players, keeps every row full, and allows the full 512 rows."},
+{id:"Q-W1-007",t:"Is there a symmetric map for 3, 5, 6, 7 or 8 players?",src:"Q-W1-007; §3.2, §5.8",
+gdd:["§5.8: a match has 2 to 8 players. §3.2 names symmetric maps only for 2 and 4 players.", "A rectangle can be cut into 2 or 4 equal mirror shares, but not into 3, 5, 6, 7 or 8."],
+why:"Decides which map kinds the setup screen offers for larger matches.",
+o:[["Symmetric maps for 2 and 4 players only; other counts get the balanced map", "Every symmetric map gives each player identical terrain. Matches of 3 or 5 to 8 players use the balanced map, whose shares differ in shape but hold identical resources and water."], ["Split the map into 4 mirrored quarters and place the players among them", "With 3, 5, 6, 7 or 8 players some players share a quarter, so shares are not equal, against §3.2."]],
+rw:"It is the only option where every share of a symmetric map is equal."},
+{id:"Q-GEN-081",t:"When odd rows are one cell shorter, which row does the map width count?",src:"Q-GEN-081; §3.2, §13.3",
+gdd:["§3.2: map width counts cells along a row; on maps mirrored across the middle column every odd row has one cell fewer."],
+why:"Decides whether a map set to 512 has rows longer than 512.",
+o:[["The width counts an even row; odd rows have one cell fewer", "A map set to 512 has rows of 512 and 511 cells; no row exceeds the largest map."], ["The width counts an odd row; even rows have one cell more", "A map set to 512 has rows of 513 cells, one more than the largest map allows."]],
+rw:"No row is longer than the width the setup screen shows."},
+]},
+{a:"Walls",qs:[
+{id:"Q-GEN-072",t:"How strong are walls now that only 2 units fit against a wall cell from each side?",src:"Q-GEN-072; §5.7",
+gdd:["§5.7: three brutes attacking one wall cell survive the fire of the two towers at the ends of its segment long enough to destroy the cell; wall hit points are set from that.", "On hexagons a straight wall cell has only 2 attackable neighbours on each side, so only 2 brutes attack it."],
+why:"Decides how long a breach takes and how long a ladder stands.",
+o:[["Lower wall hit points to 2/3 (930 per level instead of 1,400); keep the ladder rule", "A breach by two brutes takes as long as a breach by three did; climbing is unchanged."], ["Lower tower protection from 10 % to 6.7 % instead", "Towers fire less; a ladder also stands 1.5 times as long (336 s), and 83 units climb a 4-level wall instead of 55."]],
+rw:"Breaches and ladders both take as long as today."},
+]},
+{a:"Sight and combat",qs:[
+{id:"Q-GEN-084",t:"Do two units always see each other both ways?",src:"Q-GEN-084; §10.6",
+gdd:["§10.6: a unit sees a cell if the straight line between them is not blocked; a higher unit sees farther.", "If the line runs from the eye to the other unit's feet, 7.1 % of enemy pairs in the measured battles see each other one way only, so a player can be shot by a unit the player cannot see."],
+why:"Decides whether a player can be attacked by a unit that the player's units cannot see.",
+o:[["Units see each other eye to eye; ground is seen from eye to ground", "No unit sees another one way because of the line. One-sided sight remains only where a higher unit sees farther, as §10.6 intends. A unit behind a low ridge is seen even if the ground it stands on is hidden. It fits the measured time."], ["Line from the eye to the other unit's feet", "7.1 % of pairs see one way only; a player is shot at by a unit the player cannot see."]],
+rw:"Being attacked by an invisible unit reads as a fault of the game."},
+{id:"Q-GEN-074",t:"How exactly does the game decide whether a cell is seen?",src:"Q-GEN-074; §10.6",
+gdd:["§10.6: terrain blocks sight; a cell is seen when nothing higher stands between the eye and it."],
+why:"Decides whether sight edges behind ridges are exact.",
+o:[["Exact: every cell on the straight line is checked", "The exact answer in every cell. Measured slightly faster than B, and it fits the time of a server step."], ["Approximate: each cell compares once against the cell before it on the line", "5 % of cells at shadow edges differ from the exact answer; a unit just behind a ridge can be seen one cell early or late."]],
+rw:"It is exact and costs no more."},
+{id:"Q-GEN-083",t:"When does a soldier unit pick a new target?",src:"Q-GEN-083; §10.11, §10.2",
+gdd:["§10.11: a soldier unit without an order attacks the enemy in range that it beats one-on-one with the most hit points kept, among equals the closest; \"When that enemy dies, it picks the next by the same rule.\"", "It does not say whether the unit switches when a better enemy comes into range first, or what happens when the target can no longer be seen. §10.2: a strike broken off by a new target does not land."],
+why:"Decides whether units finish one enemy or keep turning to the best one, and how many hits are lost to switching.",
+o:[["Keep the target until it dies, leaves range or can no longer be seen", "Units finish one enemy before turning to another, as in most strategy games. In the measured battles units switched 12 times less often than with B, and no hits are lost to switching. An enemy walking up to a busy unit is not attacked by it until its target is gone. It fits the measured time."], ["Choose again every step", "Units always fight the best enemy in range and visibly turn from one enemy to the next; each switch during a strike loses that hit. It does not fit the measured time."], ["Choose again every 4th step (5 times per second)", "Units react to a new enemy up to 0.2 s late; switches during a strike still lose hits. Not measured."]],
+rw:"It matches §10.11 (\"When that enemy dies, it picks the next\"), loses no hits, and fits the time."},
+]},
+{a:"Movement",qs:[
+{id:"Q-GEN-085",t:"Do routes go around enemy units, or only around the terrain?",src:"Q-GEN-085; §10.5",
+gdd:["§10.5: a unit's route is a fastest route, and enemy units block each other.", "It does not say whether the fastest route counts the cells enemy units stand on. Counting them means a different, constantly changing map for every player; no measured method keeps that within the time of a server step."],
+why:"Decides how units behave when they meet enemies on the way.",
+o:[["Routes count terrain, buildings and water only. A blocked unit waits 1 s, then walks around the enemies within 5 cells and rejoins its route", "Units take the fastest way over the terrain and step around a blocking enemy when they meet it. A corridor full of enemies is found closed only on arrival. A unit whose goal cell an enemy holds waits beside it. Measured to fit the time."], ["Routes count enemy units", "Units plan around enemies from the start and change route whenever an enemy steps into it. No measured method fits the time."], ["Routes count no unit, and a blocked unit waits until the enemy leaves", "Two enemy columns meeting in a corridor stand until one side dies or the player steers them around."]],
+rw:"Fastest routes over the terrain, a blocked unit never stands still for ever, and it fits the time."},
+{id:"Q-U2-010",t:"Does each unit of an order take its own fastest route?",src:"Q-U2-010; §10.5",
+gdd:["§10.5: a unit's route is a fastest route. The earlier rule let units of one order follow the first unit's route from its 8th cell, which can be slower for them."],
+why:"Decides whether units of one order walk side by side or in a line.",
+o:[["Each unit takes its own fastest route", "Every unit arrives as early as the terrain allows. Units that start side by side walk side by side, and their routes meet near the goal. Measured to fit the time."], ["Follow the first unit's route where that costs no time, else the own fastest route", "Units walk one behind another where routes of the same time allow; every unit still arrives as early as with A."], ["Follow the first unit's route from its 8th cell", "Units walk in a line; a unit starting away from the first can arrive later than on its own fastest route, against §10.5."]],
+rw:"It is what §10.5 states, without a new rule."},
+{id:"Q-U2-011",t:"Can a move order send units into a tunnel to stop there?",src:"Q-U2-011; §10.5, §17.3, §18.5",
+gdd:["§17.3: tunnels give concealed movement. §18.5: orders work in every view, and \"A unit ordered to a cell on another level finds its own path through tunnel mouths and ramps.\""],
+why:"Decides whether a player can hide a force inside a tunnel.",
+o:[["The goal is the place the player clicks: ground in the surface view, the cut level in a level view", "A player can send units into a tunnel and keep them there hidden, under an enemy base or a wall; orders in the surface view work as before."], ["The goal is a cell, and units stop on its ground", "Units pass through tunnels but stop only on the surface; a tunnel cannot hold a hidden force."], ["The goal is a cell, and units stop at whichever level of it they reach first", "Units sometimes stop in the tunnel and sometimes on the surface, and the player cannot choose."]],
+rw:"It reads §18.5 as written, and the player decides where the unit stops."},
+{id:"Q-U2-012",t:"Where does a unit go when it cannot reach its goal?",src:"Q-U2-012; §10.5",
+gdd:["§10.5 does not cover an unreachable goal, for example an order into an enemy zone with closed gates."],
+why:"Decides what units do after such an order.",
+o:[["To the reachable place nearest the goal, looked up ring by ring around the goal", "A unit ordered into a walled zone walks to the wall at the point nearest the goal and stops. Of two equally near places it takes the one in the upper row. A unit too tall for the only low gate stops where it stands. Measured to fit the time."], ["To the nearest place this unit can reach, the soonest-reached among equals", "A tall unit still walks to the nearest point it can reach; costs about 25 times the whole server step per order (estimate)."], ["The unit does not move and the order ends", "Units stand still; the player must pick a reachable cell."]],
+rw:"Units get as close as the terrain allows, at a cost that fits the time."},
+]},
+{a:"Digging and building",qs:[
+{id:"Q-GEN-082",t:"Should soil piles be round rather than six-sided?",src:"Q-GEN-082; §6.3",
+gdd:["§6.3: soil stands at most 1 level higher than each of its 6 neighbours, so a pile is a six-sided pyramid. The drawn ground smooths its edges."],
+why:"Decides the shape of dumped soil and how far a pile spreads.",
+o:[["Keep six-sided piles", "Piles are six-sided pyramids, drawn with rounded edges; one check of 6 cells per prism."], ["Also limit height against every cell within 3 cell widths", "Piles have 12 faces, closer to round, and spread over about 10 % more ground; 6 times as many checks."]],
+rw:"Levels are whole numbers, so no rule makes a pile truly round, and the drawing already softens it."},
+{id:"Q-GEN-079",t:"How does the dig rectangle pick hexagonal cells?",src:"Q-GEN-079; §18.9, §12.4",
+gdd:["§18.9: the player drags a rectangle; the volume holds every cell whose centre lies inside, labelled for example \"8 × 5 × 3 = 120 prisms\". Odd rows are shifted half a cell, so a free rectangle can hold 8 cells on even rows and 7 on odd rows, and the label is then wrong."],
+why:"Decides how the digging tool and charge boxes feel and whether their label is exact.",
+o:[["The rectangle snaps to whole rows and whole cell widths", "Every row holds the same number of cells, the label is exact, and the selection has zig-zag left and right edges, as rows of hexagons do."], ["The selection is a slanted diamond", "The label is exact and the edges are straight lines of cells, but the shape leans at 60° and does not follow the dragged rectangle."], ["Free rectangle, label shows the counted number of prisms", "The tool follows the mouse exactly; rows hold different numbers of cells, and a charge box cannot be stated as a × b × c."]],
+rw:"The selection follows the drag, the label stays exact, and charge shapes keep their count."},
+]},
+{a:"Gliders",qs:[
+{id:"Q-GEN-078",t:"On tall maps, how long is a glider altitude segment?",src:"Q-GEN-078; §13.2, §13.3",
+gdd:["§13.2: one altitude segment lasts exactly the time a glider takes to fly the map's longer side. §13.3 uses the larger of width and height. Rows lie 0.866 cell widths apart, so a map of 128 cells by 512 rows is 443 cell widths high."],
+why:"Decides how far gliders reach on maps taller than wide.",
+o:[["Measure both sides in cell widths", "A segment lasts exactly one edge-to-edge flight; on a 128 × 512 map 110.9 s. Square maps are unchanged."], ["Count rows as if they were cell widths", "On tall maps a segment lasts up to 15.5 % longer (128 s), so gliders reach farther on tall maps than on wide maps of the same size."]],
+rw:"It keeps the calibration of §13.2."},
+]},
+{a:"Drawing",qs:[
+{id:"Q-V2-008",t:"How are the grid lines of a level view drawn?",src:"Q-V2-008; §18.5, §18.4",
+gdd:["§18.5: the cut level shows the hexagon grid in lines thinner than the unit outlines and in another colour. §18.4: ground is grey by height; hue is left to the unit symbols."],
+why:"Decides how readable the hexagons are on dark and light levels.",
+o:[["Thin light lines, white at half strength, 0.03 cell widths wide", "Every hexagon reads on every level and on unknown ground; the grey of each level still shows between the lines; no hue, so no confusion with player colours. Values provisional until the art test."], ["Thin dark lines", "Readable on high, light levels; poor on low, dark levels and on unknown ground."], ["Lines in one pale hue", "Readable everywhere, but adds hue to the ground against §18.4 and can be confused with a player colour."]],
+rw:"Readable everywhere, and the ground stays free of hue."},
+{id:"Q-V2-010",t:"Are grid lines drawn over units and buildings, or under them?",src:"Q-V2-010; §18.5",
+gdd:["§18.5: grid lines are thinner than unit outlines and of another colour. It does not say whether a line passes over a unit symbol."],
+why:"Decides whether unit symbols have lines across them.",
+o:[["Under every figure", "Unit symbols read whole; lines show between figures; lines under a building are hidden."], ["Over everything", "Every hexagon shows everywhere, but thin lines cross every unit symbol and its player colour."]],
+rw:"Unit symbols stay readable."},
+{id:"Q-V2-009",t:"In views of several levels, where is the grid drawn?",src:"Q-V2-009; §18.5",
+gdd:["§18.5: a level view draws the grid on the cut level. A view of several levels at once (holding 2, 3 and 4) and the \"All levels\" style have no single cut level stated. The grid level is also the level a dig order clicks on."],
+why:"Decides what the player sees and which level an order in such a view applies to.",
+o:[["One grid on the highest level shown; none in \"All levels\" or the surface view", "One set of lines on screen; deeper levels show through between them; orders apply to the top level shown. In \"All levels\" the player reads depth from colour and orders in a single-level view."], ["A grid on every level shown", "Grids of several levels cross each other on screen when the camera is tilted, and the clicked level is still undecided."], ["As A, plus a grid on the top tunnel floor in \"All levels\"", "The grid follows tunnels but jumps between levels where tunnels overlap."]],
+rw:"One grid on screen, and one clear level for orders."},
+]},
+];
+/* Small wording points: one choice each, the first option is recommended and preselected. */
+const SMALL={a:"Small wording points",qs:[
+{id:"Q-GEN-076",t:"One cell at one level is called a \"prism\"",src:"Q-GEN-076; §3.2, §18.9",say:"§3.2 called it a cube; with hexagons it is a hexagonal prism. You said \"we are using hex now remember\", and every \"cube\" became \"prism\". Labels read \"120 prisms\".",o:["prism", "block (then the route-search groups of cells need another name)"]},
+]};
+const KEY='ut-questions-form-hex-v1';
+const NAMEP='ut-questions-form:',HASHP='#ut=';
+const L='ABCD';
+const Q=[];AREAS.forEach(g=>g.qs.forEach(q=>Q.push(Object.assign({g:g.a},q))));
+const S=SMALL.qs.map(q=>Object.assign({g:SMALL.a,small:true},q));
+const ALL=Q.concat(S);
+const QMAP={};ALL.forEach(q=>{QMAP[q.id]=q});
+/* Answer state: st maps a question id to {c: chosen option (-1 none, 0-3 A-D, 4 Other), w: own answer, n: notes, t};
+   T is the time of the last change, used to pick the newest of the stored copies. */
+let st={},T=0;
+const get=id=>st[id]||(st[id]={c:-1,w:'',n:'',t:0});
+const choice=q=>{const s=st[q.id];if(q.small){return s&&s.c>=0?s.c:0}return s?s.c:-1};
+const answered=id=>{const s=st[id];return !!s&&((s.c>=0&&s.c<4)||(s.c===4&&s.w.trim()!==''))};
+const anyInput=()=>Object.keys(st).some(id=>{const s=st[id];return s&&(s.c>=0||s.w||s.n)});
+let onlyOpen=false;
+const list=document.getElementById('list'),statusEl=document.getElementById('status'),savedEl=document.getElementById('saved');
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+const cards={};
+
+/* ---- Encoding: compact JSON {v:2,t,a:{id:[c,w,n]}}, carried as base64url of its UTF-8 bytes. ---- */
+function b64e(str){const b=new TextEncoder().encode(str);let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function b64d(t){t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';const s=atob(t);const b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return new TextDecoder().decode(b)}
+function pack(){const a={};Object.keys(st).sort().forEach(id=>{const s=st[id];if(!s||(s.c===-1&&!s.w&&!s.n))return;const r=[s.c];if(s.w||s.n)r.push(s.w||'');if(s.n)r.push(s.n);a[id]=r});return {v:2,t:T,a}}
+const okC=c=>Number.isInteger(c)&&c>=-1&&c<=4;
+/* Reads the current format and the first format (a plain map of {c,w,n,t}); keeps only known question ids. */
+function unpack(p){
+  if(!p||typeof p!=='object')return null;const out={};let t=0;
+  if(p.v===2&&p.a&&typeof p.a==='object'){t=Number(p.t)||0;
+    Object.keys(p.a).forEach(id=>{const r=p.a[id];if(!QMAP[id]||!Array.isArray(r))return;out[id]={c:okC(r[0])?r[0]:-1,w:typeof r[1]==='string'?r[1]:'',n:typeof r[2]==='string'?r[2]:'',t:0}})}
+  else Object.keys(p).forEach(id=>{const s=p[id];if(!QMAP[id]||!s||typeof s!=='object')return;out[id]={c:okC(s.c)?s.c:-1,w:typeof s.w==='string'?s.w:'',n:typeof s.n==='string'?s.n:'',t:Number(s.t)||0};t=Math.max(t,out[id].t)});
+  return {t,st:out};
+}
+
+/* ---- Stores: localStorage, sessionStorage, the address fragment, window.name; the server store when the page has one. ---- */
+function testStore(name){try{const s=window[name];const k=KEY+':test',v=String(Math.random());s.setItem(k,v);const ok=s.getItem(k)===v;s.removeItem(k);return ok}catch(e){return false}}
+const lsOK=testStore('localStorage'),ssOK=testStore('sessionStorage');
+function readAll(){const found=[];
+  const rd=(src,fn)=>{try{const raw=fn();if(!raw)return;const u=unpack(JSON.parse(raw));if(u)found.push(Object.assign({src},u))}catch(e){}};
+  if(lsOK)rd('browser storage',()=>localStorage.getItem(KEY));
+  if(ssOK)rd('tab storage',()=>sessionStorage.getItem(KEY));
+  rd('page address',()=>{const h=location.hash;return h.startsWith(HASHP)?b64d(h.slice(HASHP.length)):null});
+  rd('window name',()=>{const n=window.name;return typeof n==='string'&&n.startsWith(NAMEP)?b64d(n.slice(NAMEP.length)):null});
+  return found}
+let lastOk=[],lastAt=null,lsWrote=false;
+const srv={on:false,ready:false,ok:false,savedT:-1,at:null,err:''};
+function mirror(){
+  const json=JSON.stringify(pack()),enc=b64e(json),ok=[];
+  if(lsOK){try{localStorage.setItem(KEY,json);if(localStorage.getItem(KEY)===json)ok.push('browser storage')}catch(e){}}
+  if(ssOK){try{sessionStorage.setItem(KEY,json);if(sessionStorage.getItem(KEY)===json)ok.push('tab storage')}catch(e){}}
+  try{history.replaceState(history.state,'',HASHP+enc)}catch(e){try{location.replace(HASHP+enc)}catch(_){}}
+  try{if(location.hash===HASHP+enc)ok.push('page address')}catch(e){}
+  try{window.name=NAMEP+enc;if(window.name===NAMEP+enc)ok.push('window name')}catch(e){}
+  lastOk=ok;lsWrote=ok.includes('browser storage');lastAt=new Date();
+  return ok}
+const persistent=()=>lsWrote||(srv.ok&&srv.savedT===T);
+const hms=d=>[d.getHours(),d.getMinutes(),d.getSeconds()].map(x=>String(x).padStart(2,'0')).join(':');
+function showSaved(){
+  const where=lastOk.slice();if(srv.ok&&srv.savedT===T)where.unshift('server');
+  if(!T&&!anyInput()){savedEl.textContent='';savedEl.className='sv';return}
+  if(!where.length){savedEl.textContent='NOT SAVED';savedEl.className='sv bad';savedEl.title='No store accepted the last change. Press "Copy my answers".';return}
+  const at=(srv.ok&&srv.savedT===T&&srv.at&&(!lastAt||srv.at>lastAt))?srv.at:(lastAt||srv.at);
+  const keep=persistent();
+  savedEl.textContent='Saved '+hms(at)+(keep?'':' (this tab only)');savedEl.className='sv'+(keep?'':' warn');
+  savedEl.title='Kept in: '+where.join(', ')}
+let pend=null,dirty=new Set();
+function flush(){if(pend){clearTimeout(pend);pend=null}if(!T)return;const ok=mirror();
+  dirty.forEach(id=>{if(cards[id])cards[id].sv.textContent=ok.length?'Saved':'NOT SAVED'});dirty.clear();showSaved();srvPush()}
+function save(id){if(id)dirty.add(id);if(pend)clearTimeout(pend);pend=setTimeout(flush,250)}
+const bar=document.getElementById('nosave');
+function sizeBar(){document.documentElement.style.setProperty('--wh',bar.hidden?'0px':bar.offsetHeight+'px')}
+function setBar(show){bar.hidden=!show;sizeBar()}
+addEventListener('resize',sizeBar);
+addEventListener('pagehide',flush);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush()});
+addEventListener('beforeunload',e=>{flush();if(anyInput()&&!persistent()){e.preventDefault();e.returnValue=''}});
+
+/* Takes a state from outside (another store, the server, a pasted copy) and shows it. */
+function adopt(newSt,t){st=newSt;T=t;ALL.forEach(q=>paint(q.id));totals(true)}
+
+function areaId(i){return 'area-'+i}
+function build(){
+  const toc=document.getElementById('toc');
+  AREAS.concat([SMALL]).forEach((g,i)=>{
+    const h=el('h2',null,g.a);h.id=areaId(i);list.appendChild(h);
+    /* Section links scroll by script so that the address fragment keeps its copy of the answers. */
+    const a=el('a',null,g.a+' ('+g.qs.length+')');a.href='#'+areaId(i);a.addEventListener('click',e=>{e.preventDefault();h.classList.remove('hide');h.scrollIntoView({behavior:'smooth',block:'start'})});toc.appendChild(a);
+    g.qs.forEach(q=>{ (g===SMALL?buildSmall:buildCard)(Object.assign({g:g.a,small:g===SMALL},q)) });
+  });
+}
+function buildCard(q){
+  const id=q.id;const c=el('section','card');c.id='q-'+id;
+  const head=el('div','qid');head.appendChild(el('span',null,id+' · '+q.g));const sv=el('span','saved');head.appendChild(sv);c.appendChild(head);
+  c.appendChild(el('div','src','Sources: '+q.src));
+  c.appendChild(el('div','qt',q.t));
+  const d=el('div','bg');d.appendChild(el('div','bgh','What the design document says'));q.gdd.forEach(p=>d.appendChild(el('p',null,p)));c.appendChild(d);
+  const w=el('p','why');w.appendChild(el('b',null,'Why it matters in play: '));w.appendChild(document.createTextNode(q.why));c.appendChild(w);
+  const radios=[];
+  q.o.forEach(([ti,de],k)=>{
+    const lab=el('label','o');const inp=document.createElement('input');inp.type='radio';inp.name='r-'+id;inp.value=k;radios.push(inp);
+    lab.appendChild(inp);lab.appendChild(el('span','l',L[k]));
+    const box=el('span');const tt=el('div','ot',ti);if(k===0)tt.appendChild(el('span','chip','Recommended'));box.appendChild(tt);box.appendChild(el('div','od',de));
+    if(k===0)box.appendChild(el('div','rw','Reason: '+q.rw));
+    lab.appendChild(box);c.appendChild(lab);
+    inp.addEventListener('change',()=>{const s=get(id);s.c=k;changed(id)});
+  });
+  const lab=el('label','o');const inp=document.createElement('input');inp.type='radio';inp.name='r-'+id;inp.value=4;radios.push(inp);
+  lab.appendChild(inp);lab.appendChild(el('span','l','O'));const box=el('span');box.style.flex='1';box.appendChild(el('div','ot','Other'));
+  const ta=document.createElement('textarea');ta.rows=2;ta.placeholder='Your own answer';ta.setAttribute('aria-label','Your own answer to '+id);box.appendChild(ta);lab.appendChild(box);c.appendChild(lab);
+  inp.addEventListener('change',()=>{const s=get(id);s.c=4;changed(id);ta.focus()});
+  ta.addEventListener('input',()=>{const s=get(id);s.w=ta.value;if(s.c!==4){s.c=4;inp.checked=true}changed(id)});
+  c.appendChild(el('div','notelab','Notes (optional)'));
+  const note=document.createElement('textarea');note.rows=1;note.placeholder='A note or a change to the chosen answer';note.setAttribute('aria-label','Notes for '+id);c.appendChild(note);
+  note.addEventListener('input',()=>{get(id).n=note.value;changed(id)});
+  list.appendChild(c);cards[id]={c,radios,ta,note,sv,q};
+}
+function buildSmall(q){
+  const id=q.id;const c=el('section','card small');c.id='q-'+id;
+  const head=el('div','qid');head.appendChild(el('span',null,id+' · '+q.g));const sv=el('span','saved');head.appendChild(sv);c.appendChild(head);
+  c.appendChild(el('div','src','Sources: '+q.src));
+  c.appendChild(el('div','qt',q.t));c.appendChild(el('p','say',q.say));
+  const radios=[];
+  q.o.forEach((ti,k)=>{
+    const lab=el('label','o');const inp=document.createElement('input');inp.type='radio';inp.name='r-'+id;inp.value=k;radios.push(inp);
+    lab.appendChild(inp);lab.appendChild(el('span','l',L[k]));const tt=el('div','ot',ti);if(k===0)tt.appendChild(el('span','chip','Recommended'));lab.appendChild(tt);c.appendChild(lab);
+    inp.addEventListener('change',()=>{const s=get(id);s.c=k;changed(id)});
+  });
+  const note=document.createElement('textarea');note.rows=1;note.placeholder='Notes (optional)';note.setAttribute('aria-label','Notes for '+id);c.appendChild(note);
+  note.addEventListener('input',()=>{get(id).n=note.value;changed(id)});
+  list.appendChild(c);cards[id]={c,radios,ta:null,note,sv,q};
+}
+function paint(id){const s=st[id],k=cards[id];if(!k)return;const v=choice(k.q);
+  k.radios.forEach((r,i)=>{r.checked=(i===v);r.closest('label').classList.toggle('on',i===v)});
+  if(k.ta&&document.activeElement!==k.ta)k.ta.value=s?s.w:'';
+  if(document.activeElement!==k.note)k.note.value=s?s.n:'';
+  if(!k.q.small){k.c.classList.toggle('done',answered(id));k.c.classList.toggle('hide',onlyOpen&&answered(id)&&!k.c.contains(document.activeElement))}
+  else k.c.classList.toggle('hide',onlyOpen&&!k.c.contains(document.activeElement));
+}
+/* Every 10 answered questions, a reminder to copy the answers; it does not block the page. */
+let remindAt=0;
+const toast=document.getElementById('toast');let toastTimer=null;
+function hideToast(){toast.hidden=true;if(toastTimer){clearTimeout(toastTimer);toastTimer=null}}
+function showToast(n){document.getElementById('toastmsg').textContent=n+' questions answered. Press "Copy my answers" and keep the text somewhere safe.';toast.hidden=false;if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(hideToast,12000)}
+function totals(quiet){const n=Q.filter(q=>answered(q.id)).length;
+  document.getElementById('count').textContent=n+' of '+Q.length+' questions answered';
+  document.getElementById('meter').style.width=(100*n/Q.length)+'%';
+  if(quiet||n<remindAt)remindAt=Math.floor(n/10)*10;
+  else if(n>=remindAt+10){remindAt=Math.floor(n/10)*10;showToast(n)}}
+function changed(id){const s=get(id);s.t=Date.now();T=Math.max(Date.now(),T+1);save(id);paint(id);totals()}
+function exportText(){
+  const out=[];const d=new Date();
+  out.push('# Undermine Time: answers to the questions about hexagonal cells');out.push('');
+  out.push('Exported '+d.toISOString().slice(0,10)+'. '+Q.filter(q=>answered(q.id)).length+' of '+Q.length+' questions answered; '+S.length+' small wording points.');
+  let g='';
+  ALL.forEach(q=>{
+    if(q.g!==g){g=q.g;out.push('');out.push('## '+g)}
+    const s=st[q.id];const v=choice(q);out.push('');out.push('### '+q.id+' '+q.t);out.push('Sources: '+q.src);
+    if(q.small){out.push('Chosen: '+L[v]+' '+q.o[v]+(v===0?' (recommended)':'')+((!s||s.c<0)?' [left at the preselected answer]':''))}
+    else if(v>=0&&v<4){out.push('Chosen: '+L[v]+' '+q.o[v][0]+(v===0?' (recommended)':''))}
+    else if(v===4&&s.w.trim()){out.push('Chosen: Other');out.push('Own answer: '+s.w.trim())}
+    else out.push('Chosen: (no answer)');
+    if(s&&s.c!==4&&s.w&&s.w.trim())out.push('Own answer text (not selected): '+s.w.trim());
+    if(s&&s.n&&s.n.trim())out.push('Notes: '+s.n.trim());
+  });
+  out.push('');out.push('## Machine-readable copy');
+  out.push('The line below holds every answer exactly. Paste this whole text into "Paste answers back" on the form to restore them.');
+  out.push('STATE: '+b64e(JSON.stringify(pack())));
+  return out.join('\n')+'\n';
+}
+/* Reads a copied export. The STATE line restores everything exactly; without it, the readable lines are used. */
+function parseText(txt){
+  const m=txt.lastIndexOf('STATE:');
+  if(m>=0){try{const u=unpack(JSON.parse(b64d(txt.slice(m+6).replace(/\s+/g,''))));if(u)return u}catch(e){}}
+  const out={};let cur=null,field=null;
+  txt.split(/\r?\n/).forEach(line=>{
+    let r;
+    if((r=line.match(/^### (\S+)/))){cur=QMAP[r[1]]?r[1]:null;field=null;if(cur)out[cur]={c:-1,w:'',n:'',t:0};return}
+    if(/^## /.test(line)){cur=null;field=null;return}
+    if(!cur)return;const s=out[cur];
+    if((r=line.match(/^Chosen: ([ABCD]) /))){s.c=L.indexOf(r[1]);if(/\[left at the preselected answer\]$/.test(line))s.c=-1;field=null}
+    else if(/^Chosen: Other/.test(line)){s.c=4;field=null}
+    else if(/^Chosen: \(no answer\)/.test(line)){s.c=-1;field=null}
+    else if((r=line.match(/^Own answer(?: text \(not selected\))?: (.*)$/))){s.w=r[1];field='w'}
+    else if((r=line.match(/^Notes: (.*)$/))){s.n=r[1];field='n'}
+    else if(/^Sources: /.test(line)&&!field){}
+    else if(field)s[field]+='\n'+line;
+  });
+  Object.keys(out).forEach(id=>{out[id].w=out[id].w.replace(/\s+$/,'');out[id].n=out[id].n.replace(/\s+$/,'')});
+  return Object.keys(out).length?{t:0,st:out}:null;
+}
+async function doCopy(){
+  const txt=exportText();
+  try{await navigator.clipboard.writeText(txt);statusEl.textContent='Your answers are on the clipboard.'}
+  catch(e){const t=document.createElement('textarea');t.value=txt;t.setAttribute('readonly','');t.style.position='fixed';t.style.top='0';t.style.opacity='0';document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){ok=false}t.remove();statusEl.textContent=ok?'Your answers are on the clipboard.':'The browser blocked copying. Use "Download answers" instead.'}}
+document.getElementById('next').addEventListener('click',()=>{const q=Q.find(q=>!answered(q.id));if(!q){statusEl.textContent='Every question has an answer.';return}const c=cards[q.id].c;c.classList.remove('hide');c.scrollIntoView({behavior:'smooth',block:'start'});const r=cards[q.id].radios[0];setTimeout(()=>r.focus({preventScroll:true}),400)});
+document.getElementById('only').addEventListener('click',e=>{onlyOpen=!onlyOpen;e.currentTarget.setAttribute('aria-pressed',onlyOpen);ALL.forEach(q=>paint(q.id));document.querySelectorAll('h2').forEach(h=>{let n=h.nextElementSibling,any=false;while(n&&n.tagName!=='H2'){if(!n.classList.contains('hide'))any=true;n=n.nextElementSibling}h.classList.toggle('hide',!any)})});
+document.getElementById('copy').addEventListener('click',doCopy);
+document.getElementById('toastcopy').addEventListener('click',()=>{doCopy();hideToast()});
+document.getElementById('toastx').addEventListener('click',hideToast);
+let dlNS=null;
+document.getElementById('dl').addEventListener('click',async()=>{
+  const name='undermine-time-answers-'+new Date().toISOString().slice(0,10)+'.md',txt=exportText();
+  if(dlNS){try{await dlNS.save({filename:name,data:txt});statusEl.textContent='The answers file was offered for saving.'}catch(e){statusEl.textContent='The file was not saved. Use "Copy my answers" instead.'}return}
+  const blob=new Blob([txt],{type:'text/markdown;charset=utf-8'});const u=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),2000);statusEl.textContent='The answers file was saved.'});
+let undoSt=null;
+const pasteMsg=document.getElementById('pastemsg'),undoBtn=document.getElementById('undo');
+document.getElementById('pastego').addEventListener('click',()=>{
+  const box=document.getElementById('pastebox');const u=parseText(box.value||'');
+  if(!u){pasteMsg.textContent='No answers were found in the pasted text. Paste the whole text from "Copy my answers".';return}
+  undoSt=JSON.parse(JSON.stringify(st));
+  const n=Object.keys(u.st).length;
+  adopt(u.st,Math.max(Date.now(),T+1));flush();
+  box.value='';undoBtn.classList.remove('hide');
+  pasteMsg.textContent='Restored the answers to '+n+' questions.'});
+undoBtn.addEventListener('click',()=>{if(!undoSt)return;adopt(undoSt,Math.max(Date.now(),T+1));flush();undoSt=null;undoBtn.classList.add('hide');pasteMsg.textContent='The restore was undone.'});
+
+/* ---- Server store (only where the page is served with one): one document, loaded at start and written on every change. ---- */
+let srvRef=null,srvBusy=false,srvAgain=false;
+function srvPush(){if(!srvRef||!srv.ready||!T)return;if(srvBusy){srvAgain=true;return}srvWrite()}
+async function srvWrite(tries){srvBusy=true;srvAgain=false;const t=T,p=JSON.stringify(pack());
+  try{await srvRef.set({t,p});srv.ok=true;srv.err='';srv.savedT=t;srv.at=new Date();if(srv.savedT===T)setBar(false)}
+  catch(e){const code=e&&e.code;if(code==='unavailable'&&!tries){srvBusy=false;setTimeout(()=>{if(!srvBusy)srvWrite(1)},500+Math.random()*1000);return}srv.ok=false;srv.err=code||'error'}
+  srvBusy=false;showSaved();if(srvAgain||srv.savedT!==T)srvPush()}
+async function srvInit(){
+  if(!(window.claude&&typeof window.claude.use==='function'))return;
+  try{const dl=await window.claude.use('downloads');if(dl)dlNS=dl;else if(!dlNS)document.getElementById('dl').classList.add('hide')}catch(e){}
+  let db=null;try{db=await window.claude.use('db')}catch(e){db=null}
+  if(!db)return;
+  try{srvRef=db.doc('answers/hex')}catch(e){srvRef=null;return}
+  srv.on=true;
+  const slow=setTimeout(()=>{if(!srv.ready)statusEl.textContent='The server copy of your answers cannot be reached yet. Answers are kept on this device meanwhile.'},10000);
+  srvRef.onSnapshot(snap=>{
+    if(snap.metadata.hasPendingWrites)return;
+    let rt=0,rs=null;
+    if(snap.exists){const d=snap.data()||{};try{const u=unpack(JSON.parse(d.p));if(u){rs=u.st;rt=Number(d.t)||u.t}}catch(e){}}
+    if(rs&&rt>T){adopt(rs,rt);mirror();srv.ok=true;srv.savedT=rt;srv.at=new Date();setBar(false);showSaved()}
+    else if(rs&&rt===T){srv.ok=true;srv.savedT=rt;if(!srv.at)srv.at=new Date();setBar(false);showSaved()}
+    if(!snap.metadata.fromCache&&!srv.ready){srv.ready=true;clearTimeout(slow);
+      if(!srv.ok)setBar(!lsOK);
+      if(T>rt&&anyInput())srvPush();
+      statusEl.textContent='Answers are saved on the server and on this device as you go.'}
+  },e=>{clearTimeout(slow);srv.ok=false;srv.err=(e&&e.code)||'error';showSaved();statusEl.textContent='The server copy of your answers is not available. Press "Copy my answers" often.'});
+}
+
+/* ---- Start: build the cards, load the newest stored copy, write it back to every store. ---- */
+build();
+const found=readAll();
+if(found.length){const best=found.reduce((a,b)=>b.t>a.t?b:a);st=best.st;T=best.t}
+ALL.forEach(q=>paint(q.id));totals(true);
+setBar(!lsOK);
+if(T||anyInput()){if(!T)T=1;flush()}else showSaved();
+let inFrame=false;try{inFrame=window.self!==window.top}catch(e){inFrame=true}
+statusEl.textContent=!lsOK?'Answers are kept only in this tab. Press "Copy my answers" often.'
+  :inFrame?'This page is shown inside another window, which may clear what it saves. Press "Copy my answers" often.'
+  :'Answers are saved in this browser as you go.';
+if(found.length&&anyInput())statusEl.textContent+=' Answers were loaded from the '+found.reduce((a,b)=>b.t>a.t?b:a).src+'.';
+window.utExport=exportText;window.utImport=txt=>{const u=parseText(txt);if(u){adopt(u.st,Math.max(Date.now(),T+1));flush()}return !!u};
+srvInit();
+}
+</script>
+</body>
+</html>
