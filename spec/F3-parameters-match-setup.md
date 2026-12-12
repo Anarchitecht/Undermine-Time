@@ -527,8 +527,6 @@ Origin: GDD §5.8
 Match setup rejects a setup (F-SETUP.003) if one of these holds. (a) `map_width` is below param:map.size.side_min or above param:map.size.side_max. (b) `map_height` is below param:map.size.side_min or above param:map.size.side_max. (c) `map_number` is below 0. (d) `seed` is below 0. (e) `map_kind` is `symmetric`, `player_count` equals the count of shares that a half turn around the centre of the map makes, which is two, and `map_height` is an odd number. (f) `map_kind` is `symmetric`, `player_count` equals the count of shares that the mirror across the middle row and the mirror across the middle column make together, which is four, and `map_height` is an even number. (g) `map_kind` is `symmetric`, and `player_count` equals neither of the two counts of the parts (e) and (f). A symmetric map for two players has full rows and is made equal by the half turn, which needs an even number of rows; a symmetric map for four players has odd rows that are one cell shorter (W-TERRAIN.024) and is made equal by both mirrors, and the mirror across the middle row then needs an odd number of rows (§3.2). §3.2 names a symmetric map for no other count of players, so a match of another count of players is played on a balanced map. The width and the height are checked apart from each other, and the parts (e), (f) and (g) read no width: every pair of a width and a height within the limits of the parts (a) and (b) is accepted unless part (e), (f) or (g) rejects the setup. A balanced map accepts every height within these limits, whatever the count of players. The rule needs param:map.size.side_min and param:map.size.side_max as whole numbers (F-FIX.021): in part (a) each is a count of cells along a row, and in part (b) a count of rows. If param:map.size.side_min is above param:map.size.side_max, the parts (a) and (b) reject every setup.
 
 Origin: GDD §3.2
-Question: Q-GEN-077
-Question: Q-W1-006
 Question: Q-W1-007
 Question: Q-GEN-081
 
@@ -613,7 +611,6 @@ A scaled duration is the duration of one of these activities, and of no other. T
 
 Origin: GDD §5.8
 Question: Q-F3-020
-Question: Q-GEN-076
 
 ### F-SETUP.019
 
@@ -1920,8 +1917,8 @@ A probe, a test parameter file and a raw value in a name are those that section 
 
 - Q-GEN-037
 - Q-GEN-060 (written for the recommended option)
-- Q-GEN-076 (written for the recommended option)
-- Q-GEN-077 (written for the recommended option)
+- Q-GEN-076
+- Q-GEN-077
 - Q-GEN-081 (written for the recommended option)
 - Q-F3-001
 - Q-F3-002
@@ -1946,7 +1943,7 @@ A probe, a test parameter file and a raw value in a name are those that section 
 - Q-F3-021 (written for the recommended option)
 - Q-F3-022 (written for the recommended option)
 - Q-F3-023 (written for the recommended option)
-- Q-W1-006 (written for the recommended option)
+- Q-W1-006
 - Q-W1-007 (written for the recommended option)
 
 ## 11. Choices of the specification

@@ -790,9 +790,7 @@ Question: Q-V7-008
 While the map kind selector of the setup screen shows "Symmetric", the height field (V-MENU.019) holds numbers of one parity only, which part (e) or part (f) of F-SETUP.005 accepts. If the chosen count of players equals the count of shares that a half turn around the centre of the map makes, which is two, the field holds even numbers; if it equals the count of shares that the mirror across the middle row and the mirror across the middle column make together, which is four, the field holds odd numbers. At every other count of players the selector does not show "Symmetric" (V-MENU.078, V-MENU.079). Its lowest value is then `side_min`, plus 1 if `side_min` has the other parity; its highest value is `side_max`, minus 1 if `side_max` has the other parity; and its step is two rows. A number n that the field receives gives the lowest value if n is below the lowest value, the highest value if n is above the highest value, n if n has the parity of the field, and n plus 1 otherwise. The field receives the number of a confirmed whole number text (V-MENU.011); a confirmed text that is no whole number text leaves the field unchanged. At each moment at which the person chooses "Symmetric", and at each moment at which the count of players changes while the selector shows "Symmetric", the field receives the number that it holds. While the selector shows "Balanced", V-MENU.019 states the height field, and the field keeps the number that it held when the person chose "Balanced". If the lowest value is above the highest value, the field holds the lowest value, and V-MENU.016 disables "Start".
 
 Origin: GDD §3.2
-Question: Q-GEN-077
 Question: Q-V7-008
-Question: Q-W1-006
 Question: Q-W1-007
 
 ### V-MENU.078
@@ -1684,8 +1682,8 @@ A probe and a test parameter file are those that section 9 of `F1-numbers-time-j
 - Q-V7-006 (written for the recommended option)
 - Q-V7-007 (written for the recommended option)
 - Q-V7-008 (written for the recommended option)
-- Q-GEN-077 (written for the recommended option)
-- Q-W1-006 (written for the recommended option)
+- Q-GEN-077
+- Q-W1-006
 - Q-W1-007 (written for the recommended option)
 - Q-N1-002 (written for the recommended option)
 - Q-N1-004 (written for the recommended option)

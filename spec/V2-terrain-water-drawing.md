@@ -246,7 +246,6 @@ Origin: GDD §3.2, §18.4, §18.5
 Question: Q-V2-002
 Question: Q-V2-005
 Question: Q-V2-006
-Question: Q-V2-008
 
 ### V-TERRAIN.012
 
@@ -367,16 +366,13 @@ Origin: GDD §18.5
 The grid plane of a level view is the plane in which the coordinate Y is the product of z and the drawn level height (V-TERRAIN.002), where z is the level at which the view cuts or, for a view that shows several levels at once, the highest level that it shows. A level view in the style "All levels" and the surface view have no grid plane. While a level view with a grid plane is shown, Godot draws its grid lines: the points of the grid plane whose distance in that plane from the nearest side of the hexagon (V-TERRAIN.001) of a cell of the map is at most one half of param:terrain.grid.line_width. A side of a hexagon is the line between two of its corners that follow each other. Where a grid line and a ground face or a water face lie on one line of sight, the picture shows the grid line, whichever of the two is nearer to the camera; where a grid line and a figure that `V3-units-buildings-look.md` draws lie on one line of sight, the picture shows the figure.
 
 Origin: GDD §18.5
-Question: Q-V2-008
 Question: Q-V2-009
-Question: Q-V2-010
 
 ### V-TERRAIN.030
 
 A point of a grid line (V-TERRAIN.029) is drawn with the colour (V-TERRAIN.010) of the grey: param:terrain.grid.grey_fraction multiplied by param:terrain.grid.opacity_fraction, plus the grey behind it multiplied by the difference 1 minus param:terrain.grid.opacity_fraction, where the grey behind it is the grey with which the picture shows that point without the grid lines.
 
 Origin: GDD §18.5
-Question: Q-V2-008
 
 ### V-TERRAIN.031
 
@@ -961,7 +957,7 @@ A probe and a test parameter file are those that section 9 of `F1-numbers-time-j
 
 ## 10. Questions for the owner
 
-- Q-GEN-076 (written for the recommended option)
+- Q-GEN-076
 - Q-V2-001 (written for the recommended option)
 - Q-V2-002 (written for the recommended option)
 - Q-V2-003 (written for the recommended option)
@@ -969,9 +965,9 @@ A probe and a test parameter file are those that section 9 of `F1-numbers-time-j
 - Q-V2-005 (written for the recommended option)
 - Q-V2-006 (written for the recommended option)
 - Q-V2-007 (written for the recommended option)
-- Q-V2-008 (written for the recommended option)
+- Q-V2-008
 - Q-V2-009 (written for the recommended option)
-- Q-V2-010 (written for the recommended option)
+- Q-V2-010
 
 ## 11. Choices of the specification
 

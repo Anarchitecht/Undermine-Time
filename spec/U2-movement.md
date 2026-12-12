@@ -222,21 +222,18 @@ Question: Q-U2-008
 In `step_commands`, a command `move` whose goal cell is a cell outside the map (W-TERRAIN.019), or whose goal level is below param:terrain.level.min or above param:terrain.level.max, is rejected, and no state value changes.
 
 Origin: GDD §10.5, §18.5
-Question: Q-U2-011
 
 ### U-MOVE.017
 
 In `step_commands`, when a command `move` that U-MOVE.016 does not reject is applied, the units of the command are the units that exist, whose identifier the argument `units` names and whose owner is the player who gave the command. Each such unit counts once, however often the argument names it, and an identifier that names no such unit is left out. For each unit of the command, `unit.move_order` becomes move, and `unit.goal_x`, `unit.goal_y` and `unit.goal_level` become the column number and the row number of the goal cell and the goal level.
 
 Origin: GDD §10.5, §18.5
-Question: Q-U2-011
 
 ### U-MOVE.018
 
 In `step_commands`, after U-MOVE.017, each unit of the command receives a route, one unit after another in ascending order of their identifiers (F-STATE.011): the result of a route search (U-MOVE.027) of the unit from its next place toward the goal of the command. Each unit searches for itself; no unit takes its route from another unit of the command. `unit.route` becomes the route, and `unit.wait_ticks` becomes 0. If the route is empty and the unit stands, U-MOVE.015 is evaluated for the unit.
 
 Origin: GDD §10.5
-Question: Q-U2-010
 
 ### U-MOVE.019
 
@@ -279,7 +276,6 @@ In `step_movement`, after U-MOVE.023, for each unit that stands, one unit after 
 Origin: GDD §10.5, §5.5
 Question: Q-U2-005
 Question: Q-U2-009
-Question: Q-GEN-085
 
 ### U-MOVE.025
 
@@ -298,8 +294,6 @@ Origin: GDD §10.5, §3.2
 A route search of a unit from a start place toward one or more targets finds a route: a list of places in the order of the steps that lead to them, the first place one step from the start place. The goal of a command `move` is a goal cell and a goal level; the target of a route search toward a goal is the walkable place (U-MOVE.002) of the goal cell whose level is the goal level if the goal cell has one, and otherwise the ground place of the goal cell. A rule that makes a search with other targets names them. The search reads the walkable places, the terrain, the openings and the movement factors as they stand when the rule that makes the search is evaluated, so a change made earlier in the same tick holds for it; it counts no unit, except where the rule that makes the search names units. (a) A search step is a step from a place P to a place Q that is possible for the unit (U-MOVE.006); a rule that makes a search with fewer search steps names them. The time of a chain of search steps is the sum (F-FIX.003) of the step times of the unit (U-MOVE.025) of its steps, and a chain of no step has the time 0. The possible steps and the step times of a unit depend on the unit only through its size (U-UNIT.004, U-MOVE.007, U-MOVE.013), so units of the same size receive the same route from the same start place toward the same targets, and a worker and a spy receive the route of a single (U-UNIT.017). (b) A place is reachable from the start place if a chain of search steps leads from the start place to it; the start place is reachable from itself. (c) The remaining time of a place P is the smallest time of a chain of search steps from P to a target; a target has the remaining time 0, and a place from which no such chain leads has no remaining time. (d) If a target is reachable from the start place, the route is built one place after another, from the start place on: while the last place P so far is no target, the next place is the first place Q in the order of the neighbouring places of P (U-MOVE.003) for which the step from P to Q is a search step, Q has a remaining time, and the step time of the unit from P to Q plus the remaining time of Q equals the remaining time of P. The route is the list of these places without the start place; it is the empty list if the start place is a target. Every step time is above 0 (U-MOVE.025), so the remaining time falls with every place of the route, and the route ends. Its time is the remaining time of the start place, so no chain of search steps from the start place to a target takes less time; a unit that walks it while the step times stay as the search read them completes its last step in the first tick in which it could complete the last step of any such chain (U-MOVE.023). The route is a fastest route. (e) U-MOVE.028 states the route of a search from whose start place no target is reachable. A route search changes no state value; it is evaluated as a part of the rule that makes it, in the step of that rule.
 
 Origin: GDD §10.5, §18.5; docs/decisions/2026-12-12-hex-switch.md
-Question: Q-U2-011
-Question: Q-GEN-085
 
 ### U-MOVE.028
 
@@ -307,7 +301,6 @@ When no target of a route search toward a goal is reachable from its start place
 
 Origin: GDD §10.5
 Question: Q-U2-005
-Question: Q-U2-012
 
 ### U-MOVE.029
 
@@ -332,7 +325,6 @@ Origin: GDD §10.5; docs/decisions/2026-12-12-hex-switch.md
 When U-MOVE.024 evaluates this rule for a unit, with D the value of param:unit.detour.distance_max and C the cell of the place of the unit: the detour target is the first place of `unit.route` whose cell has the hex distance D from C (U-MOVE.026), or the last place of `unit.route` if no place of it has that hex distance. The detour search is a route search (U-MOVE.027) of the unit from its place toward the detour target in which a search step goes only into a place whose cell has a hex distance of at most D from C and that no enemy unit of the unit holds (U-MOVE.008). If the detour target is reachable in the detour search, `unit.route` becomes the route of the detour search followed by the places that `unit.route` holds after the detour target, in their order; otherwise `unit.route` keeps its places. The rule is evaluated as a part of U-MOVE.024, in its step.
 
 Origin: GDD §10.5
-Question: Q-GEN-085
 
 ## 6. Parameters
 
@@ -1141,11 +1133,11 @@ A probe, a test parameter file and "raw" in a name are those that section 9 of `
 - Q-U2-007 (written for the recommended option)
 - Q-U2-008 (written for the recommended option)
 - Q-U2-009 (written for the recommended option)
-- Q-U2-010 (written for the recommended option)
-- Q-U2-011 (written for the recommended option)
-- Q-U2-012 (written for the recommended option)
+- Q-U2-010
+- Q-U2-011
+- Q-U2-012
 - Q-GEN-075
-- Q-GEN-085 (written for the recommended option)
+- Q-GEN-085
 
 ## 11. Choices of the specification
 

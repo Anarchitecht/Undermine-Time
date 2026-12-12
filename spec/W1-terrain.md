@@ -152,7 +152,6 @@ Question: Q-W1-001
 Match setup evaluates this rule in act (h) of F-SETUP.002. The rule sets `terrain.map_width` to the setup value `map_width` and `terrain.map_height` to the setup value `map_height`. `terrain.map_width` is the count of cells of a row with an even row number, and `terrain.map_height` is the count of rows.
 
 Origin: GDD §3.2
-Question: Q-GEN-077
 Question: Q-GEN-081
 
 ### W-TERRAIN.005
@@ -161,7 +160,6 @@ Match setup evaluates this rule in act (h) of F-SETUP.002, as a follower of W-TE
 
 Origin: GDD §3.2
 Question: Q-GEN-081
-Question: Q-W1-006
 
 ### W-TERRAIN.006
 
@@ -174,7 +172,6 @@ Origin: GDD §3.1, §3.2, §8.2
 A prism is the volume of one cell at one level. Each cell holds exactly one prism at each level, and no prism above param:terrain.level.max or below param:terrain.level.min. The material of the prism of a cell at the level z is the entry of `terrain.material` of that cell at the position z minus param:terrain.level.min, counted from 0. A rule that changes the material of a prism changes that entry and no other.
 
 Origin: GDD §3.1, §3.2
-Question: Q-GEN-076
 
 ### W-TERRAIN.008
 
@@ -282,7 +279,6 @@ Question: Q-GEN-073
 Match setup evaluates this rule in act (h) of F-SETUP.002, as a follower of W-TERRAIN.004 (F-TICK.023). The rule sets `terrain.short_odd_rows` to true if `setup.map_kind` (F-SETUP.010) is symmetric and `setup.player_count` (F-SETUP.006) is not two, and to false otherwise. A symmetric map for two players is made by the half turn around the centre of the map and keeps full rows (Q-W1-006); a symmetric map for four players is made by both mirrors and has the shorter odd rows. §3.2 names a symmetric map for no other count of players, and match setup accepts a symmetric map for two and for four players only (Q-W1-007); `F3-parameters-match-setup.md` states that rejection. So in a match the rule sets true exactly for a symmetric map for four players.
 
 Origin: GDD §3.2
-Question: Q-W1-006
 Question: Q-W1-007
 Question: Q-GEN-081
 
@@ -854,11 +850,11 @@ A probe, a test parameter file, a test build and a raw value in a name are those
 - Q-W1-003 (written for the recommended option)
 - Q-W1-004 (written for the recommended option)
 - Q-W1-005 (written for the recommended option)
-- Q-W1-006 (written for the recommended option)
+- Q-W1-006
 - Q-W1-007 (written for the recommended option)
 - Q-GEN-073 (written for the recommended option)
-- Q-GEN-076 (written for the recommended option)
-- Q-GEN-077 (written for the recommended option)
+- Q-GEN-076
+- Q-GEN-077
 - Q-GEN-081 (written for the recommended option)
 
 ## 11. Choices of the specification

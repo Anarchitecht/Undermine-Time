@@ -962,11 +962,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. 3 cells in a triangle. Effect: 25 % fewer cells than option 1, support zone 12 cells; towers fit closer together and are easier to undermine.
   3. 7 cells: one cell and its 6 neighbours. Effect: 75 % more cells than option 1, support zone 19 cells; a tower needs more open ground and more digging to undermine.
 - Recommendation: Option 1. It keeps the number of cells, so the costs and capacities tied to the footprint stay as they are.
-- Decision:
+- Decision: 2026-12-12, the owner answered "Need number of attack surface for each configuration in every possible position with visual aid to see. I'm leaning towards one cell like age of empires" (`docs/decisions/2026-12-12-hex-answers.md`); the wording or the choice it needs is put to the owner in `docs/questions-form-hex-2.html`. Until then the work keeps the recommended option.
 
 ### Q-GEN-072: How does the breach rule of §5.7 change when only 2 units attack a wall cell from each side?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-04 (`docs/measurements/hex-switch-research.md`, section A4)
 - Rules: none yet
 - Parameters: `structure.attack.units_per_side`, the wall hit points per level
@@ -975,7 +975,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. The wall hit points per level are set against the table for two brutes; the ladder line (224 s, 55 units over a 4-level wall) stays. Effect: walls have 2/3 of the hit points the three-brute table allows; a breach takes as long as today; climbing is unchanged.
   2. Tower protection t falls from 10 % to 6.7 %, so two brutes breach today's walls. Effect: towers fire less; a ladder also stands 1.5 times as long, 336 s, and 83 units climb a 4-level wall instead of 55.
 - Recommendation: Option 1. It keeps both lines of §5.7, the breach and the ladder, as long as today.
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1 in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ### Q-GEN-073: What does a radius in cells measure on hexagonal cells?
 
@@ -987,11 +987,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. A radius is the straight distance between cell centres, in cell widths; every radius keeps its number. Effect: a radius of R cell widths covers the same ground in metres as today and about 1.155 times as many cells, because each cell is smaller. On a map of the same number of cells it covers 1.155 times the share of the map. Along a row it reaches R cells; across rows it reaches 1.155 R rows, and a unit crosses one row per step, so it reaches 1.155 R steps that way.
   2. A radius is the number of steps between neighbouring cells. Effect: the area is a hexagon; along its 6 corners it reaches as far as today, between them only 0.866 as far, and it covers 17 % less ground than option 1.
 - Recommendation: Option 1. Ranges and sight look round on the screen and keep their distance in metres.
-- Decision:
+- Decision: 2026-12-12, the owner answered "Range is supposed to be measured in cells." (`docs/decisions/2026-12-12-hex-answers.md`); the wording or the choice it needs is put to the owner in `docs/questions-form-hex-2.html`. Until then the work keeps the recommended option.
 
 ### Q-GEN-074: Which method decides whether a unit sees a cell?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-04 (`docs/measurements/hex-vs-square.md`, second measurement); restated 2026-12-12 after task HX-23 (`docs/measurements/hex-sight-exact.md`)
 - Rules: none yet
 - GDD says: §10.6: terrain blocks sight; a cell is seen when nothing higher stands between the eye and it. §19.4 requires the game to run 20 times as fast as real time. Timed for 2,000 observers on hexagonal cells: 40.7 ms by drawing the full line to every cell, 10.6 ms by the method of option 2, 8.6 ms by the method of option 1 (the last two in alternating runs on a shared machine).
@@ -999,11 +999,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. Exact: every cell on the straight hex line from the eye is checked, computed through a stored tree of all lines from an observer, in which lines that share their first cells share the work. Effect: the same answer as checking each line in full, in every cell; slightly faster than option 2; 140 KB of stored tables.
   2. Each cell takes the highest slope seen so far from the cell before it on the line, and compares itself once. Effect: 5.0 % of the cells seen or hidden differ from the exact line, all at shadow edges; a unit just behind a ridge can be seen one cell earlier or later.
 - Recommendation: Option 1. It is exact and costs no more than option 2.
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1 in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ### Q-GEN-084: Do two units always see each other both ways?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-23 (`docs/measurements/hex-sight-exact.md`, symmetry)
 - Rules: none yet
 - GDD says: §10.6: an observer sees a cell if the straight line between them is not blocked; the observer's height above the cell's ground adds to the radius. With the line from the eye (1 level above the observer's ground) to the target's ground, 178 of 2,523 enemy pairs in the measured scenario (7.1 %) see one way only because of the line: a unit is seen by an enemy it cannot see. A further 595 pairs see one way because §10.6 gives the higher observer a larger radius, which the rule intends.
@@ -1011,7 +1011,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. Eye to eye for units. A unit sees another unit if the line from its eye to the other unit's eye is clear; the ground of a cell keeps the line from the eye to the ground. Effect: no unit sees another one way because of the line; one-sided sight remains only where the radius favours the higher unit; a unit standing behind a low ridge is seen although the ground it stands on is hidden. Cost: one more lookup per cell.
   2. Keep the line from the eye to the target's ground. Effect: 7.1 % of enemy pairs that see each other see one way only; a player is shot at by a unit that the player cannot see.
 - Recommendation: Option 1. A player who is attacked by a unit that the player cannot see reads it as a fault of the game.
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1 in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ### Q-GEN-075: May a route be longer than the shortest route?
 
@@ -1029,7 +1029,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
 
 ### Q-GEN-076: What is the volume of one cell at one level called?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-04 (`docs/decisions/2026-12-12-hex-switch.md`, section 2)
 - Rules: every rule that uses the term; the rules W-TERRAIN.007, W-WATER.001, F-SETUP.018, A-TELEM.001, A-TELEM.003, A-TELEM.009 and A-TELEM.017 carry the line `Question:`
 - Parameters: `terrain.prism.volume`, `excavation.soil.prism_time`, `excavation.stone.prism_time`, `excavation.ore.prism_time`, `excavation.crystal.prism_time`, `worker.carry.prisms_max`
@@ -1039,11 +1039,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. block. Effect: a word players know from building games; "block" then cannot also name the 16 × 16 groups of cells of the route search, which need another name.
   3. hex. Effect: short; "hex" then means both the cell on the map and one level of it.
 - Recommendation: Option 1. It names one thing only and is the shape the owner described ("hexagonal-prism cells").
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1 (left at the preselected answer) in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ### Q-GEN-077: How does match setup treat a map height that the chosen symmetry does not allow?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-03 (correction of `docs/tasks/HX-03-review.md`, difference D9)
 - Rules: F-SETUP.001, F-SETUP.005, F-SETUP.010, W-TERRAIN.004, V-MENU.077
 - Parameters: `map.size.side_min`, `map.size.side_max`
@@ -1053,7 +1053,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. Match setup accepts every height and makes the generated map one row shorter where the symmetry needs it. Effect: the setup screen stays as today; the map can have one row fewer than the player chose, which the screen states.
   3. Match setup accepts every height and fills the missing symmetry by a row of closed ground (stone at the map edge). Effect: the map has the chosen height; one edge row on one side is unusable, and the shares stay equal.
 - Recommendation: Option 1. The player gets the map that the screen shows, and no row is lost or filled without the player seeing it.
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1 in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ### Q-GEN-078: Is the map length that sets a glider's segment time measured in cell widths?
 
@@ -1066,7 +1066,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. \(D_{\mathrm{map}}\) is the larger of the width and the height, both in cell widths: the width is the number of cells along a row, the height the number of rows times 0.866. Effect: a segment lasts exactly the edge-to-edge flight that §13.2 states; on the map of 128 cells by 512 rows a segment lasts 110.9 s; on a map with as many rows as cells along a row nothing changes, because the width is the larger.
   2. \(D_{\mathrm{map}}\) is the larger of the number of cells along a row and the number of rows. Effect: on a map with more rows than cells along a row, a segment lasts up to 15.5 % longer than the edge-to-edge flight, 128 s on the map of 128 cells by 512 rows, so gliders reach farther on tall maps than on wide maps of the same size in metres.
 - Recommendation: Option 1. It keeps the calibration of §13.2: the first segment crosses the map's longer side and no more.
-- Decision:
+- Decision: 2026-12-12, the owner answered "this stuff is measured in cells, use reasoning" (`docs/decisions/2026-12-12-hex-answers.md`); the wording or the choice it needs is put to the owner in `docs/questions-form-hex-2.html`. Until then the work keeps the recommended option.
 
 ### Q-GEN-079: How does the rectangle of the excavation tool select hexagonal cells?
 
@@ -1079,7 +1079,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. The volume is a rhombus of \(x\) cells along a row and \(y\) cells along a slanted direction. Effect: the label is exact and the edges are straight lines of cells, but the shape leans at 60° on the screen and does not follow the dragged rectangle.
   3. The rectangle has a free size, and the label shows the counted number of prisms in place of \(x \times y \times z\). Effect: the tool follows the mouse exactly; the rows of one volume hold different numbers of cells, and a charge box can no longer be stated as \(a\,b\,c\).
 - Recommendation: Option 1. The ghost follows the dragged rectangle, the label stays exact, and the charge shapes of §12.4 keep their count \(a\,b\,c\).
-- Decision:
+- Decision: 2026-12-12, the owner answered "It's not rectangle anymore that only made sense when we were using cubes unless I misunderstood your lack of details. Make it make sense with hex" (`docs/decisions/2026-12-12-hex-answers.md`); the wording or the choice it needs is put to the owner in `docs/questions-form-hex-2.html`. Until then the work keeps the recommended option.
 
 ### Q-GEN-080: In how many orientations can a farm be placed?
 
@@ -1092,7 +1092,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. Any of the 3 orientations. Effect: a farm fits the same places as a tower of the same shape; the player turns it at placement as a tower.
   2. Only the 2 orientations with a side along a row. Effect: a farm always has two edges along the rows; a field between two slanted walls fits only if one of its sides runs along a row.
 - Recommendation: Option 1. Farm and tower follow one rule, and no orientation of the rhombus is left out without a reason in play.
-- Decision:
+- Decision: 2026-12-12, the owner answered "Farm is continuous area but requires 1 worker per 7 hex and farms cost per hex to build. The build tool quantizes to adding 7 hex at a time when selecting farm area" (`docs/decisions/2026-12-12-hex-answers.md`); the wording or the choice it needs is put to the owner in `docs/questions-form-hex-2.html`. Until then the work keeps the recommended option.
 
 ### Q-GEN-081: On a map whose odd rows are one cell shorter, which row does the map's width count?
 
@@ -1104,11 +1104,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. The width is the number of cells of an even row; each odd row has one cell fewer. Effect: a map set to 512 has even rows of 512 cells and odd rows of 511, so no row exceeds the largest map; the smallest map has rows of 128 and 127 cells.
   2. The width is the number of cells of an odd row; each even row has one cell more. Effect: a map set to 512 has even rows of 513 cells, one more than the largest map allows.
 - Recommendation: Option 1. No row of a map is longer than the width that match setup shows, and the largest map stays at 512 cells along a row.
-- Decision:
+- Decision: 2026-12-12, the owner answered "Whatever fixes it and players experience symmetry" (`docs/decisions/2026-12-12-hex-answers.md`); the wording or the choice it needs is put to the owner in `docs/questions-form-hex-2.html`. Until then the work keeps the recommended option.
 
 ### Q-GEN-082: Should soil piles be round rather than six-sided?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, by the session of the hex switch (difference D7 of `docs/tasks/HX-06-review.md`)
 - Rules: none yet
 - Parameters: `soil.pile.slope_max`
@@ -1117,6 +1117,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. Keep the limit against the 6 neighbours. Effect: a pile is a six-sided pyramid; one check of 6 cells per prism of soil; the drawing rounds its edges.
   2. Also limit the height against every cell within 3 cell widths by the straight distance (at most 1 level per cell width, rounded down). Effect: the outline has 12 faces and is closer to a circle; slopes between the 6 directions fall to about 28° to 32°; each check reads 36 cells instead of 6, and a pile spreads over about 10 % more ground.
 - Recommendation: Option 1. Levels are whole numbers, so no limit makes a pile round; option 2 costs 6 times the checks for a shape the drawing already softens.
+- Decision: 2026-12-12, the owner chose option 1 in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ### Q-GEN-083: When does a soldier unit choose its target again?
 
@@ -1129,11 +1130,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. The unit keeps its target until the target dies, stops being visible, or leaves the range (a unit that chases its target by §10.11 keeps it while it chases), and only then chooses by the order of §10.11. Effect: units finish one enemy before they turn to another, as in most strategy games; in the measured battles the units changed target 1,830 times in 10 s, 12 times fewer than under option 1, and in half of the cases in which a unit had a target it was another unit than under option 1; an enemy that walks up to a unit busy with another enemy is not attacked by that unit until the first target is gone. Cost: 2,400 searches per tick fall to 947; measured 0.237 ms per tick with the slower of the measured searches; with the fastest search not yet measured.
   3. The unit chooses again in every 4th tick (`sim.slow_update.interval`) and keeps its target in the ticks between. Effect: a unit changes target at most 5 times per second and reacts to a new enemy up to 0.2 s late; changes during a strike still lose hits. Cost: not measured; about a quarter of the searches of option 1.
 - Recommendation: Option 2. It needs the fewest searches of the measured options, loses no hits to changes of target, and matches the sentence of §10.11 "When that enemy dies, it picks the next by the same rule". No option fits 0.15 ms per tick with the methods measured so far; option 2 with the fastest search (method C of `docs/measurements/hex-targets.md`) is the next one to measure.
-- Decision:
+- Decision: 2026-12-12, the owner answered "Which ever it would kill the fastest that would reduce total damage to your units the most" (`docs/decisions/2026-12-12-hex-answers.md`); the wording or the choice it needs is put to the owner in `docs/questions-form-hex-2.html`. Until then the work keeps the recommended option.
 
 ### Q-GEN-085: Does the route of a unit go around enemy units, or only around the terrain?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-10 (step d, difference 7 of `docs/tasks/HX-10-review.md`)
 - Rules: U-MOVE.024, U-MOVE.027, U-MOVE.032
 - Parameters: `unit.detour.wait_time`, `unit.detour.distance_max`
@@ -1143,7 +1144,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. The route counts the cells that enemy units hold, as in version 2. Effect: a unit plans its way around enemy units from the start and changes its route whenever an enemy unit steps into it. Cost: no measured method fits the tick (0.46 ms to 195 ms per tick for the upkeep alone, by the review's count).
   3. The route counts no unit, and a unit whose next cell an enemy unit holds waits as long as the enemy holds it; it searches again only when the player gives a new order. Effect: two columns of enemies that meet in a corridor stand until one side dies or the player orders them around; the player has to steer every unit around a blocking enemy.
 - Recommendation: Option 1. It keeps the fastest route over the terrain that the owner asked for (`docs/decisions/2026-12-12-hex-switch.md`, section 6), it is the only option whose cost fits the measured method, and a blocked unit does not stand still for ever as in option 3. U-MOVE.024, U-MOVE.027 and U-MOVE.032 are written for it.
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1 in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ## F1-numbers-time-jobs.md
 
@@ -1833,7 +1834,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-W1-006: Which symmetric maps have odd rows one cell shorter?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-08a; options 2 to 4 and the effects for counts of players other than 2 and 4 corrected by task HX-08d (difference 3 of `docs/tasks/HX-08-review.md`)
 - Rules: W-TERRAIN.005, W-TERRAIN.024, F-SETUP.005, V-MENU.077
 - GDD says: §3.2: "The shares are made equal by a half turn about the map's centre (2 players), or by mirroring across the middle row and the middle column (2 or 4 players). For the mirror across the middle column, every odd row has one cell fewer than the even rows". "A map for 4 players needs both mirrors and therefore has an odd number of rows, for example 511." The section does not say which of its ways a symmetric map for 2 players takes: the half turn, one mirror (across the middle row or across the middle column), or both mirrors. The terrain makes its cells in match setup (`W1-terrain.md`, W-TERRAIN.005) before the map generator places anything, so it must know from the setup values alone whether the odd rows are one cell shorter. Match setup offers only the heights that the symmetry allows (`Q-GEN-077`): with full rows a half turn needs an even number of rows and a mirror across the middle row an odd number; the mirror across the middle column allows every number; with shorter odd rows the half turn and the mirror across the middle row need an odd number. The smallest map has 128 rows and the largest 512 (§3.2). Symmetric maps for 3 and for 5 to 8 players are the subject of `Q-W1-007`.
@@ -1844,7 +1845,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   4. Every symmetric map is made by both mirrors and has shorter odd rows. Effect: one shape for every symmetric map; a symmetric 2-player map has an odd number of rows, at most 511, its two shares are mirror images, and the half turn of §3.2 is never used.
   5. The map number chooses between the half turn and the mirrors for a symmetric 2-player map. Effect: two maps of the same size and count of players can differ in shape and in the heights they allow; match setup cannot offer the heights before the number is known, and the cells can only be made after the generator has chosen.
 - Recommendation: Option 1. It uses for 2 players the symmetry that the sentence names with "(2 players)", keeps every row of a 2-player map full and its largest height at 512, and lets match setup know the shape from the kind of map and the count of players alone, as `Q-GEN-077` requires. W-TERRAIN.005 and W-TERRAIN.024 are written for it.
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1 in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ### Q-W1-007: Does match setup offer a symmetric map for 3, 5, 6, 7 or 8 players?
 
@@ -1856,7 +1857,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. Match setup offers and accepts a symmetric map for 2 and for 4 players only; with 3 or with 5 to 8 players it offers only the balanced map. Effect: every symmetric map gives each player a share with the same terrain, as §3.2 states; a match of 3 or of 5 to 8 players is always played on a balanced map, whose shares differ in shape but hold identical amounts of every resource and identical water; the setup screen does not offer the symmetric kind for these counts.
   2. A symmetric map for 3 or for 5 to 8 players is made by both mirrors into 4 equal quarters with shorter odd rows, and the generator places the players' entry points among the quarters. Effect: with 8 players two players share each quarter and each share is half a quarter, which the mirrors do not make equal; with 3, 5, 6 or 7 players some quarters hold more players than others; the players' shares are then not equal, against §3.2, and a player with a quarter to itself has more land than a player who shares one.
 - Recommendation: Option 1. It is the only option in which every share of a symmetric map is equal, as §3.2 requires, and the balanced map already serves every count of players. W-TERRAIN.024 is written for it; the rejection of the other setups is a rule of `F3-parameters-match-setup.md`, which `STATUS.md` records as a defect line for task `HX-13`.
-- Decision:
+- Decision: 2026-12-12, the owner answered "If the map is hexagon it can be symmetrical for 6 players,there are symmetrical configurations for every number as long as you can make odd shaped maps which you can. Use geometry" (`docs/decisions/2026-12-12-hex-answers.md`); the wording or the choice it needs is put to the owner in `docs/questions-form-hex-2.html`. Until then the work keeps the recommended option.
 
 ## W2-water.md
 
@@ -2122,7 +2123,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-V2-008: How are the grid lines of a level view drawn?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-11a
 - Rules: V-TERRAIN.011, V-TERRAIN.029, V-TERRAIN.030
 - Parameters: `terrain.grid.line_width`, `terrain.grid.grey_fraction`, `terrain.grid.opacity_fraction`
@@ -2132,7 +2133,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. Thin dark lines, the grey 0 at half strength. Effect: the lines read well on high, light levels and poorly on low, dark levels and on the dark fill, where the cells of unknown ground cannot be told apart.
   3. Lines in one hue, for example a pale blue. Effect: the lines read on every level; a hue on the ground contradicts "Hue is left to the unit symbols" of §18.4, and a player can confuse the lines with a player colour.
 - Recommendation: Option 1. It shows the grid on every level and on unknown ground, keeps the ground free of hue as §18.4 requires, and leaves the grey of each level readable. The values are provisional; the owner judges the look in the art test of gap `GP-01`.
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1; the owner's note "ZOC makes hue color of player" is followed up as card HX2-ZOC of `docs/questions-form-hex-2.html` in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ### Q-V2-009: In which level views are grid lines drawn, and at which level?
 
@@ -2145,11 +2146,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. A view of several levels at once draws a grid at the top of each level that it shows; the style "All levels" draws none. Effect: every level shown carries its own grid; with a camera that does not look straight down the grids of the levels lie beside each other and the hexagons of three levels cross each other on the screen; the pointer still needs one level, which this option does not name.
   3. As option 1, and the style "All levels" draws a grid at the top of the highest open underground cell under each point. Effect: the grid follows the tunnels in the style "All levels"; where tunnels at different depths overlap, the grid jumps from level to level along their edges.
 - Recommendation: Option 1. It keeps one grid on the screen, which §18.5 describes as the grid of the cut level, it names one level for the cells under the pointer, and it follows "with no cut" for the style "All levels".
-- Decision:
+- Decision: 2026-12-12, the owner answered "A plus all underground levels where there is activity in los" (`docs/decisions/2026-12-12-hex-answers.md`); the wording or the choice it needs is put to the owner in `docs/questions-form-hex-2.html`. Until then the work keeps the recommended option.
 
 ### Q-V2-010: Are the grid lines drawn over the unit symbols and buildings, or under them?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-11 step d, from difference 7 of `docs/tasks/HX-11-review.md`
 - Rules: V-TERRAIN.029
 - GDD says: §18.5: the grid of the cut level is "shown in lines thinner than the outlines of the unit symbols (§18.2) and in a colour that differs from theirs". The grid lies at the top of the cut level, and the units, buildings, walls and foundations of the cut level stand below that plane, so a picture that draws the grid in front of everything below the cut draws the lines across the units. The GDD does not say whether a grid line passes over a unit symbol or under it.
@@ -2157,7 +2158,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. The grid lines are drawn over the ground and the water, and under every figure: unit symbols, buildings, walls and foundations cover the lines. Effect: a unit symbol and its outline read whole in every level view; between the figures the lines show every hexagon of the cut level; where a building covers several cells, the lines of those cells are hidden under it.
   2. The grid lines are drawn over everything, figures included. Effect: every hexagon reads on the whole screen, also under a building; each unit symbol has thin light lines across it, which cross its outline and its player colour.
 - Recommendation: Option 1. It keeps the unit symbols readable, which is why §18.5 makes the lines thinner than their outlines and of another colour, and the hexagons stay visible wherever no figure stands.
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1 in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ## E1-resources.md
 
@@ -2417,7 +2418,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-U2-010: Do the units of one command each take their own fastest route, or do they follow the route of the first unit?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-10
 - Rules: U-MOVE.018, U-MOVE.027
 - GDD says: §10.5: "A unit's route is a fastest route: no other route between the same two cells takes less time". The owner's decision of 2026-12-12 (`docs/decisions/2026-12-12-hex-switch.md`, section 6) answers `Q-U2-004` for the route of a unit. Version 1 of `U2-movement.md` let every unit of a command that is not taller than the first unit search only to the 8th place of the route of the first unit and follow that route from there (the join). Such a unit takes a route that can be slower than its own fastest route. The measurement of task `HX-22` (`docs/measurements/hex-routes-exact.md`, point 4) found that one search backward from the goal serves the 50 units of a command in 3.4 to 4.8 ms, the time of about 3 to 11 single searches.
@@ -2426,11 +2427,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. Each unit follows the route of the first unit where that costs it no time, and takes its own fastest route otherwise. Effect: units of one command walk one behind another where routes of the same time allow it; every unit still arrives as early as with option 1.
   3. The join of version 1 stays. Effect: units of one command walk one behind another along one route; a unit that starts away from the first unit can arrive later than on its own fastest route, against the sentence of §10.5 quoted above, so the GDD would have to change.
 - Recommendation: Option 1. It is the one option stated by §10.5 without a new rule, and the measured method of `HX-22` serves it. U-MOVE.018 and U-MOVE.027 are written for it.
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1 in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ### Q-U2-011: Does the goal of a command `move` name a cell only, or a cell and a level?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-10 (step d, difference 6 of `docs/tasks/HX-10-review.md`)
 - Rules: U-MOVE.016, U-MOVE.017, U-MOVE.027
 - GDD says: §10.5: "Units can travel by land, through tunnels". §17.3: "Tunnels provide concealed movement and access routes." §18.5: "Selection and orders work in every view." and "A unit ordered to a cell on another level finds its own path through tunnel mouths and ramps." A level view cuts the world at one of the levels −7 to +7. Version 2 of `U2-movement.md` gave the command `move` a cell only and sent every unit to the ground place of that cell; a unit could pass through a tunnel but never stop in one by an order.
@@ -2439,11 +2440,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The goal is a cell, and the unit walks to its ground place, as in version 2. Effect: units pass through tunnels but stop only on the surface; a tunnel cannot hold a hidden force, against §17.3.
   3. The goal is a cell, and the unit walks to the walkable place of that cell that it reaches soonest. Effect: a unit ordered to a cell above a tunnel sometimes stops in the tunnel and sometimes on the surface, and the player cannot choose which.
 - Recommendation: Option 1. It is the reading of "a unit ordered to a cell on another level" of §18.5, and the player decides where the unit stops. U-MOVE.016, U-MOVE.017 and U-MOVE.027 are written for it.
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1 in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).
 
 ### Q-U2-012: Where does a unit go when it cannot reach its goal?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-10 (step d, difference 13 of `docs/tasks/HX-10-review.md`)
 - Rules: U-MOVE.028, U-MOVE.031
 - GDD says: §10.5 states no goal that cannot be reached; "Movement must account for terrain state." Version 2 of `U2-movement.md` sent the unit to the place nearest the goal by hex distance among all places that this unit can reach, and among equally near places to the one it reaches soonest. Finding that place needs a search over every place the unit can reach: on the largest map, 512 × 512 cells, up to 262,144 places and more with tunnels, about 57 to 68 ms per search by the measured cost per place (an estimate, not measured), 23 to 27 times the whole tick of 2.5 ms (§19.4), once for every unit of the command. An order into an enemy's walled zone with closed gates is such an order.
@@ -2452,4 +2453,4 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. As in version 2: the place nearest the goal among the places that this unit can reach, and the one reached soonest among equally near places. Effect: a unit too tall for a low gate still walks to the nearest point it can reach; the cost (about 57 to 68 ms per search on the largest map) does not fit the tick.
   3. The unit does not move, and its order ends at once. Effect: a player who orders units into an enemy zone with closed gates sees them stand still and has to pick a reachable cell.
 - Recommendation: Option 1. It moves the unit as close to the goal as the terrain allows, at a cost that fits the tick. U-MOVE.028 and U-MOVE.031 are written for it.
-- Decision:
+- Decision: 2026-12-12, the owner chose option 1 in `docs/questions-form-hex.html` (`docs/decisions/2026-12-12-hex-answers.md`).

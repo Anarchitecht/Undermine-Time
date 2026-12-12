@@ -34,7 +34,6 @@ This file covers no sentence of the GDD.
 A-TELEM.001 is evaluated in match setup, in act (h) of F-SETUP.002. It gives each of the six statistics values `statistics.prisms_dug`, `statistics.structures_collapsed`, `statistics.dig_wait_ticks`, `statistics.soil_carry_ticks`, `statistics.idle_ticks` and `statistics.worker_ticks` the value 0, once for each player number from 0 to the setup value `player_count` that it receives minus 1, with the player of that player number as the owner of the state entry (F-SNAP.001).
 
 Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
-Question: Q-GEN-076
 
 ### A-TELEM.002
 
@@ -47,7 +46,6 @@ Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
 A-TELEM.002 leaves out an event `statistic_counted`, and changes no state value for it, if one of three conditions holds: (a) its statistic is none of the six names `prisms_dug`, `structures_collapsed`, `dig_wait_ticks`, `soil_carry_ticks`, `idle_ticks` and `worker_ticks`; (b) its player is a player number to which A-TELEM.001 gave no statistics value, which holds for every player number below 0 and for every player number from the count of players of the match upward; (c) its amount is below 0. A-TELEM.002 handles the events of the list before and after a left-out event as it states.
 
 Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
-Question: Q-GEN-076
 
 ### A-TELEM.004
 
@@ -88,7 +86,6 @@ The end screen shows the match length and one row for each entry of the lists of
 Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
 Question: Q-A6-001
 Question: Q-A6-004
-Question: Q-GEN-076
 
 ### A-TELEM.010
 
@@ -140,7 +137,6 @@ The end screen shows, from the top down: the text `Match length`, one space and 
 
 Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
 Question: Q-A6-001
-Question: Q-GEN-076
 
 ### A-TELEM.018
 
@@ -468,7 +464,7 @@ A probe, a test parameter file and a test build are those that section 9 of `F1-
 - Q-A6-002 (written for the recommended option)
 - Q-A6-003 (written for the recommended option)
 - Q-A6-004 (written for the recommended option)
-- Q-GEN-076 (written for the recommended option)
+- Q-GEN-076
 
 ## 11. Choices of the specification
 

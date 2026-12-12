@@ -66,7 +66,6 @@ Water fills open space in whole prisms, the volume of one hexagonal cell at one 
 A full prism is an open prism (W-TERRAIN.008) whose entry of `water.full` is true. The entry of a prism of a cell at the level z is the entry of `water.full` of that cell at the position z minus param:terrain.level.min, counted from 0; a rule that changes the water of a prism changes that entry and no other. Every prism that is not a full prism is dry: an open prism whose entry is false is a dry open prism, and a ground prism is dry whatever its entry. A prism holds no part of a prism of water: water is counted in whole prisms only.
 
 Origin: GDD §3.2, §7.1
-Question: Q-GEN-076
 
 ### W-WATER.002
 
@@ -648,7 +647,7 @@ A probe, a test parameter file, a test build and a raw value in a name are those
 - Q-W2-002 (written for the recommended option)
 - Q-W2-003 (written for the recommended option)
 - Q-W2-004 (written for the recommended option)
-- Q-GEN-076 (written for the recommended option)
+- Q-GEN-076
 
 ## 11. Choices of the specification
 
