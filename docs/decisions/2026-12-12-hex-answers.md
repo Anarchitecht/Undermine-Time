@@ -40,3 +40,21 @@ These change rules of the GDD or need a choice the old options did not offer. By
 | `Q-GEN-081` | "Whatever fixes it and players experience symmetry" | Option 1: the width counts the longer rows. Kept as a preselected small point in the second form. |
 
 `Q-GEN-078` was the question in which the first form spoke of cell widths and rows 0.866 apart; the owner counts in cells. Every later question to the owner states distances in cells.
+
+## 3. Granary and farm (owner's message of 2026-12-12)
+
+The owner wrote, after the first form: "ok a granary is going to be 7 cells circular hex form. the UI should be able to select the granary then drag slider to expand out cells that are bare ground as close to the granary as possible, showing how many cells and how many workers it would take and how much it would cost. if there is already farm there it extends it out from the edge closest to granary each new cell of expansion  closest to the granary as possible. farms need to be rebuilt every x amount of food harvested and that costs timber but its automatic unless you are short timber, permaculture farms can be made on hills not just flat and they produce their own replacement timber bonus. normal farm draw from the granary skips all non flat surfaces."
+
+This replaces the plots of 7 cells proposed for `Q-GEN-080` (card `HX2-FARM` of `docs/questions-form-hex-2.html`, first version). Together with the earlier answer ("1 worker per 7 hex", "cost per hex"), the card `HX2-FARM` now gives the GDD wording for §8.2 and §8.3 for approval, with a picture of the order in which the slider adds cells. Four points that the message leaves open are cards of their own, each with a recommended option:
+
+- `HX2-FLAT`: what flat means for a standard or intensive farm (recommended: the granary's ground level).
+- `HX2-REBUILD`: rebuilding cell by cell or the whole farm at once (recommended: cell by cell).
+- `HX2-PERMA`: how the timber bonus pays a permaculture farm's rebuilding (recommended: the bonus pays first, the rest goes to the player).
+- `HX2-METHOD`: one method per farm, and what happens to hill cells when the method changes (recommended: one method, hill cells dropped on a switch away from permaculture).
+
+The wording fills two points without a card, and the owner can correct either in the notes of `HX2-FARM`:
+
+- Among equally close cells the slider takes the first clockwise from east, so a ring fills evenly.
+- One worker's 7 cells yield what one worker's farm of 9 cells yielded before.
+
+The rebuild amount of food, the rebuild cost in timber and the building cost per cell are numbers set later by testing.

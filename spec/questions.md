@@ -1092,7 +1092,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. Any of the 3 orientations. Effect: a farm fits the same places as a tower of the same shape; the player turns it at placement as a tower.
   2. Only the 2 orientations with a side along a row. Effect: a farm always has two edges along the rows; a field between two slanted walls fits only if one of its sides runs along a row.
 - Recommendation: Option 1. Farm and tower follow one rule, and no orientation of the rhombus is left out without a reason in play.
-- Decision: 2026-12-12, the owner answered "Farm is continuous area but requires 1 worker per 7 hex and farms cost per hex to build. The build tool quantizes to adding 7 hex at a time when selecting farm area" (`docs/decisions/2026-12-12-hex-answers.md`); the wording or the choice it needs is put to the owner in `docs/questions-form-hex-2.html`. Until then the work keeps the recommended option.
+- Decision: 2026-12-12, the owner answered "Farm is continuous area but requires 1 worker per 7 hex and farms cost per hex to build. The build tool quantizes to adding 7 hex at a time when selecting farm area", and then described a granary of 7 cells whose farm grows from it by a slider (`docs/decisions/2026-12-12-hex-answers.md`, section 3); the wording or the choice it needs is put to the owner in `docs/questions-form-hex-2.html`. Until then the work keeps the recommended option.
 
 ### Q-GEN-081: On a map whose odd rows are one cell shorter, which row does the map's width count?
 
