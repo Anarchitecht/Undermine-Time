@@ -68,3 +68,7 @@ The wording of card `HX2-FARM` now states:
 - The player can set the slider of a standard or intensive farm to take hill cells. Such a cell yields half (standard) or a quarter (intensive) of its flat yield until it would first need rebuilding. It then becomes barren and leaves the farm.
 
 This settles the point of the card `HX2-METHOD`, which is removed: each farm of 7 cells has one method, and a permaculture farm switched to standard or intensive treats its hill cells by the hill rule. One reading in the wording, correctable in the notes of `HX2-FARM`: "one time" is read as the stretch until the cell's first rebuilding.
+
+## 5. One form for every open question
+
+At the owner's request ("just give me the questionaire with everything we need to answer") `docs/questions-form-open.html` holds every open question of `spec/questions.md` in one form: the cards of `docs/questions-form-hex-2.html` first, then the 87 older open questions of the rule files, grouped by game area, with the recommended answer preselected on every card. Option numbers of `spec/questions.md` appear there as letters, the recommended option as A. Left out, because they change nothing the owner sees or hears (`CLAUDE.md`, "What the owner is asked"): `Q-F1-006`, `Q-F1-007` and `Q-F1-008`. They stay open with their recommended options.
