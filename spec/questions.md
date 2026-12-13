@@ -886,7 +886,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
 
 ### Q-GEN-066: Where does the soil of a regular blast under ground land, and is the regular blast a research item?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-26` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-F1-004`)
 - Rules: none yet
 - GDD says: The owner's note on `Q-F1-004`: "I want to add two types of tech. First regular blasts which blow the soil out to land above ground on the surrounding tiles ." §12.4, Regular blast, now states: the material lands as soil above ground, on the surface of the cells around the footprint of the box, one prism on each cell of the ring next to the footprint, then on the next ring outward; "The regular blast needs no research". Before the change every spy could set charges without research. `GDD.md` is written for option 1 and marks the rule with this question.
@@ -895,7 +895,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. On the surface when the box reaches the surface; otherwise in the open space next to the box. Effect: a blast in a tunnel fills the tunnel beside it with soil and shows nothing on the surface.
   3. As option 1, and the regular blast is a research item that a player must research before its spies set charges. Effect: spies have no explosive use until the item is researched.
 - Recommendation: Option 1. The owner's words are "land above ground on the surrounding tiles". They call both kinds "tech"; the regular blast is the ability that every spy had, so only the warp explosion is written as a new research item.
-- Decision:
+- Decision: 2026-12-12, the owner chose the recommended option in `docs/questions-form-open.html` (`docs/decisions/2026-12-12-open-answers.md`, section 1).
 
 ### Q-GEN-067: What arrives at the target of a warp explosion, and what can stand there?
 
@@ -952,7 +952,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
 
 ### Q-GEN-071: On how many hexagonal cells does a tower stand?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-04 (`docs/hex-switch-plan.md`, section 2)
 - Rules: none yet
 - Parameters: `tower.footprint.cells`, `undermining.support.ring_width`
@@ -962,7 +962,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. 3 cells in a triangle. Effect: 25 % fewer cells than option 1, support zone 12 cells; towers fit closer together and are easier to undermine.
   3. 7 cells: one cell and its 6 neighbours. Effect: 75 % more cells than option 1, support zone 19 cells; a tower needs more open ground and more digging to undermine.
 - Recommendation: Option 1. It keeps the number of cells, so the costs and capacities tied to the footprint stay as they are.
-- Decision:
+- Decision: 2026-12-12, the owner chose the recommended option in `docs/questions-form-open.html` (`docs/decisions/2026-12-12-open-answers.md`, section 1).
 
 ### Q-GEN-072: How does the breach rule of §5.7 change when only 2 units attack a wall cell from each side?
 
@@ -2180,7 +2180,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-E1-002: What is a foraging source, and how much does each wild source hold?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-05a
 - Rules: E-RES.016, E-RES.017, E-RES.020
 - Parameters: `wild_source.foraging.amount`, `wild_source.wild_forest.amount`, `wild_source.stone_outcropping.amount`, `wild_source.metal_outcropping.amount`, `wild_source.crystal_outcropping.amount`
@@ -2190,11 +2190,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. Each wild source is a place with an amount of its resource from the parameter file, apart from the prisms of an outcropping and the timber stock of a cell. Effect: an outcropping can hold more or less than the prisms that a worker mines there; gathering from an outcropping and mining its prisms are two activities with two amounts.
   3. Foraging takes food from the land itself: every cell of fresh land gives food, and each load lowers the fertility of the cell (§8.2). Effect: food can be gathered everywhere at the start of a match; foraging uses up the fertility that farms need later, and §8.2 has no rule for it.
 - Recommendation: Option 1. Every wild source then holds one amount that a player can see, the numbers of §8.4 and §8.5 stay as they are, and foraging food behaves as the timber stock of a cell does. E-RES.016, E-RES.017 and E-RES.020 are written for it. The proposed value of `wild_source.foraging.amount` is 10 loads, the number of loads of a surface deposit of 10 prisms.
-- Decision:
+- Decision: 2026-12-12, the owner chose the recommended option in `docs/questions-form-open.html` (`docs/decisions/2026-12-12-open-answers.md`, section 1).
 
 ### Q-E1-003: Does any wild source other than time crystal regrow?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-05a
 - Rules: none; the recommended option needs no rule
 - GDD says: §8.1: "How much each wild source holds is open (§21), and so is whether any wild source other than time crystal (§15.5) regrows." §15.5: no crystal source regrows. §8.4: "Timber is renewable through planting", and planting is a research item (§8.1, §11.3). §8.1: "Until a player researches them, the player depends on wild sources."
@@ -2203,7 +2203,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. Foraging sources regrow: a foraging source gains food at a fixed rate, up to its starting amount. Effect: a player has a slow food income without research, and foraging stays worth doing for the whole match.
   3. Foraging sources and wild forest regrow. Effect: as option 2, and wild forest replaces itself without planting, which lowers the worth of the forestry research of §8.4.
 - Recommendation: Option 1. It agrees with the aim of §8.1, that managed production is researched, and with §8.4, by which timber is renewable through planting. No rule of `E1-resources.md` is needed for it.
-- Decision:
+- Decision: 2026-12-12, the owner chose the recommended option in `docs/questions-form-open.html` (`docs/decisions/2026-12-12-open-answers.md`, section 1).
 
 ### Q-E1-004: How long does a worker take to gather one load of food from a foraging source and one load of timber from wild forest?
 
@@ -2221,7 +2221,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-E1-005: Does the match speed shorten the gathering of food and timber?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-05a
 - Rules: E-RES.018, E-RES.019
 - Parameters: `wild_source.foraging.load_time`, `wild_source.wild_forest.load_time`
@@ -2230,11 +2230,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. Yes: the gathering times are divided by the speed factor, as digging and mining are. Effect: at the speed 2× a worker gathers a load in half the time; the walking time stays the same, so at a faster speed a far wild source loses a little against a near one, as a far deposit does. §5.8 receives the words "gathering from foraging sources and wild forest", and F-SETUP.018 the two entries.
   2. No: the gathering times are the same at every speed. Effect: at a faster speed foraging and wild forest yield less against farms, research and building, whose times shrink; players at a faster speed leave the wild sources earlier.
 - Recommendation: Option 1. §5.8 scales "every economic and construction timer together", and gathering is economic work as mining is. E-RES.018 and E-RES.019 are written for it. The owner approves the added words of §5.8.
-- Decision:
+- Decision: 2026-12-12, the owner chose the recommended option in `docs/questions-form-open.html` (`docs/decisions/2026-12-12-open-answers.md`, section 1).
 
 ### Q-E1-006: How is the nearest building measured when a worker carries a load?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-05a
 - Rules: E-RES.011
 - GDD says: §8.1: "A worker carries what it gathers to the nearest building that stores that resource" and "If that building is full, the worker goes on to the next nearest, and so on." §8.3 says the same of farm workers and the nearest granary. The GDD does not say whether "nearest" is measured along the ground that the worker walks or in a straight line, and what happens with a building that the worker cannot reach, behind water, a wall or a cliff of 2 levels or more (§10.5).
@@ -2243,7 +2243,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. By the straight distance between the worker and the building. Effect: a worker can choose a building across a river or behind a wall and walk a long way round to it, or never reach it.
   3. By the straight distance, leaving out the buildings that the worker cannot reach. Effect: as option 2, without the buildings that it cannot reach; a building behind a long detour still counts as near.
 - Recommendation: Option 1. Each load then goes to the building that the worker reaches first. E-RES.011 is written for it.
-- Decision:
+- Decision: 2026-12-12, the owner chose the recommended option in `docs/questions-form-open.html` (`docs/decisions/2026-12-12-open-answers.md`, section 1).
 
 ### Q-E1-007: What does a worker do when its load is larger than the room left in the building?
 
@@ -2286,7 +2286,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-E1-010: Does a building store resources before its construction is complete?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-05a
 - Rules: E-RES.004, E-RES.010
 - GDD says: §8.1 gives a storage maximum to "every resource building" and a bare minimum to city centers. §15.7: "A player with no time tower stores crystals in city centers until there are enough to build one." §9.1: workers construct buildings; §9.4: building is a job of workers. The GDD does not say whether a building that is not yet complete stores resources, receives loads and counts toward the storage of its player, or whether a player whose only time tower is not complete "has" a time tower.
@@ -2294,7 +2294,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. No: a storing building stores, receives loads and pays costs only once its construction is complete, and a time tower receives time crystals only then. Effect: workers carry to the existing buildings until a new granary is complete; placing a building adds no storage; while the first time tower of a player is being built, its workers carry time crystals to its city centers.
   2. Yes, from the moment the building is placed. Effect: a player gains storage by placing a building that is not built; workers carry loads to a place where nothing stands yet, and from the moment a time tower is placed no time crystal goes to a city center.
 - Recommendation: Option 1. A building that is not complete does not yet do what it is built for. E-RES.004 and E-RES.010 are written for it.
-- Decision:
+- Decision: 2026-12-12, the owner chose the recommended option in `docs/questions-form-open.html` (`docs/decisions/2026-12-12-open-answers.md`, section 1).
 
 ## U2-movement.md
 
@@ -2315,7 +2315,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-U2-002: Do units larger than a given size take more than one cell?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-04a
 - Rules: U-MOVE.001
 - GDD says: §10.5: "Each unit stands on one cell, whatever its size, and a cell holds at most one standing unit." and "Whether units larger than a given size take more than one cell and block by size is open (§21)." §21 lists the same point. `PLAN.md` Part 1.2 records it as gap `GD-03`. The prototype of `PP2-02` gave every unit one cell and did not measure larger units.
@@ -2323,7 +2323,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. Every unit takes one cell, whatever its size, as §10.5 states. Effect: a unit of 6 soldiers walks every route that a single walks, except through openings that are too low for it (§5.5); a gate, a breach or a tunnel one cell wide passes every unit that is not too tall.
   2. A unit of more than a given count of soldiers takes a square of 2 by 2 cells and blocks the cells it covers. Effect: large units need passages 2 cells wide, so a gate, a breach or a tunnel one cell wide stops them however tall it is; the route search runs once more for each size of square; the speed of this search was not measured.
 - Recommendation: Option 1. It is the rule that §10.5 states, the speed of the route search was measured for it, and the passing rule of §5.5 already limits large units by height. U-MOVE.001 is written for it.
-- Decision:
+- Decision: 2026-12-12, the owner chose the recommended option in `docs/questions-form-open.html` (`docs/decisions/2026-12-12-open-answers.md`, section 1).
 
 ### Q-U2-003: Do the hill speed factors stay at 61.8% uphill and 161.8% downhill?
 
@@ -2355,7 +2355,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-U2-005: What does a unit do when its route closes?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-04a
 - Rules: U-MOVE.019, U-MOVE.022, U-MOVE.024, U-MOVE.028
 - GDD says: §5.5: "A closed gate blocks every unit." §10.5: a difference of 2 levels or more "is a cliff, which no path crosses", and "Movement must account for terrain state." Digging and soil slides change the terrain while units walk. The GDD does not say whether a unit whose route closes waits or gives up, or what a unit does that cannot reach its goal. This is `PP2-02-Q9`.
@@ -2363,7 +2363,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. The unit searches a new route in the next tick. If no route reaches the goal, it walks to the place nearest the goal that it can reach, and its order ends there. A unit that is in a step into a cell that closes (a new cliff, a new structure, an opening that became too low) goes back to the cell it left and searches again. Effect: the player sees the unit stop at the wall or at the cliff, as near the goal as it gets; in the prototype 0.26% of the ordered units did not arrive.
   2. The unit waits where its route is closed, as long as its order stands, and walks on when the route opens. Effect: the units of an attacker gather in front of a closed enemy gate and wait there under tower fire until the player gives a new order; a unit in front of a new cliff waits for ever.
 - Recommendation: Option 1. A unit that waits without end in front of an enemy gate is worse for the player than one that stops where the player sees it. The prototype of `PP2-02` used it. U-MOVE.019, U-MOVE.022, U-MOVE.024 and U-MOVE.028 are written for it. A unit whose cell became a pit with cliffs on all sides cannot leave it until the terrain changes, which follows from §10.5 (`PP2-02-Q7`).
-- Decision:
+- Decision: 2026-12-12, the owner chose the recommended option in `docs/questions-form-open.html` (`docs/decisions/2026-12-12-open-answers.md`, section 1).
 
 ### Q-U2-006: Does the slope change the speed of a unit in water?
 
@@ -2405,7 +2405,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-U2-009: Which units wait at an opening while another unit is in it?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-04a
 - Rules: U-MOVE.024
 - GDD says: §5.5: "\(G=S(n)\) and interim size: the unit ducks and passes at reduced speed. Units queued behind it wait, so the flow of units through the gate drops." and "Interim-sized units clog narrow gates and slow every unit queued behind them." §5.7: "A player's own units and its teammates' units pass each other in a breach (§5.8)", and a unit too large for a breach "follows the gate ducking rule". §6.1 applies the passing rule to tunnels and says that workers pass each other in a tunnel of any width. §10.5: own and teammates' units pass through each other's cells. The GDD does not say whether units that pass an opening at normal speed also wait for each other.
@@ -2414,7 +2414,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. One unit at a time: no unit starts a step into the cell of an opening while any other unit is in that cell or steps into it. Effect: every gate, breach and tunnel lets about one unit per second through, whatever the sizes, so an army of 40 units needs at least 40 s to pass one gate; this contradicts §5.7 for breaches and §6.1 for workers in tunnels.
   3. No unit waits: units of a player and its teammates pass each other in an opening always, and a unit that ducks slows only itself. Effect: "Units queued behind it wait" of §5.5 does not hold, and an interim-sized unit does not clog a gate.
 - Recommendation: Option 1. It is the one option that agrees with §5.5, §5.7, §6.1 and §10.5 together. U-MOVE.024 is written for it.
-- Decision:
+- Decision: 2026-12-12, the owner chose the recommended option in `docs/questions-form-open.html` (`docs/decisions/2026-12-12-open-answers.md`, section 1).
 
 ### Q-U2-010: Do the units of one command each take their own fastest route, or do they follow the route of the first unit?
 
