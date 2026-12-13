@@ -350,12 +350,14 @@ Origin: GDD §19.7
 The speed match is the match file `tools/build-check/matches/speed-match.toml` (A-CI.041), which the speed test computes (A-CI.030). Its table `setup` names the largest width of the map, the largest height of the map and the largest count of players that `F3-parameters-match-setup.md` allows. The check of A-CI.030 fails if the speed match cannot be read, if its table `setup` names a width, a height or a count of players below the largest, if its tick count is below the snapshot interval in ticks (F-SNAP.004), or if the program of A-CI.030 rejects at least one command of the list while it computes the speed match (A-CI.043, F-TICK.007).
 
 Origin: GDD §19.4
+Question: Q-A1-002
 
 ### A-CI.030
 
 The speed test is this check. In every run the Linux machine builds the program `crates/server` with the parameter file of the run (A-CI.005), and that program, started in its speed mode, computes the speed match (A-CI.042) as A-CI.043 states, with no rendering and with the thread count that the program chooses. In the speed mode the program writes no record, and it reads a clock of the operating system that never goes backwards, in whole nanoseconds, at two moments of each tick that is not a replayed tick: directly before `step_commands` of the tick starts, and directly after `step_snapshot` of the tick has ended, before F-SNAP.009 reads `snapshot.rewind_pending`. The program keeps the readings in memory and writes them into a file when it has stopped. A window is a row of consecutive ticks that are not replayed ticks, in the order in which the server computes them, whose count is the count of ticks that F-TICK.030 states. The real time of a window is the reading after its last tick minus the reading before its first tick, so that the real time of a rewind that the server carries out between two ticks of the window is part of it. The windows of the check are all windows that lie completely within the ticks of the speed match, one starting at each tick. The allowed real time of a window, in nanoseconds, is the exact decimal text of param:snapshot.save.interval, which is in seconds, multiplied exactly by one thousand million and divided exactly by the exact decimal text of param:sim.server.speed_factor; the check program reads both entries from the parameter file of the run, and the quotient is not rounded. The check fails if the build fails and produces no program, if the program ends before it has stopped as A-CI.043 states, so that it wrote no file of readings, if the real time of at least one window is above the allowed real time, or if the entry of param:sim.server.speed_factor has no value or a value that is not above 0. The check states the speed for the Linux machine that the workflow files name, and for no other machine.
 
 Origin: GDD §19.4
+Question: Q-A1-002
 
 ### A-CI.031
 
@@ -1173,7 +1175,7 @@ A probe, a test parameter file and a test build are those that the sections "Tes
 ## 10. Questions for the owner
 
 - Q-A1-001
-- Q-A1-002
+- Q-A1-002 (written for the recommended option)
 
 ## 11. Choices of the specification
 

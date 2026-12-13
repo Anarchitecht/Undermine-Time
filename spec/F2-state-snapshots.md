@@ -332,12 +332,14 @@ Origin: GDD §19.5
 After F-SNAP.019, the server sets `snapshot.replaying` to true and computes, one after another, the ticks with the tick numbers from `sim.tick` plus 1 to t, each with the steps of F-TICK.009; each of these ticks is a replayed tick. In `step_commands` of a replayed tick, F-TICK.008 applies the commands of `command.stored` whose stamp equals the tick number. When `sim.tick` equals t, the server sets `snapshot.replaying` to false, and the rewind has ended. If `sim.tick` equals t directly after F-SNAP.011, no tick is replayed. The shown replay of a rewind is the time from the start of its first replayed tick to the end of its last replayed tick; a rewind without a replayed tick has no shown replay.
 
 Origin: GDD §19.5
+Question: Q-F2-005
 
 ### F-SNAP.020
 
 From the moment at which F-SNAP.009 reads `snapshot.rewind_pending` as true to the moment at which the rewind has ended (F-SNAP.010, F-SNAP.014), the server receives no command: not while a replayed tick is computed, not between two replayed ticks, and not while F-SNAP.010 to F-SNAP.013 and F-SNAP.019 are evaluated. A command that reaches the server in this time, from the client of a player or from a match recording, waits behind the commands that reached the server while the tick before the rewind was computed (F-TICK.034), in the order in which the commands reached the server. For this time, this rule holds in place of the sentence of F-TICK.034 that the server receives a command between two ticks. One command does not wait: a command `pause` that reaches the server from the client of a player during the shown replay (F-SNAP.014) is handled as F-SETUP.047 states.
 
 Origin: GDD §19.5
+Question: Q-F3-015
 
 ### F-SNAP.021
 
@@ -356,6 +358,7 @@ Origin: GDD §15.3
 In a replayed tick, an event that a rule reports to another system is reported, held and received as in every other tick (F-STATE.018), and an event that a rule reports to the view is reported as in every other tick: the view of each player that the rule names receives it. `N1-protocol-server-bridge.md` states when the server sends the views and the events of a replayed tick to the clients, and the real time in which it computes a replayed tick.
 
 Origin: GDD §19.5
+Question: Q-F2-005
 
 ### F-SNAP.016
 
@@ -1137,8 +1140,8 @@ A probe and a test parameter file are those that section 9 of `F1-numbers-time-j
 - Q-F2-002
 - Q-F2-003
 - Q-F2-004
-- Q-F2-005
-- Q-F3-015
+- Q-F2-005 (written for the recommended option)
+- Q-F3-015 (written for the recommended option)
 
 ## 11. Choices of the specification
 

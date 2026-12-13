@@ -145,18 +145,21 @@ Origin: GDD §3.1
 The depth of the level z is the whole number 0 minus z if z is below 0, and 0 if z is 0 or above 0. The depth is computed when a rule reads it and is no state value.
 
 Origin: GDD §3.1, §8.5
+Question: Q-W1-001
 
 ### W-TERRAIN.004
 
 Match setup evaluates this rule in act (h) of F-SETUP.002. The rule sets `terrain.map_width` to the setup value `map_width` and `terrain.map_height` to the setup value `map_height`. `terrain.map_width` is the count of cells of a row with an even row number, and `terrain.map_height` is the count of rows.
 
 Origin: GDD §3.2
+Question: Q-GEN-081
 
 ### W-TERRAIN.005
 
 Match setup evaluates this rule in act (h) of F-SETUP.002, as a follower of W-TERRAIN.024 (F-TICK.023). The rule creates the cells of the map. The rows are the row numbers from 0 to `terrain.map_height` minus 1. A row holds one cell for each column number from 0 to `terrain.map_width` minus 1, with one exception: if `terrain.short_odd_rows` is true, a row with an odd row number holds no cell with the column number `terrain.map_width` minus 1. The rule creates the cells in ascending order of the row number and, within one row, in ascending order of the column number (F-STATE.009). For each cell it adds the state entries of `terrain.material`, `terrain.rubble`, `terrain.fertility`, `terrain.timber` and `terrain.surface_condition` (F-SNAP.001) to the reversible state, with the values of W-TERRAIN.006.
 
 Origin: GDD §3.2
+Question: Q-GEN-081
 
 ### W-TERRAIN.006
 
@@ -181,12 +184,14 @@ Origin: GDD §3.2, §6.2
 The surface prism of a cell is the ground prism of that cell with the highest level. The terrain elevation of a cell is the level of its surface prism, and the terrain elevation of a cell without a ground prism is param:terrain.level.min minus 1. The terrain elevation depends on `terrain.material` of the cell alone and on no value of a structure, a unit or a glider; it is computed when a rule reads it and is no state value.
 
 Origin: GDD §3.1, §3.4
+Question: Q-W1-004
 
 ### W-TERRAIN.010
 
 A ground prism is a rubble prism if `terrain.rubble` of its cell holds an entry whose key is the level of the prism. The value of that entry is the record of the rubble prism: the stone and the metal that the prism records. An entry whose key is the level of an open prism makes no prism a rubble prism and is the record of no prism. The record of a prism does not change its material, and the prisms above a rubble prism do not change its record.
 
 Origin: GDD §3.2, §6.3
+Question: Q-W1-005
 
 ### W-TERRAIN.011
 
@@ -199,30 +204,36 @@ Origin: GDD §3.2, §6.3
 A removal of a ground prism removes the entry of the prism from `terrain.rubble` of its cell if the prism is a rubble prism, and then sets the material of the prism to open space. Every ground prism can be removed, whatever its level, its material and the prisms above it. A removal is evaluated as a part of the rule that applies it, in the step of the tick of that rule. A removal of an open prism changes no state value; W-TERRAIN.019 states a removal for a cell outside the map or a level outside the levels.
 
 Origin: GDD §6.2, §6.3
+Question: Q-W1-004
 
 ### W-TERRAIN.013
 
 An addition of soil to an open prism removes from `terrain.rubble` of its cell the entry whose key is the level of the prism, if the cell holds one, and then sets the material of the prism to soil. An addition of soil is evaluated as a part of the rule that applies it, in the step of the tick of that rule. An addition of soil to a ground prism changes no state value; W-TERRAIN.019 states an addition of soil for a cell outside the map or a level outside the levels.
 
 Origin: GDD §6.2
+Question: Q-W1-005
 
 ### W-TERRAIN.014
 
 A move of a ground prism A to an open prism B makes three changes in this order. (a) If `terrain.rubble` of the cell of B holds an entry whose key is the level of B, that entry is removed. (b) If A is a rubble prism, its entry is removed from `terrain.rubble` of its cell, and `terrain.rubble` of the cell of B receives an entry with the level of B as its key and the record of A. (c) The material of B is set to the material of A, and then the material of A to open space. A move is evaluated as a part of the rule that applies it, in the step of the tick of that rule. A move from an open prism, and a move to a ground prism, change no state value; W-TERRAIN.019 states a move for a cell outside the map or a level outside the levels.
 
 Origin: GDD §6.3, §6.5
+Question: Q-W1-003
+Question: Q-W1-005
 
 ### W-TERRAIN.016
 
 When a removal, an addition of soil or a move changes the terrain elevation of a cell, the same removal, addition or move then sets `terrain.timber` of that cell to 0 and `terrain.surface_condition` of that cell to ordinary; `terrain.fertility` of the cell keeps its value. The terrain elevation before and after is read by W-TERRAIN.009, before and after the change of `terrain.material`. A move that changes the terrain elevation of two cells does so for each of the two.
 
 Origin: GDD §3.2, §7.5, §8.2
+Question: Q-W1-002
 
 ### W-TERRAIN.017
 
 The deposit size at the level z is the count of prisms of one deposit at the level z: param:deposit.size.surface_amount multiplied by param:deposit.size.depth_factor to the power of the depth of the level z (W-TERRAIN.003); a power with the exponent 0 is 1. The power and the product are exact: they are formed from the exact values of the decimal texts of the two parameters, without rounding and without limiting (F-FIX.018). The exact product is then rounded down to a whole number (F-FIX.007), and a whole number above the largest whole number is replaced by the largest whole number. The terrain holds a deposit as its prisms alone and stores no count and no amount of a deposit.
 
 Origin: GDD §8.5
+Question: Q-W1-001
 
 ### W-TERRAIN.018
 
@@ -235,6 +246,7 @@ Origin: GDD §8.5
 A cell outside the map is a pair of a column number and a row number, two whole numbers (F-FIX.001), for which W-TERRAIN.005 creates no cell: a pair whose row number is below 0 or not below `terrain.map_height`, a pair whose column number is below 0 or not below `terrain.map_width`, and, if `terrain.short_odd_rows` is true, a pair whose row number is odd and whose column number is `terrain.map_width` minus 1. Such a cell has no prism and no terrain elevation (W-TERRAIN.009), and no cell has a prism at a level below param:terrain.level.min or above param:terrain.level.max (W-TERRAIN.007). A removal (W-TERRAIN.012), an addition of soil (W-TERRAIN.013) or a record (W-TERRAIN.011) for a cell outside the map or for such a level changes no state value, and a move (W-TERRAIN.014) changes no state value if the cell or the level of one of its two prisms is such a cell or such a level. This rule is evaluated as a part of the rule that applies the removal, the addition of soil, the record or the move, in the step of the tick of that rule.
 
 Origin: GDD §3.1, §3.2
+Question: Q-GEN-081
 
 ### W-TERRAIN.020
 
@@ -265,6 +277,7 @@ Origin: GDD §3.2; docs/decisions/2026-12-12-hex-switch.md
 Match setup evaluates this rule in act (h) of F-SETUP.002, as a follower of W-TERRAIN.004 (F-TICK.023). The rule sets `terrain.short_odd_rows` to true if `setup.map_kind` (F-SETUP.010) is symmetric and `setup.player_count` (F-SETUP.006) is not two, and to false otherwise. A symmetric map for two players is made by the half turn around the centre of the map and keeps full rows (Q-W1-006); a symmetric map for four players is made by both mirrors and has the shorter odd rows. §3.2 names a symmetric map for no other count of players, and match setup accepts a symmetric map for two and for four players only (Q-W1-007); `F3-parameters-match-setup.md` states that rejection. So in a match the rule sets true exactly for a symmetric map for four players.
 
 Origin: GDD §3.2
+Question: Q-GEN-081
 
 ## 6. Parameters
 
@@ -829,17 +842,17 @@ A probe, a test parameter file, a test build and a raw value in a name are those
 
 ## 10. Questions for the owner
 
-- Q-W1-001
-- Q-W1-002
-- Q-W1-003
-- Q-W1-004
-- Q-W1-005
+- Q-W1-001 (written for the recommended option)
+- Q-W1-002 (written for the recommended option)
+- Q-W1-003 (written for the recommended option)
+- Q-W1-004 (written for the recommended option)
+- Q-W1-005 (written for the recommended option)
 - Q-W1-006
 - Q-W1-007
 - Q-GEN-073
 - Q-GEN-076
 - Q-GEN-077
-- Q-GEN-081
+- Q-GEN-081 (written for the recommended option)
 
 ## 11. Choices of the specification
 

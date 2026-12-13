@@ -52,6 +52,7 @@ Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
 In `step_snapshot`, A-TELEM.004 receives every event `statistics_requested` that was reported to A-TELEM (F-STATE.018); the event has no content. If it receives one or more, it reports exactly one event `match_statistics` to the view with no player named (N-SERVER.016). The content of `match_statistics` is seven values in this order: tick_rate, the number that the parameter set of the match holds for param:sim.tick.rate (F-PARAM.004), read as a whole number (F-FIX.021); then one list for each of the six statistics values, in the order of A-TELEM.001, named as the statistics value without `statistics.`, that holds the value of each player in ascending order of the player numbers. If it receives none, it reports nothing.
 
 Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
+Question: Q-A6-001
 
 ### A-TELEM.005
 
@@ -76,12 +77,15 @@ Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
 When a node `MatchBridge` emits the signal `match_removed` and the value `events` of the view that its method `latest_view` returns holds an event `match_statistics` (N-BRIDGE.009), a script of the Godot project shows the end screen (A-TELEM.009) and keeps it on screen until the player presses its one button. In every other case the script shows no end screen at the signal, also when A-TELEM.005 could write no statistics file.
 
 Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
+Question: Q-A6-001
 
 ### A-TELEM.009
 
 The end screen shows the match length and one row for each entry of the lists of the first event `match_statistics` of the latest view (A-TELEM.008), in the order of the entries, which is the ascending order of the player numbers. A row shows six numbers: the entry of `prisms_dug`, the entry of `structures_collapsed`, and the entries of `dig_wait_ticks`, `soil_carry_ticks`, `idle_ticks` and `worker_ticks`, each converted to whole seconds. The match length is the value `tick_number` of the latest view converted to whole seconds, and it is shown as whole minutes and the whole seconds that remain. A count of ticks is converted to whole seconds as the whole quotient (F-FIX.008) of the count and the value `tick_rate` of the event. Below the rows, the end screen shows what a rule of another rule file adds to it by naming A-TELEM.009, in ascending order of the identifiers of those rules, compared as F-TICK.023 compares them; no rule adds anything yet. A-TELEM.017 states the texts of the end screen.
 
 Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
+Question: Q-A6-001
+Question: Q-A6-004
 
 ### A-TELEM.010
 
@@ -106,12 +110,14 @@ Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
 When the first scene of the Godot project is ready after the game process has started, a script lists the files of the folder `user://crash/` whose names start with `crash-` and end with `.txt`. If it lists one or more, it shows the crash notice: a notice that states the count of these files and the path of the folder in the file system, with one button. If it lists none, or the folder does not exist, it shows no crash notice.
 
 Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
+Question: Q-A6-002
 
 ### A-TELEM.014
 
 When the player presses the button of the crash notice, the script removes the notice and moves each file that the notice counted into the folder `user://crash/shown/`, which it creates first if it does not exist, one file after another in ascending order of their names, compared character by character by character code. A moved file keeps its name; if that folder already holds a file of that name, a hyphen and the smallest whole number from 1 upward, in decimal digits, for which the folder holds no file of the name stand before the extension. A file that the script cannot move stays where it is, and the crash notice of the next start counts it again (A-TELEM.013).
 
 Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
+Question: Q-A6-002
 
 ### A-TELEM.015
 
@@ -130,6 +136,7 @@ Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
 The end screen shows, from the top down: the text `Match length`, one space and the match length of A-TELEM.009, written as the whole minutes in decimal digits, a colon and the whole seconds that remain in two decimal digits; a line of seven headings, `Player`, `Prisms dug`, `Structures collapsed`, `Waiting to dig (s)`, `Carrying soil (s)`, `Idle (s)` and `Worker time (s)`, in this order, each above its column; the rows of A-TELEM.009, each with its label in the column `Player` and its six numbers in decimal digits in the other columns, in the order of the headings, and below them what A-TELEM.009 adds; and the one button, with the text `Continue`. The label of the row of the player number p is the text `You` if p is the value `player_number` of the latest view, and otherwise the text `Player`, one space and p plus 1 in decimal digits.
 
 Origin: docs/decisions/2026-12-10-statistics-crash-reports.md
+Question: Q-A6-001
 
 ### A-TELEM.018
 
@@ -453,10 +460,10 @@ A probe, a test parameter file and a test build are those that section 9 of `F1-
 
 ## 10. Questions for the owner
 
-- Q-A6-001
-- Q-A6-002
-- Q-A6-003
-- Q-A6-004
+- Q-A6-001 (written for the recommended option)
+- Q-A6-002 (written for the recommended option)
+- Q-A6-003 (written for the recommended option)
+- Q-A6-004 (written for the recommended option)
 - Q-GEN-076
 
 ## 11. Choices of the specification

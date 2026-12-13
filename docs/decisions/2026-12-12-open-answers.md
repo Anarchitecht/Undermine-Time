@@ -1,12 +1,16 @@
 # Owner's answers to every open question (form of 2026-12-12)
 
-The owner answered `docs/questions-form-open.html` on 2026-12-12. The form had the recommended answer preselected and asked the owner to change only what the owner disagreed with, so every card left at its preselected answer counts as the owner's choice of the recommended option. 99 questions are answered by this form; `Q-F1-006`, `Q-F1-007` and `Q-F1-008` stay open (not asked, `docs/decisions/2026-12-12-hex-answers.md`, section 5).
+The owner answered `docs/questions-form-open.html` on 2026-12-12. The form opened every card with the session's recommended answer already selected. The owner chose an answer, or wrote words, on 21 cards; the other 81 cards stayed at the session's preselection, and the export marked each of them "[left at the preselected answer]".
 
 The owner opened with: "you seem to be asking me the same questions repeatedly including ones i already answered". Section 4 records what caused it and what changes.
 
-## 1. Recommended option kept
+## 1. Cards the owner did not answer
 
-77 questions, each set to "answered" in `spec/questions.md`; the rules already follow these options, so only the `Question:` marks of the rule files were removed. The wording cards of the hex follow-up with the recommended answer are approvals of their GDD wording: `HX2-CELLS`, `HX2-FARM` (chosen actively, with the note "we may need to rebalance penaltyies for hill farming and bonuses later but thats good enough for now since most of that would be simple number changes within the code"), `HX2-REBUILD`, `HX2-PERMA`, `HX2-GRID`, `HX2-ZOC`; and `HX2-TARGET` with the additions of section 2. `Q-GEN-071`: a tower stands on 1 cell. `Q-GEN-081`: the width counts the longer rows.
+On 2026-12-13 the owner wrote: "i didnt tell you to do preselected thing you selected no did i". A card left at the preselection is therefore not the owner's decision. The first record of this file (commit `c36780d`) counted 77 such questions as "the owner kept the recommended option"; that was wrong and is withdrawn.
+
+- The 77 questions of `spec/questions.md` among them are open again. Their rules stay written for the recommended option, as before the form, and are marked so; build tasks work on them as they stand (`docs/decisions/2026-12-09-pipeline.md`). They are not put to the owner again as a questionnaire. Each stays open until the owner decides it, and the owner can change any of them at any time.
+- The wording cards `HX2-CELLS`, `HX2-REBUILD`, `HX2-PERMA`, `HX2-GRID` and `HX2-ZOC`, and `Q-GEN-071` (a tower on 1 cell) and `Q-GEN-081` (map width), were also left at the preselection. Their wording is not approved. `HX2-CELLS`, `HX2-GRID` and `HX2-ZOC` put into words answers the owner gave earlier (`docs/decisions/2026-12-12-hex-answers.md`), so their rule is the owner's; only the wording waits for approval in task `HX-31`.
+- The owner approved the wording of `HX2-FARM` by choosing it, with the note "we may need to rebalance penaltyies for hill farming and bonuses later but thats good enough for now since most of that would be simple number changes within the code". `HX2-TARGET` stayed at its preselection, but the owner's note on it begins "A. but", so its rule is the owner's choice with the additions of section 2.
 
 ## 2. Answers in the owner's own words
 
@@ -37,7 +41,7 @@ Each is quoted exactly. "Reading" states how the work reads it; the GDD wording 
 
 ## 3. What follows
 
-1. Task `HX-31`: applies the approved wordings of section 1 to `GDD.md` and writes the GDD wording for every row of section 2 into one document for the owner's approval.
+1. Task `HX-31`: applies the approved wording of `HX2-FARM` to `GDD.md`, and writes into one document for the owner's approval the GDD wording of every row of section 2 and of the wording cards of section 1 that the owner did not answer.
 2. Task `HX-32`: researches map shares for `Q-W1-007`.
 3. After the owner's approval, rule-file tasks change the rules by the change procedure, and the prototype measures the two costs that change: sight counted in cells, and target choice with type-against-type scores and overkill.
 
@@ -46,4 +50,5 @@ Each is quoted exactly. "Reading" states how the work reads it; the GDD wording 
 - `Q-GEN-048` to `Q-GEN-052` were follow-up questions of `Q-GEN-026`, in which the owner had left the design to the sessions. A follow-up of a question the owner delegated is decided by the session and recorded, not asked.
 - `Q-GEN-065` (shapes of a charge) was asked next to `Q-GEN-079` (shapes of the digging tool), which the owner had just answered with the same content.
 - The older questions still wrote "cube"; the form showed their text unchanged. Every "cube" in `spec/questions.md` is now "prism", and a form is checked for the word before it is sent.
+- A card left at its preselection is recorded as not answered, never as the owner's choice.
 - Before a question goes to the owner, the session checks `docs/decisions/` for an answer that already covers it.

@@ -414,6 +414,7 @@ Origin: GDD §19.4
 With no rendering, the server computes every window of consecutive ticks whose count is param:snapshot.save.interval converted to ticks (F-TICK.003), starting at every tick of the match, in at most that duration of real time divided by param:sim.server.speed_factor. The requirement is measured on the machine, with the clock and with the recorded match that `A1-automated-build.md` states for the speed test of the automated build.
 
 Origin: GDD §19.4
+Question: Q-A1-002
 
 ### F-TICK.031
 
@@ -438,6 +439,7 @@ Origin: GDD §19.4
 A rule whose statement says that its work is parallel has its work divided into jobs, one job for each region. A cell is named by its column number and its row number (F-JOBS.002). A region is the set of the cells of the map whose column number lies in one range of param:sim.job.region_size consecutive column numbers and whose row number lies in one range of param:sim.job.region_size consecutive row numbers. The ranges of column numbers lie side by side from the column number 0, and the ranges of row numbers lie side by side from the row number 0. A region holds only the cells that W-TERRAIN.005 creates: a cell outside the map (W-TERRAIN.019) belongs to no region and to no job, and while `terrain.short_odd_rows` (W-TERRAIN.024) is true, every pair whose row number is odd and whose column number is `terrain.map_width` minus 1 is such a cell. The count of region columns is the exact quotient of `terrain.map_width` and param:sim.job.region_size, rounded up, and the count of region rows is the exact quotient of `terrain.map_height` and param:sim.job.region_size, rounded up (F-FIX.007). W-TERRAIN.004 sets `terrain.map_width` and `terrain.map_height`. The division does not depend on the thread count.
 
 Origin: GDD §19.4
+Question: Q-GEN-081
 
 ### F-JOBS.002
 
@@ -1573,8 +1575,8 @@ A test parameter file is a copy of `params.toml` with two kinds of difference an
 - Q-F1-006 (written for the recommended option)
 - Q-F1-007 (written for the recommended option)
 - Q-F1-008 (written for the recommended option)
-- Q-A1-002
-- Q-GEN-081
+- Q-A1-002 (written for the recommended option)
+- Q-GEN-081 (written for the recommended option)
 
 ## 11. Choices of the specification
 
