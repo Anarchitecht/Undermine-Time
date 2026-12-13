@@ -152,14 +152,12 @@ Question: Q-W1-001
 Match setup evaluates this rule in act (h) of F-SETUP.002. The rule sets `terrain.map_width` to the setup value `map_width` and `terrain.map_height` to the setup value `map_height`. `terrain.map_width` is the count of cells of a row with an even row number, and `terrain.map_height` is the count of rows.
 
 Origin: GDD §3.2
-Question: Q-GEN-081
 
 ### W-TERRAIN.005
 
 Match setup evaluates this rule in act (h) of F-SETUP.002, as a follower of W-TERRAIN.024 (F-TICK.023). The rule creates the cells of the map. The rows are the row numbers from 0 to `terrain.map_height` minus 1. A row holds one cell for each column number from 0 to `terrain.map_width` minus 1, with one exception: if `terrain.short_odd_rows` is true, a row with an odd row number holds no cell with the column number `terrain.map_width` minus 1. The rule creates the cells in ascending order of the row number and, within one row, in ascending order of the column number (F-STATE.009). For each cell it adds the state entries of `terrain.material`, `terrain.rubble`, `terrain.fertility`, `terrain.timber` and `terrain.surface_condition` (F-SNAP.001) to the reversible state, with the values of W-TERRAIN.006.
 
 Origin: GDD §3.2
-Question: Q-GEN-081
 
 ### W-TERRAIN.006
 
@@ -246,7 +244,6 @@ Origin: GDD §8.5
 A cell outside the map is a pair of a column number and a row number, two whole numbers (F-FIX.001), for which W-TERRAIN.005 creates no cell: a pair whose row number is below 0 or not below `terrain.map_height`, a pair whose column number is below 0 or not below `terrain.map_width`, and, if `terrain.short_odd_rows` is true, a pair whose row number is odd and whose column number is `terrain.map_width` minus 1. Such a cell has no prism and no terrain elevation (W-TERRAIN.009), and no cell has a prism at a level below param:terrain.level.min or above param:terrain.level.max (W-TERRAIN.007). A removal (W-TERRAIN.012), an addition of soil (W-TERRAIN.013) or a record (W-TERRAIN.011) for a cell outside the map or for such a level changes no state value, and a move (W-TERRAIN.014) changes no state value if the cell or the level of one of its two prisms is such a cell or such a level. This rule is evaluated as a part of the rule that applies the removal, the addition of soil, the record or the move, in the step of the tick of that rule.
 
 Origin: GDD §3.1, §3.2
-Question: Q-GEN-081
 
 ### W-TERRAIN.020
 
@@ -277,7 +274,6 @@ Origin: GDD §3.2; docs/decisions/2026-12-12-hex-switch.md
 Match setup evaluates this rule in act (h) of F-SETUP.002, as a follower of W-TERRAIN.004 (F-TICK.023). The rule sets `terrain.short_odd_rows` to true if `setup.map_kind` (F-SETUP.010) is symmetric and `setup.player_count` (F-SETUP.006) is not two, and to false otherwise. A symmetric map for two players is made by the half turn around the centre of the map and keeps full rows (Q-W1-006); a symmetric map for four players is made by both mirrors and has the shorter odd rows. §3.2 names a symmetric map for no other count of players, and match setup accepts a symmetric map for two and for four players only (Q-W1-007); `F3-parameters-match-setup.md` states that rejection. So in a match the rule sets true exactly for a symmetric map for four players.
 
 Origin: GDD §3.2
-Question: Q-GEN-081
 
 ## 6. Parameters
 
@@ -852,7 +848,7 @@ A probe, a test parameter file, a test build and a raw value in a name are those
 - Q-GEN-073
 - Q-GEN-076
 - Q-GEN-077
-- Q-GEN-081 (written for the recommended option)
+- Q-GEN-081
 
 ## 11. Choices of the specification
 

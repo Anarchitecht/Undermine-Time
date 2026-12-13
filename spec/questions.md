@@ -687,7 +687,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
 
 ### Q-GEN-051: How far from the player's buildings does the automatic assignment send a worker?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-11` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-026`)
 - Rules: none yet
 - Parameters: `worker.assign.reach_distance`
@@ -697,11 +697,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. To every source the player has seen. Effect: no source is left unused, and free workers can walk into ground that an enemy holds.
   3. Only to sources in the player's zone. Effect: a player with no walls has a zone of 5 cells around its city center and almost no automatic gathering.
 - Recommendation: Option 1.
-- Decision:
+- Decision: 2026-12-13, option 1, decided by the session: the owner left the design of the automatic assignment to the sessions in the answer to `Q-GEN-026` (`docs/decisions/2026-12-12-open-answers.md`, section 4).
 
 ### Q-GEN-052: What does the priority list do, and are time crystals part of the automatic assignment?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-12` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-026`)
 - Rules: none yet
 - GDD says: The owner's example for `Q-GEN-026`: "if the player has an over-abundance of wood but shortage of food any new or idle workers get assigned automatically to farm". §9.4 now states: the supply of food, timber, stone, metal and time crystals decides which resource is needed most; the priority list decides between equal supplies and among the resources whose supply is below 0; the player can switch a kind of work off in the list. `GDD.md` is written for option 1 and marks the rule with this question.
@@ -710,7 +710,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. The list decides before the supply: free workers fill the first kind of work until it has no free work place, then the second. Effect: the player has full control and must change the list whenever the need changes; the owner's example of timber and food then needs the player's action.
   3. As option 1, and the player sets a reserve of each resource that the demand counts in addition to queued work. Effect: one more setting for each resource; free workers gather for soldiers that the player has not ordered yet.
 - Recommendation: Option 1.
-- Decision:
+- Decision: 2026-12-13, option 1, decided by the session: the owner left the design of the automatic assignment to the sessions in the answer to `Q-GEN-026`, and wrote in the answer to `Q-GEN-050` that idle workers take free capacity "based on whats needed most" (`docs/decisions/2026-12-12-open-answers.md`, section 4).
 
 ### Q-GEN-053: How fast is a trade carrier in water?
 
@@ -1096,7 +1096,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
 
 ### Q-GEN-081: On a map whose odd rows are one cell shorter, which row does the map's width count?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-07 (`docs/tasks/HX-06-review.md`, difference D6)
 - Rules: F-SETUP.001, F-SETUP.005, F-JOBS.001, W-TERRAIN.004, W-TERRAIN.005, W-TERRAIN.019, W-TERRAIN.024
 - GDD says: §3.2: the map's width is counted "in cells along a row"; for the mirror across the middle column every odd row has one cell fewer than the even rows. The width of such a map can then mean the number of cells of an even row or of an odd row. §13.3, the smallest map (128) and the largest map (512) use the width.
@@ -1104,7 +1104,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. The width is the number of cells of an even row; each odd row has one cell fewer. Effect: a map set to 512 has even rows of 512 cells and odd rows of 511, so no row exceeds the largest map; the smallest map has rows of 128 and 127 cells.
   2. The width is the number of cells of an odd row; each even row has one cell more. Effect: a map set to 512 has even rows of 513 cells, one more than the largest map allows.
 - Recommendation: Option 1. No row of a map is longer than the width that match setup shows, and the largest map stays at 512 cells along a row.
-- Decision:
+- Decision: 2026-12-12, the owner's answer "Whatever fixes it and players experience symmetry" (`docs/decisions/2026-12-12-hex-answers.md`): option 1.
 
 ### Q-GEN-082: Should soil piles be round rather than six-sided?
 
@@ -2137,7 +2137,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-V2-009: In which level views are grid lines drawn, and at which level?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-12, task HX-11 step d, from difference 6 of `docs/tasks/HX-11-review.md`
 - Rules: V-TERRAIN.029, V-TERRAIN.031
 - GDD says: §18.5: "A level view cuts the world horizontally at one elevation and removes everything above the cut. The cut level is drawn sharp, with the grid of hexagonal cells shown in lines thinner than the outlines of the unit symbols (§18.2)". §18.5 also has a view of several levels at once: "holding 2, 3 and 4 shows levels −2, −3 and −4. Every other level is hidden entirely; the levels shown keep their greyscale by elevation (§18.4)", and the style "All levels": "Every open underground cell at once, with no cut." The GDD ties the grid to "the cut level" and does not say which level of a view of several levels is the cut level, nor whether the style "All levels" has one. The level under the grid is also the level whose cell is under the pointer, so the answer decides to which level a digging order given in such a view applies.
@@ -2146,7 +2146,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. A view of several levels at once draws a grid at the top of each level that it shows; the style "All levels" draws none. Effect: every level shown carries its own grid; with a camera that does not look straight down the grids of the levels lie beside each other and the hexagons of three levels cross each other on the screen; the pointer still needs one level, which this option does not name.
   3. As option 1, and the style "All levels" draws a grid at the top of the highest open underground cell under each point. Effect: the grid follows the tunnels in the style "All levels"; where tunnels at different depths overlap, the grid jumps from level to level along their edges.
 - Recommendation: Option 1. It keeps one grid on the screen, which §18.5 describes as the grid of the cut level, it names one level for the cells under the pointer, and it follows "with no cut" for the style "All levels".
-- Decision:
+- Decision: 2026-12-12, the owner's answer "A plus all underground levels where there is activity in los" (`docs/decisions/2026-12-12-hex-answers.md`), and the owner approved the wording of card `HX2-GRID` (`docs/decisions/2026-12-12-open-answers.md`, section 1): option 1, and every other underground level shown, also in the style "All levels", draws the grid in the cells where the player sees activity and in the cells up to 2 cells around them. The rules change after task `HX-31`.
 
 ### Q-V2-010: Are the grid lines drawn over the unit symbols and buildings, or under them?
 

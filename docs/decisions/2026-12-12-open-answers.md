@@ -53,3 +53,13 @@ Each is quoted exactly. "Reading" states how the work reads it; the GDD wording 
 - The older questions still wrote "cube"; the form showed their text unchanged. Every "cube" in `spec/questions.md` is now "prism", and a form is checked for the word before it is sent.
 - A form records for each card whether the owner opened it, so a card left at its preselection can be told apart from a card not reached.
 - Before a question goes to the owner, the session checks `docs/decisions/` for an answer that already covers it.
+
+## 5. The form of the questions still unanswered (2026-12-13)
+
+The owner asked: "just give me the actually unanswered questions". `docs/questions-form-rest.html` holds 62 questions: the open questions of cards 37 to 102, without these, which are settled without asking:
+
+- `Q-V2-009` and `Q-GEN-081`: the owner answered both in the first hex form (`docs/decisions/2026-12-12-hex-answers.md`); they are now marked answered.
+- `Q-GEN-051` and `Q-GEN-052`: follow-ups of `Q-GEN-026`, whose design the owner left to the sessions; decided by the session, option 1 each.
+- `Q-A1-002` (how fast the server computes) and `Q-F1-006` to `Q-F1-008`: technical, not about what the owner sees or hears; they stay open for a session and are not put to the owner.
+
+The form states that every card left unchanged counts as the owner's answer, and that the owner writes in a note where they stopped if they stop partway.

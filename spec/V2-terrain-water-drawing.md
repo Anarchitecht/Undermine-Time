@@ -366,7 +366,6 @@ Origin: GDD §18.5
 The grid plane of a level view is the plane in which the coordinate Y is the product of z and the drawn level height (V-TERRAIN.002), where z is the level at which the view cuts or, for a view that shows several levels at once, the highest level that it shows. A level view in the style "All levels" and the surface view have no grid plane. While a level view with a grid plane is shown, Godot draws its grid lines: the points of the grid plane whose distance in that plane from the nearest side of the hexagon (V-TERRAIN.001) of a cell of the map is at most one half of param:terrain.grid.line_width. A side of a hexagon is the line between two of its corners that follow each other. Where a grid line and a ground face or a water face lie on one line of sight, the picture shows the grid line, whichever of the two is nearer to the camera; where a grid line and a figure that `V3-units-buildings-look.md` draws lie on one line of sight, the picture shows the figure.
 
 Origin: GDD §18.5
-Question: Q-V2-009
 
 ### V-TERRAIN.030
 
@@ -379,7 +378,6 @@ Origin: GDD §18.5
 The pointer line is the half-line in drawing coordinates, a starting point (Ox, Oy, Oz) and a direction (Dx, Dy, Dz), that `V1-camera-views.md` forms from the camera and the place of the pointer on the screen. While a level view with a grid plane (V-TERRAIN.029) is shown, with the coordinate Y of the grid plane P, t is P minus Oy, divided by Dy; the point under the pointer has the coordinate X equal to Ox plus the product of t and Dx and the coordinate Z equal to Oz plus the product of t and Dz, computed in Godot floating-point numbers (V-TERRAIN.002) in this order. The cell under the pointer is the cell of that point (V-TERRAIN.028); `V5-orders-drawing-tools.md` applies digging orders and the placement of underground walls to it. If Dy is 0, or t is below 0, the pointer line does not meet the grid plane, and no cell is under the pointer.
 
 Origin: GDD §18.5
-Question: Q-V2-009
 
 ## 6. Parameters
 
@@ -966,7 +964,7 @@ A probe and a test parameter file are those that section 9 of `F1-numbers-time-j
 - Q-V2-006 (written for the recommended option)
 - Q-V2-007 (written for the recommended option)
 - Q-V2-008
-- Q-V2-009 (written for the recommended option)
+- Q-V2-009
 - Q-V2-010
 
 ## 11. Choices of the specification
