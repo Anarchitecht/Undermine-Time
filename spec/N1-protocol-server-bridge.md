@@ -271,7 +271,6 @@ Origin: GDD §19.3
 The `text` of a direct request `message` (F-SETUP.034) has the form that F-SETUP.037 names if all of these hold: its tagged value has the value type `text`; the count of its characters is not below 1; and the count of its characters is not above param:message.text.character_count_max. A character is one code point of the text: a letter that is followed by a combining mark is two characters, and a code point that needs two units of sixteen bits in another format is one character. Every other value does not have the form. The rule needs param:message.text.character_count_max as a whole number (F-FIX.021); with a value below 1, no text has the form.
 
 Origin: GDD §5.8
-Question: Q-N1-001
 
 ### N-SERVER.001
 
@@ -290,7 +289,6 @@ Origin: GDD §19.3
 When the server handles a `hello` protocol message of a connection that is not welcomed, it answers on that connection with one protocol message. (a) If the protocol version of the `hello` differs from param:protocol.version.number, the answer is `refused` with the reason `version`. (b) Otherwise, if a match exists (F-SETUP.039), the answer is `refused` with the reason `match_exists`. (c) Otherwise the answer is `welcome` with the connection number, and the connection is welcomed from this moment until it ends. The connection number is the count of connections that the server program has welcomed before, since it was started; a connection number is never given a second time, also after its connection has ended (N-SERVER.021). A refused connection stays open and is not welcomed, and a later `hello` of it is handled by this rule again. A person whose connection ended during a match is allowed to come back to it (`Q-N1-003`): the connections that a server welcomes while a match exists, for such a person and for a person who watches a match, are stated by `A3-saving-recordings-spectators.md`, and this rule welcomes none of them. The server program holds the welcomed connections with their connection numbers outside the library `crates/sim`: they are no state value, no snapshot holds them, and neither a rewind nor the removal of a match (N-SERVER.017) changes them. The rule needs param:protocol.version.number as a whole number (F-FIX.021).
 
 Origin: GDD §19.3
-Question: Q-N1-003
 
 ### N-SERVER.004
 
@@ -303,7 +301,6 @@ Origin: GDD §19.6
 The server accepts a `setup` protocol message only from the setup connection: the connection that has the smallest connection number among the connections that are welcomed at the moment at which the server handles the `setup`. For a `setup` of another welcomed connection, the server hands nothing to match setup, and the setup is rejected with the effects that F-SETUP.003 states for a setup that match setup rejects: no match starts from it, and the connection that sent it receives the event `setup_rejected` once (N-SERVER.016).
 
 Origin: GDD §19.3
-Question: Q-N1-002
 
 ### N-SERVER.006
 
@@ -346,22 +343,18 @@ Origin: GDD §19.6
 After `step_snapshot` of a tick that is not a replayed tick has ended, the server makes these acts in this order, each completely before the next, before `step_commands` of the next tick starts. (a) It sends the views of the tick (N-SERVER.014). (b) The reading of F-SETUP.028. (c) It handles every waiting byte sequence that is no `command` protocol message of a welcomed connection, in the order in which they reached the server: a `request` (F-SETUP.032, N-SERVER.011), a `hello` (N-SERVER.003), a `setup` (N-SERVER.005), a byte sequence that N-SERVER.004 rejects and the report that a connection has ended (N-SERVER.021); such a byte sequence that reaches the server during this act is handled in this act, after the last waiting one. (d) While the match is paused (F-SETUP.028), it waits for the end of the pause and of every queued pause (F-SETUP.029, F-SETUP.049). (e) The reading of F-SNAP.009, with the rewind that it carries out, and then the act of F-SETUP.045. (f) It takes the waiting `command` protocol messages one after another, in the order in which they reached the server (F-TICK.034, F-SNAP.021, N-SERVER.009, N-SERVER.010); a `command` of a welcomed connection that reaches the server during this act is taken in this act, after the last waiting one. It then handles the byte sequences of the kinds of act (c) that wait, and then carries out a removal of the match that was ordered (N-SERVER.017). (g) It waits for the due time (N-SERVER.013). A byte sequence is a `command` of a welcomed connection if decoding it gives a `command` protocol message (N-PROTO.005) and the connection is welcomed at the moment at which it reaches the server. Such a `command` that reaches the server from the start of `step_commands` of a tick to the end of act (f) after that tick waits and is taken in act (f). Two kinds do not wait in this way. While the match is paused, in act (d) or during a rewind of act (e), the server treats a `command` at the moment at which it reaches the server, as F-SETUP.030 states; a command that F-SETUP.030 lets wait is taken in act (f). During the shown replay of a rewind (F-SNAP.014) the server treats a command `pause` as F-SETUP.047 states. A `command` that waited when the reading of act (b) found the match paused keeps waiting through the pause, and F-SETUP.030 does not reject it. Every other byte sequence waits in the times in which F-SETUP.032 lets a direct request wait, and the server handles it at the moment at which F-SETUP.032 has a waiting direct request handled; the handling in act (c) and the handling in act (f) are two of these moments. At every other moment, also during act (d), during act (g), before the first tick of a match and while no match exists, the server handles such a byte sequence at the moment at which it reaches the server. During the shown replay of a rewind in act (e), a server that is started with clients makes these acts after each replayed tick, in this order: it sends the views of the replayed tick (N-SERVER.014); it handles the waiting byte sequences of the kinds of act (c) and a waiting command `pause` (F-SETUP.047), and it waits for the end of a pause that this starts and of every queued pause (F-SETUP.049); and, if a further replayed tick follows, it waits for the due time (N-SERVER.013). A server that is started without clients makes none of these acts after a replayed tick and does not wait (F-SETUP.036). If a rewind that was carried out (F-SNAP.010) has no replayed tick, a server that is started with clients sends the views once when the rewind has ended. The server program holds the waiting byte sequences outside the library `crates/sim`: they are no state value, and no snapshot holds them.
 
 Origin: GDD §19.3
-Question: Q-F2-005
-Question: Q-F3-015
 
 ### N-SERVER.013
 
 A server that is started with clients holds a due time: a whole number of nanoseconds of the clock that F-SETUP.029 names. The tick duration of a match is the whole quotient (F-FIX.008) of one thousand million, which is the count of nanoseconds of one second, and param:sim.tick.rate; the server reads the parameter from the parameter set of the match (F-PARAM.004) when the seat table is set and keeps the quotient for the match. When the seat table of a match is set (N-SERVER.008), the due time becomes the reading of the clock plus the tick duration. Before `step_commands` of the first tick of the match starts, the server waits as in act (g). In act (g) of N-SERVER.012 the server waits until the reading of the clock is not below the due time; it does not wait if the reading is not below the due time already. Directly before `step_commands` of the next tick starts, the due time changes: if the reading of the clock minus the due time is above the tick duration, the due time becomes the reading plus the tick duration; otherwise the due time rises by the tick duration. During the shown replay of a rewind (N-SERVER.012), the server waits in the same way after each replayed tick that a further replayed tick follows, and the due time changes in the same way directly before `step_commands` of that further replayed tick starts, so that the replayed ticks follow each other at the pace of the other ticks. When a pause ends (F-SETUP.029), the due time becomes the reading of the clock at that moment, so that act (g) does not wait. The server program holds the due time outside the library `crates/sim`: it is no state value, no rule of the simulation reads it, and a rewind does not change it. A server that is started without clients holds no due time and does not wait in act (g) (F-SETUP.036, A-CI.043). The rule needs param:sim.tick.rate as a whole number (F-FIX.021); F-TICK.035 excludes a value below 1. A tick rate above one thousand million gives the tick duration 0: the due time then never lies above a reading of the clock, and the server does not wait in act (g).
 
 Origin: GDD §19.6
-Question: Q-F2-005
 
 ### N-SERVER.014
 
 The server sends views at these moments: directly after the seat table is set (N-SERVER.008); in act (a) of N-SERVER.012 after every tick that is not a replayed tick; after every replayed tick of the shown replay of a rewind, if the server is started with clients; and once after a rewind that was carried out and has no replayed tick (N-SERVER.012). At each of these moments it sends one `view` protocol message to the connection of each seat, in ascending order of the player numbers of the seats; N-SERVER.021 states the seat whose connection has ended. The fields (N-PROTO.008) are: the tick number, which is `sim.tick` at this moment; the rewind count, which is the count of pairs that `snapshot.rewinds` holds at this moment; the player number of the seat; the events of the view event list of that player (N-SERVER.016), in the order of the list; and the view entries that `N2-player-views.md` states for that player. The server sends no view while the match is paused, and a server that is started without clients sends none for a replayed tick. The view of act (a) after a tick in which a rewind was ordered holds the tick number and the events of that tick and the rewind count before the rewind. Each view of the rewind holds the rewind count that F-SNAP.018 has raised for the rewind, and the last of them holds the tick number to which the rewind went. `N2-player-views.md` states the view entry by which a client learns that a view is the view of a replayed tick.
 
 Origin: GDD §19.6
-Question: Q-F2-005
 
 ### N-SERVER.015
 
@@ -374,7 +367,6 @@ Origin: GDD §19.6
 An event that a rule reports to the view reaches clients in one of two ways. The players of the event are the player that the report names, or, for an event that is reported to the view with no player named, every player of the match in ascending order of the player numbers. (a) An event that a rule reports in a step of a tick: the library `crates/sim` hands the event, with its players, to the embedding program through the event function, which is a function that the embedding program supplies when it creates the match. It hands over the events of a rule that is no parallel rule at the moment of the report, and the events of a parallel rule at the merge of F-JOBS.004, in the order of the merged list. The simulation keeps no event that it has handed over, so that no value of F-STATE.003 holds one. The server adds the event to the end of the view event list of each of its players that has a seat. The view event list of a player is a list that the server program holds outside the world state (N-SERVER.022): it is empty when the seat table is set; the sending of a view to the player (N-SERVER.014) empties it; and the simulation hands over the events of a replayed tick as those of every other tick (F-SNAP.022), so that the view of a replayed tick holds the events of that replayed tick. (b) An event that the server reports outside a step (F-SETUP.033, F-SETUP.034) is sent at the moment of the report, as one `event` protocol message for each of its players, to the connection of the seat of that player. An event for a player without a seat is not sent and, in case (a), not added; N-SERVER.020 states the one exception. The event `setup_rejected` (F-SETUP.003) is sent at the moment of the report, as one `event` protocol message, to the connection that sent the `setup`; N-SERVER.023 and N-BRIDGE.003 state how a program that handed the server a match file learns of the report.
 
 Origin: GDD §19.3
-Question: Q-F2-005
 
 ### N-SERVER.017
 
@@ -405,7 +397,6 @@ Origin: GDD §19.3
 When a transport reports that a connection has ended (N-SERVER.002), the server handles the report at the moment at which it would handle a `hello` that reached it at the same moment (N-SERVER.012), with these acts. (a) The connection is no longer welcomed, and the server drops every waiting byte sequence of that connection that it has not handled. (b) If the seat table names a player for the connection, the seat stays in the seat table and the player stays a player of the match: no state value changes except `match.departed`, which F-SETUP.045 sets for a player that has surrendered; the things of the player keep the orders that they have, and the server computes the ticks as before. (c) From this moment the server sends no protocol message to the connection: at each moment at which N-SERVER.014 sends views it sends none for this seat and empties the view event list of its player, and it sends this player no event of part (b) of N-SERVER.016. (d) If the match is paused at this moment, part (c) of F-SETUP.029 states the pause that the end of the connection ends, and F-SETUP.033 states the comparison that the server then makes for the agreement to end the pause; F-SETUP.049 states that a queued pause of the player is dropped at the moment at which it would start. A byte sequence that the server sent to the connection before it handled the report is dropped by the transport. This rule ends no match and eliminates no player; `A3-saving-recordings-spectators.md` states how the person comes back to the match and what the match does while the person is absent.
 
 Origin: GDD §19.6
-Question: Q-N1-003
 
 ### N-SERVER.022
 
@@ -424,7 +415,6 @@ Origin: GDD §19.3
 When a rule of `S5-zone-victory.md` has ended the match in a tick (F-SETUP.039), a server that is started with clients makes these acts after that tick, in this order. (a) Act (a) of N-SERVER.012, so that the views carry the events of that tick. (b) Act (b) of N-SERVER.012, the reading of F-SETUP.028. (c) It handles the waiting `request` byte sequences and the waiting reports that a connection has ended, as act (c) of N-SERVER.012 states for them, and leaves every other waiting byte sequence waiting. (d) Act (d) of N-SERVER.012: while the match is paused, it waits for the end of the pause and of every queued pause. (e) The reading of F-SNAP.009. For the place of a recorded act (F-SETUP.050), the acts (c), (d) and (e) of this rule count as the acts (c), (d) and (e) of N-SERVER.012. A pause that was ordered in the tick in which the match ended therefore runs before the reading of F-SNAP.009, as after every other tick. If that reading carries out no rewind, the server carries out the removal of the match as N-SERVER.017 states, directly after the reading. It then handles the waiting byte sequences as the acts (c) and (f) of N-SERVER.012 state, and it does not make act (g) of N-SERVER.012. It computes no further tick of that match. If the reading carries out a rewind, the server goes on with that rewind and the acts that follow it in act (e) of N-SERVER.012, and then with the acts (f) and (g), as after every other tick, and `S5-zone-victory.md` states whether the match has ended. For a server that is started without clients, A-CI.043 states the stop.
 
 Origin: GDD §19.6
-Question: Q-N1-004
 
 ### N-BRIDGE.001
 
@@ -1564,15 +1554,15 @@ A probe and a test parameter file are those that section 9 of `F1-numbers-time-j
 
 ## 10. Questions for the owner
 
-- Q-N1-001 (written for the recommended option)
-- Q-N1-002 (written for the recommended option)
-- Q-N1-003 (written for the recommended option)
-- Q-N1-004 (written for the recommended option)
+- Q-N1-001
+- Q-N1-002
+- Q-N1-003
+- Q-N1-004
 - Q-F2-003
-- Q-F2-005 (written for the recommended option)
+- Q-F2-005
 - Q-F3-003
 - Q-F3-014
-- Q-F3-015 (written for the recommended option)
+- Q-F3-015
 
 ## 11. Choices of the specification
 

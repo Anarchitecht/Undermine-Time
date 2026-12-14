@@ -145,7 +145,6 @@ Origin: GDD §3.1
 The depth of the level z is the whole number 0 minus z if z is below 0, and 0 if z is 0 or above 0. The depth is computed when a rule reads it and is no state value.
 
 Origin: GDD §3.1, §8.5
-Question: Q-W1-001
 
 ### W-TERRAIN.004
 
@@ -182,14 +181,12 @@ Origin: GDD §3.2, §6.2
 The surface prism of a cell is the ground prism of that cell with the highest level. The terrain elevation of a cell is the level of its surface prism, and the terrain elevation of a cell without a ground prism is param:terrain.level.min minus 1. The terrain elevation depends on `terrain.material` of the cell alone and on no value of a structure, a unit or a glider; it is computed when a rule reads it and is no state value.
 
 Origin: GDD §3.1, §3.4
-Question: Q-W1-004
 
 ### W-TERRAIN.010
 
 A ground prism is a rubble prism if `terrain.rubble` of its cell holds an entry whose key is the level of the prism. The value of that entry is the record of the rubble prism: the stone and the metal that the prism records. An entry whose key is the level of an open prism makes no prism a rubble prism and is the record of no prism. The record of a prism does not change its material, and the prisms above a rubble prism do not change its record.
 
 Origin: GDD §3.2, §6.3
-Question: Q-W1-005
 
 ### W-TERRAIN.011
 
@@ -202,36 +199,30 @@ Origin: GDD §3.2, §6.3
 A removal of a ground prism removes the entry of the prism from `terrain.rubble` of its cell if the prism is a rubble prism, and then sets the material of the prism to open space. Every ground prism can be removed, whatever its level, its material and the prisms above it. A removal is evaluated as a part of the rule that applies it, in the step of the tick of that rule. A removal of an open prism changes no state value; W-TERRAIN.019 states a removal for a cell outside the map or a level outside the levels.
 
 Origin: GDD §6.2, §6.3
-Question: Q-W1-004
 
 ### W-TERRAIN.013
 
 An addition of soil to an open prism removes from `terrain.rubble` of its cell the entry whose key is the level of the prism, if the cell holds one, and then sets the material of the prism to soil. An addition of soil is evaluated as a part of the rule that applies it, in the step of the tick of that rule. An addition of soil to a ground prism changes no state value; W-TERRAIN.019 states an addition of soil for a cell outside the map or a level outside the levels.
 
 Origin: GDD §6.2
-Question: Q-W1-005
 
 ### W-TERRAIN.014
 
 A move of a ground prism A to an open prism B makes three changes in this order. (a) If `terrain.rubble` of the cell of B holds an entry whose key is the level of B, that entry is removed. (b) If A is a rubble prism, its entry is removed from `terrain.rubble` of its cell, and `terrain.rubble` of the cell of B receives an entry with the level of B as its key and the record of A. (c) The material of B is set to the material of A, and then the material of A to open space. A move is evaluated as a part of the rule that applies it, in the step of the tick of that rule. A move from an open prism, and a move to a ground prism, change no state value; W-TERRAIN.019 states a move for a cell outside the map or a level outside the levels.
 
 Origin: GDD §6.3, §6.5
-Question: Q-W1-003
-Question: Q-W1-005
 
 ### W-TERRAIN.016
 
 When a removal, an addition of soil or a move changes the terrain elevation of a cell, the same removal, addition or move then sets `terrain.timber` of that cell to 0 and `terrain.surface_condition` of that cell to ordinary; `terrain.fertility` of the cell keeps its value. The terrain elevation before and after is read by W-TERRAIN.009, before and after the change of `terrain.material`. A move that changes the terrain elevation of two cells does so for each of the two.
 
 Origin: GDD §3.2, §7.5, §8.2
-Question: Q-W1-002
 
 ### W-TERRAIN.017
 
 The deposit size at the level z is the count of prisms of one deposit at the level z: param:deposit.size.surface_amount multiplied by param:deposit.size.depth_factor to the power of the depth of the level z (W-TERRAIN.003); a power with the exponent 0 is 1. The power and the product are exact: they are formed from the exact values of the decimal texts of the two parameters, without rounding and without limiting (F-FIX.018). The exact product is then rounded down to a whole number (F-FIX.007), and a whole number above the largest whole number is replaced by the largest whole number. The terrain holds a deposit as its prisms alone and stores no count and no amount of a deposit.
 
 Origin: GDD §8.5
-Question: Q-W1-001
 
 ### W-TERRAIN.018
 
@@ -838,11 +829,11 @@ A probe, a test parameter file, a test build and a raw value in a name are those
 
 ## 10. Questions for the owner
 
-- Q-W1-001 (written for the recommended option)
-- Q-W1-002 (written for the recommended option)
-- Q-W1-003 (written for the recommended option)
-- Q-W1-004 (written for the recommended option)
-- Q-W1-005 (written for the recommended option)
+- Q-W1-001
+- Q-W1-002
+- Q-W1-003
+- Q-W1-004
+- Q-W1-005
 - Q-W1-006
 - Q-W1-007
 - Q-GEN-073

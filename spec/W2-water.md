@@ -91,7 +91,6 @@ Question: Q-W2-002
 In `step_water` of every tick, this rule acts on each ground prism whose entry of `water.full` is true, one after another, in prism order (W-WATER.015). Such a prism is a displaced prism of water: an addition of soil (W-TERRAIN.013) or a move (W-TERRAIN.014) to a full prism makes one. For a displaced prism D at the level z, the rule makes four changes in this order. (a) The entry of D becomes false. (b) The joined prisms of D are the full prisms that can be reached from D by steps from a prism to one of its face neighbours (W-WATER.004), where every prism after D is a full prism. (c) The candidates are the dry open prisms at the level z or below that are face neighbours of D or of a joined prism of D. (d) If there is a candidate, the entry of the candidate at the lowest level becomes true; of several candidates at that level, the candidate that comes first in prism order. If there is no candidate, no entry becomes true, and the water of D leaves the map. This rule is no rule of water flow in the sense of F-TICK.027: it is evaluated in every tick.
 
 Origin: GDD §7.1, §7.7
-Question: Q-W2-003
 
 ### W-WATER.006
 
@@ -104,58 +103,48 @@ Origin: GDD §7.1
 In `step_water` of each update tick (F-TICK.027), this rule acts on the inflow sources in ascending order of their keys. The counted inflow of an inflow source becomes the smaller of its counted inflow and the fixed-point number 1, plus the amount per update of its inflow (F-TICK.028, which converts the inflow by part (b) of F-TICK.004); an inflow below 0 enters the conversion as 0. The sum is limited as F-FIX.003 states. The inflow is no scaled rate (F-SETUP.020).
 
 Origin: GDD §7.1
-Question: Q-W2-004
 
 ### W-WATER.008
 
 In `step_water` of each update tick (F-TICK.027), this rule acts on the inflow sources in ascending order of their keys. An inflow source whose counted inflow is 1 or more and whose source prism is a dry open prism sets the entry of `water.full` of its source prism to true, and its counted inflow falls by 1 (F-FIX.003). Every other inflow source changes no state value.
 
 Origin: GDD §7.1
-Question: Q-W2-004
 
 ### W-WATER.009
 
 In `step_water` of each update tick (F-TICK.027), this rule, the flow, moves water by bodies of water (W-WATER.010). At its start it determines the changed cells (W-WATER.019). The first prism of a body is its prism that comes first in prism order (W-WATER.015). The flow takes the due bodies (W-WATER.016) one after another. It takes first the due body whose first prism comes first in prism order; after each body that it took, it takes the body whose first prism comes first in prism order among the bodies that are due at that moment and whose first prisms come after the first prism of the body taken last. The flow ends when no such body exists. It makes the moves of a body (W-WATER.011 to W-WATER.014) before it chooses the next body. Every other body of the flow is not taken and makes no move in this update. The flow forms only due bodies, as W-WATER.016 states, and forms no other body. The water that the flow leaves in every prism, and every counted inflow, are the same as those that the flow would leave if every body of the flow were due; the table of choices of this file shows why. The work of the flow is not parallel and is not divided into jobs (F-JOBS.001).
 
 Origin: GDD §7.1
-Question: Q-W2-001
 
 ### W-WATER.010
 
 The bodies of water of a flow (W-WATER.009) are formed from the full prisms at the start of the flow. The body of water of a prism P that is a full prism at the start of the flow is the set of P and of every prism that can be reached from P by steps from a prism to one of its face neighbours (W-WATER.004), where every prism of the steps is a full prism at the start of the flow. Two such prisms of which one can be reached from the other have the same body, so every full prism at the start of the flow belongs to exactly one body of the flow. A body that the flow forms after moves of the same flow is formed in the same way: a prism that a move of the same flow filled is left out, and a prism that a move of the same flow emptied belongs to a body that the flow has already taken. A prism that a move of the same flow fills belongs to no body of that flow, and the set of prisms of a body does not change while the flow runs, also where a move of the body empties one of them. This rule is evaluated as a part of W-WATER.009.
 
 Origin: GDD §7.1
-Question: Q-W2-001
 
 ### W-WATER.011
 
 The receiver prisms of a body of water are the dry open prisms that are face neighbours (W-WATER.004) of a prism of the body. The receiving level of a receiver prism at the level z is z minus 1 if its cell holds a prism at the level z minus 1 and that prism is a dry open prism, and z otherwise. The receiver prisms are ordered by ascending receiving level, then by ascending level, then in prism order (W-WATER.015). The receiver prisms, their receiving levels and their order are determined once, when the flow takes the body and before its first move, from the prisms as the moves of the bodies taken earlier in the same flow left them. This rule is evaluated as a part of W-WATER.009.
 
 Origin: GDD §7.1
-Question: Q-W2-001
 
 ### W-WATER.012
 
 The distance of a prism of a body of water is a whole number that counts steps between face neighbours inside the body, determined once, when the flow takes the body and before its first move. The prisms of the body that are face neighbours (W-WATER.004) of the first receiver prism in the order of W-WATER.011 have the distance 1. Then, for each whole number n in ascending order, starting at 1, every prism of the body that has no distance yet and is a face neighbour of a prism of the body with the distance n has the distance n plus 1; this ends when every prism of the body has a distance. A body without a receiver prism has no distances and makes no move. This rule is evaluated as a part of W-WATER.009.
 
 Origin: GDD §7.1
-Question: Q-W2-001
 
 ### W-WATER.013
 
 The donors of a body of water and their order are determined once, when the flow takes the body and before its first move. The donor levels are the levels of the prisms of the body and, for each inflow source whose source prism belongs to the body, its source level plus 1. The donors are listed level by level, from the highest donor level to the lowest. At each donor level, the list holds first the prisms of the body at that level, each one donor prism, in descending order of the distances of these prisms of the body (W-WATER.012), then in prism order (W-WATER.015). After them it holds, in ascending order of their keys, the inflow sources whose source prism belongs to the body and whose source level plus 1 is that donor level, each as a count of donor places equal to its counted inflow rounded down to a whole number (F-FIX.007); a counted inflow below 1 gives no donor place. The order depends on the prisms of the body, their distances, their row numbers, column numbers and levels and the keys of the inflow sources alone, and not on the prism from which a program finds the body. This rule is evaluated as a part of W-WATER.009.
 
 Origin: GDD §7.1
-Question: Q-W2-001
-Question: Q-W2-004
 
 ### W-WATER.014
 
 The moves of a body of water are made from pairs: for each whole number k from 1 to the smaller of the count of donors (W-WATER.013) and the count of receiver prisms (W-WATER.011), the k-th donor and the k-th receiver prism form the k-th pair. The pairs are taken in ascending order of k. A pair makes a move if its donor is a donor prism whose level lies above the receiving level of its receiver prism, or a donor place whose source level is not below the level of its receiver prism. The first pair that makes no move ends the moves of the body, and the pairs after it make none. A move sets the entry of `water.full` of the receiver prism to true, and then sets the entry of the donor prism to false or, for a donor place, lowers the counted inflow of its inflow source by 1 (F-FIX.003). This rule is evaluated as a part of W-WATER.009.
 
 Origin: GDD §7.1
-Question: Q-W2-001
-Question: Q-W2-004
 
 ### W-WATER.015
 
@@ -643,10 +632,10 @@ A probe, a test parameter file, a test build and a raw value in a name are those
 
 ## 10. Questions for the owner
 
-- Q-W2-001 (written for the recommended option)
+- Q-W2-001
 - Q-W2-002 (written for the recommended option)
-- Q-W2-003 (written for the recommended option)
-- Q-W2-004 (written for the recommended option)
+- Q-W2-003
+- Q-W2-004
 - Q-GEN-076
 
 ## 11. Choices of the specification

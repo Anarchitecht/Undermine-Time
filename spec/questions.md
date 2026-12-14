@@ -567,7 +567,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
 
 ### Q-GEN-042: Is the record of a rubble prism of stone, ore or crystal lost when the prism is mined?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-02` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-020`)
 - Rules: none yet
 - GDD says: §6.3, by the owner's answer to `Q-GEN-020`: the prism at the surface of each cell a destroyed structure stood on becomes rubble whatever its material, and keeps its material. A recycle order recovers 63% of the stone and metal that the prism records. A dig order moves a rubble prism of soil as plain soil, and its record is lost. A rubble prism of stone, metal ore or time crystal cannot be dug (§6.2). The answer does not say what happens to the record when such a prism is mined and not recycled. `GDD.md` is written for option 1 and marks the rule with this question.
@@ -575,11 +575,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. The record is lost, as it is for a rubble prism of soil that is dug. Effect: a player who wants the stone and metal of the destroyed structure gives a recycle order first; a mining order on the same prism gives only the resource of the prism.
   2. The mining worker recovers 63% of the record as well. Effect: one order gives both, and nothing is lost by a wrong order.
 - Recommendation: Option 1, the same rule as for soil.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-043: Can a trade offer be withdrawn, how many offers can be open, and how large can a deal be?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-03` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-022`)
 - Rules: none yet
 - Parameters: `trade.offer.time`, `trade_carrier.load.amount_max`
@@ -589,11 +589,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. An offer cannot be withdrawn and ends only by an answer or by time. Effect: for up to 60 s the sender must keep the goods or let the offer fail.
   3. As option 1, and a deal can be larger than one carrier: each side then sends several carriers. Effect: large deals are possible, and each carrier is a target of its own.
 - Recommendation: Option 1. It has the fewest rules, and the load of one carrier limits what a raid can take.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-GEN-044: Which crystals do the ruins of a time tower hold, and who pays for a time tower built on them?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-04` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-024`)
 - Rules: none yet
 - Parameters: `time_tower.build.crystal_cost`
@@ -603,11 +603,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. The ruins hold only the stored crystals; the builder pays the cost from its own crystals and captures the stored ones. Effect: a time tower that stored fewer crystals than a time tower costs leaves ruins on which nobody can build, so a player that spends its crystals before its tower falls cannot be eliminated by a tower on its ruins.
   3. As option 1, and the ruins must hold more than the cost. Effect: ruins that hold exactly the cost, which is the case when a time tower falls with no stored crystals, are no site for a time tower.
 - Recommendation: Option 3. It is the owner's word "above". Its cost: a time tower that falls with no stored crystals leaves no site, so a player can remove the victory site by storing no crystals in its last time tower. Option 1 departs from "above" by one crystal and leaves a site in every case; with option 2 a player removes the site by spending its crystals.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-045: Who can mine the ruins of a time tower, and from what is the mining time counted?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-05` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-024`)
 - Rules: none yet
 - GDD says: The owner's answer to `Q-GEN-024`: "You can mine the crystals from where the time tower stood" and "Mining those crystals must take the same  amount of time as building time tower on it." §15.7 now states: workers of any player, the former owner included, mine the crystals out of the ruins; mining out all the crystals that the ruins held when the tower was destroyed takes one worker as long as building a time tower takes one worker; a part of the crystals takes the same part of that time, and the time divides by the number of workers. The time to build a time tower has no value yet (§21). A time tower can be built on the ruins while they hold more than its crystal cost C (§5.8, `Q-GEN-044`). Ruins of a tower that stored S crystals hold S + C, so mining ends the site after S crystals, which under option 1 takes S/(S + C) of the time of building a time tower: always less than that time, and no time when S is 0 (difference 3 and 19 of `docs/tasks/PP1-21b-review.md`). The owner's sentence "Mining those crystals must take the same amount of time as building time tower on it" can name all the crystals (option 1) or the race between the two acts (option 4). `GDD.md` is written for option 1 and marks the rule with this question; §5.8, Consequence, states the effect of option 1.
@@ -617,11 +617,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   3. Only workers of enemies of the former owner mine; the owner can only rebuild. Effect: the defender cannot end the danger of elimination by mining its own ruins.
   4. Workers of any player; mining the ruins until they hold the crystal cost of a time tower or less takes as long as building a time tower with the same number of workers, whatever the amount, and mining the crystals that are left then takes as long again. Effect: the defender who mines and the attacker who builds race for the same time, as the consequence in §5.8 described before task `PP1-21d`; ruins that hold one crystal more than the cost take as long to end as a site as ruins that hold many.
 - Recommendation: Option 1. It is the plain reading of the owner's two sentences, "Mining those crystals must take the same amount of time as building time tower on it": all the crystals take the time of building. If the owner meant the race of the two acts, option 4 states it.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-046: Can a building other than a time tower stand on the ruins of a time tower?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-06` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-024`)
 - Rules: none yet
 - GDD says: The owner's answer to `Q-GEN-024` names two acts on the ruins: mining the crystals, and building a time tower on top. §15.7 now states: "No building other than a time tower can be placed on a footprint that holds ruins". §6.3 lets a building stand on rubble. `GDD.md` is written for option 1 and marks the rule with this question.
@@ -629,11 +629,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. No. Effect: the site stays open for a time tower and for mining; no player closes it with a cheap building.
   2. Yes; the crystals stay under the building and cannot be mined or built on until it is gone. Effect: the former owner, while the ruins lie in its zone, can cover them with a cheap building, and an enemy must destroy that building first.
 - Recommendation: Option 1. The owner names two acts on the ruins, and option 2 lets the defender block both.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-047: Which triangles does a breach open in a ring with several city centers or time towers, and do inner walls stop a triangle?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-07` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-025`)
 - Rules: none yet
 - Parameters: `zone.unwalled.radius`
@@ -643,7 +643,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. One triangle at each breach, to the city center or time tower nearest to the breach. Effect: less ground opens; an attacker gets a path of open ground only toward the nearest one.
   3. As option 1, and a triangle ends at a standing wall inside the ring. Effect: inner walls keep the ground behind them in the zone, so a defender limits the loss of a breach by walls inside the ring.
 - Recommendation: Option 1. The owner's sentence "Between hole and city center is not zoc" holds for every city center, and the rule needs no test of what lies between.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-048: Which workers does the automatic assignment leave alone, and how does a worker return to it?
 
@@ -714,7 +714,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
 
 ### Q-GEN-053: How fast is a trade carrier in water?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-13` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-027`)
 - Rules: none yet
 - Parameters: `trade_carrier.move.speed_percent`
@@ -723,11 +723,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. 125% of a unit's speed on every ground: 5 cells per second in water. Effect: a carrier draws away from pursuers on land and in water alike; in water it is faster than a glider.
   2. 125% on land, and in water the speed of a unit, 4 cells per second. Effect: a boat never passes a glider; soldiers that swim after a boat keep up with it and destroy it, which the owner's words exclude for "all units".
 - Recommendation: Option 1. "Except gliders" is read as: a glider need not be slower than a carrier.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-GEN-054: Does the raided player declare a trade embargo, or does it apply by itself?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-14` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-029`)
 - Rules: none yet
 - Parameters: `trade.embargo.right_time`
@@ -736,11 +736,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. The raided player declares it by one order within 60 s. Effect: the player chooses between the discount and the freedom to trade and ally with the destroyer for the next 30 minutes; a player who misses the 60 s gets nothing.
   2. It applies by itself in the tick of the destruction. Effect: no player misses it; a destroyer can force the lock on a player with whom that player wanted to ally.
 - Recommendation: Option 1. The owner's word is "opportunity".
-- Decision:
+- Decision: 2026-12-14, the owner chose option 2 in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 2). The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-055: How do two increases on one destroyer add up?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-15` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-029`)
 - Rules: none yet
 - Parameters: `trade.broken_deal.attacker_price_factor`
@@ -750,11 +750,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. They add: 2 times with two embargoes, 2.5 times with three. Effect: a milder rise.
   3. One increase of 1.5 times, and each further embargo starts its 10 minutes again. Effect: the cost of a second raid is time, not a higher price.
 - Recommendation: Option 1. Each embargo is then one factor of its own.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-056: Is the discount of a raided player limited to its loss?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-16` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-029`)
 - Rules: none yet
 - Parameters: `trade.broken_deal.victim_price_factor`, `trade.broken_deal.price_time`
@@ -764,11 +764,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. No limit: half price for 10 minutes. Effect: one raid, also one that two cooperating players arrange with a load of one unit, can give a player goods without limit.
   3. Half price until the saving equals half the loss. Effect: a raided player always ends with a loss, and the gain that two cooperating players can take from the nonplayer market is halved.
 - Recommendation: Option 1.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-057: Does a trade embargo forbid deals and alliances between the two players, and for how long?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-17` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-029`)
 - Rules: none yet
 - Parameters: `trade.embargo.lock_time`
@@ -778,11 +778,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. Yes, only for the 10 minutes of the price factors. Effect: a shorter wait; the two can ally directly after the discount has ended.
   3. No. Effect: the two can ally while the discount runs, which is the plan that the owner names.
 - Recommendation: Option 1.
-- Decision:
+- Decision: 2026-12-14, the owner chose option 2 in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 2). The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-058: Do the teammates of the destroyer pay the increase?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-18` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-029`)
 - Rules: none yet
 - Parameters: `trade.broken_deal.attacker_price_factor`
@@ -791,11 +791,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. No, only the destroyer. Effect: a destroyer avoids the increase by letting a teammate buy at the nonplayer market and pass the goods on by a deal.
   2. Yes, every player who is a teammate of the destroyer at the moment of the declaration. Effect: the way around the increase is closed; a player pays for a raid that its teammate made.
 - Recommendation: Option 1. The owner's words give the increase to the player who destroyed the carrier.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-059: Which materials have pockets, and how are pockets placed on a symmetric map?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-19` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-030`)
 - Rules: none yet
 - Parameters: `map.pocket.share_count`
@@ -805,11 +805,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. Stone and metal ore only. Effect: every time crystal lies under an outcropping that all players see, so no player gains crystals that the others could not have known of.
   3. As option 1, and on a symmetric map each share has its pockets at random places of its own. Effect: finding a pocket tells nothing about the enemy's; the map is then symmetric in everything but its pockets.
 - Recommendation: Option 1. The owner's "2" speaks of all three materials, and a symmetric map is defined by equal shares (§3.2).
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-GEN-060: Which cooperation levels exist?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-20` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-031`)
 - Rules: none yet
 - GDD says: The owner's answer to `Q-GEN-031`: "Selectable by player what level of cooperation. It's risky because they can defect from alliance and have mixed bases at war". The answer does not name the levels. §5.8, Teams and cooperation, now states three: war, alliance and shared ground; the level in force between two players is the lower of the two levels that they chose toward each other. `GDD.md` is written for option 1 and marks the rule with this question.
@@ -818,11 +818,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. As option 1, with a level truce between war and alliance: the two cannot attack each other and share nothing. Effect: neighbours can agree peace without showing each other their bases.
   3. As option 1, with a level above shared ground at which the two also draw on each other's storage. Effect: full sharing; a defecting teammate can first spend the other's resources.
 - Recommendation: Option 1. The question was about building in a teammate's zone; these are the fewest levels that answer it.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-061: Does a lowering of the cooperation level come into force at once?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-21` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-031`)
 - Rules: none yet
 - GDD says: The owner's answer to `Q-GEN-031`: "It's risky because they can defect from alliance and have mixed bases at war". §5.8 now states: "A lowering comes into force at once, and both players see a notice of it"; a raise comes into force when the other player has chosen a level at least as high. `GDD.md` is written for option 1 and marks the rule with this question.
@@ -830,11 +830,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. At once, with a notice to both players. Effect: a player can attack a teammate without warning, with units that already stand inside the other's walls. This is the risk that the owner names.
   2. After a notice time, for example 60 s, in which both see the notice and the level still holds. Effect: both players can move their units and close their gates before the war starts; a surprise is not possible.
 - Recommendation: Option 1.
-- Decision:
+- Decision: 2026-12-14, the owner chose option 2 in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 2). The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-062: How does a match end when alliances can be made during it?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-22` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-031`)
 - Rules: none yet
 - GDD says: §5.8 stated until 2026-12-10 that "the last player, or the last team with a player, not eliminated wins", with teams fixed at match setup. The owner's answers to `Q-GEN-031` and `Q-GEN-029` speak of players who defect and who ally during a match. §5.8, Victory, now states: the match ends when every player that is not eliminated is a teammate of every other player that is not eliminated, or when one player is left; a raise of the cooperation level is refused if it would leave no two players at war among the players that are not eliminated. `GDD.md` is written for option 1 and marks the rule with this question.
@@ -843,11 +843,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. Only the teams of match setup can win together. Alliances made during the match give sight and passage, and the match ends only when the players that are not eliminated were one team at match setup or one player is left. Effect: every alliance made in play must end in a defection.
   3. Match setup offers the match rule "fixed teams"; when it is on, no level changes during the match. Effect: a group can play with teams that cannot defect; with the rule off, option 1 holds.
 - Recommendation: Option 1. Option 3 can be added later without a change of option 1.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-GEN-063: Which buildings can a teammate place on shared ground?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-23` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-031`)
 - Rules: none yet
 - GDD says: The owner's answer to `Q-GEN-031` speaks of "mixed bases". §5.8, Building in a teammate's zone, now states: with shared ground in force, each player can build in the other's zone every building type except a city center and a time tower; a building that stands in an enemy's zone after a defection keeps working and gives its owner no zone there. `GDD.md` is written for option 1 and marks the rule with this question.
@@ -855,11 +855,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. Every building type except a city center and a time tower. Effect: each ring holds the city centers and time towers of one player, so the zone rules of §5.8 need no rule for two players' centers in one ring.
   2. Every building type. Effect: a teammate can found a zone of its own inside the other's ring; after a defection the ring belongs to two players, and the rule of §5.8 for overlapping zones decides cell by cell.
 - Recommendation: Option 1.
-- Decision:
+- Decision: 2026-12-14, the owner chose option 2 in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 2). The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-064: What happens to the units inside the flooded levels of a tower, and does a gate under water work?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-24` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-GEN-038`)
 - Rules: none yet
 - GDD says: The owner's answer to `Q-GEN-038`: "No , walls and towers don't lose hp from water but each level of a tower below water is no longer counting toward housing for population. A tower can still fire if it's top is above water". The answer names walls and towers; §6.6 treats a gate as it treats a wall, and a time tower as an ordinary building. §4.4, Towers in water, now states: the units inside stay and take no damage from the water, and no unit enters while the tower holds as many soldiers and workers as its lowered room or more. §6.6: "A gate under water opens and closes as on dry ground". §7.6 gives a flooded unit 7 s without damage and then 10 hit points of damage per second. `GDD.md` is written for option 1 and marks the rule with this question.
@@ -868,7 +868,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. The units in the levels below water are flooded units (§7.6): after 7 s they lose 10 hit points per second until they leave the tower. A gate under water does not move. Effect: flooding becomes a weapon against the garrison of a low tower and against a gate.
   3. As option 1, and a gate is an ordinary building in this rule: water that covers it completely takes 50% of its hit points and stops it. Effect: a ring of walls can be opened by flooding its gate.
 - Recommendation: Option 1. The owner names one effect of water on a tower, the loss of housing.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-065: Which shapes can a charge have?
 
@@ -913,7 +913,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
 
 ### Q-GEN-068: Does a trade carrier that is destroyed by water or by collapsing ground give the right to a trade embargo?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (item `Q-GEN-029`, point 6 under "Still unclear" of `docs/decisions/2026-12-10-gdd-change-proposal.md`)
 - Rules: none yet
 - GDD says: The owner's answer to `Q-GEN-029` speaks of a player who "destroys" a caravan. §8.8, Trade embargo, now states: the destroyer of a carrier is the player whose attack, charge or mutant dealt the damage that destroyed it, and "A carrier that no player's attack, charge or mutant destroyed, for example one that drowned or fell with collapsing ground, gives no right". A player can let water into the route of a carrier by a sluice (§7.8) and can dig away the ground under it (§6.5). `GDD.md` is written for option 1 and marks the rule with this question.
@@ -921,11 +921,11 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. Nobody is the destroyer, and no right arises. Effect: a player can destroy carriers by flooding their route or by digging under it without an embargo; the raided player loses its load and gets no discount.
   2. The destroyer is the player who opened the sluice or dug the ground. Effect: such a raid costs the same as an attack. The game then has to record which player caused each flood and each collapse, which no other rule needs.
 - Recommendation: Option 1. No other rule of the game records who caused a flood or a collapse.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-GEN-069: Is a time tower damaged by water that covers it completely?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (item `Q-GEN-038`, point 2 under "Still unclear" of `docs/decisions/2026-12-10-gdd-change-proposal.md`)
 - Rules: none yet
 - Parameters: `building.flood.damage_percent`
@@ -934,7 +934,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   1. A time tower is an ordinary building in this rule. Effect: an enemy who floods a time tower completely halves its hit points and stops it working until it is drained and repaired; a second flooding destroys it, and its crystals then lie in its ruins.
   2. A time tower is a tower in this rule and loses no hit points from water. Effect: a time tower cannot be shut down or destroyed by flooding.
 - Recommendation: Option 1. The answer names the towers of §4, which house population and fire.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-GEN-070: Is the warp explosion researched only after stasis bombs, and does every new spy carry a crystal for it?
 
@@ -1309,7 +1309,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
 
 ### Q-F2-005: How long is the shown replay after a rewind?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-28` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-F2-004`)
 - Rules: F-SNAP.022, F-SNAP.009
 - Parameters: `snapshot.save.interval`
@@ -1319,7 +1319,7 @@ The questions `Q-GEN-001` to `Q-GEN-017` concern `params.toml` and GDD §23. `Q-
   2. Always the last 10 s before the moment of the rewind. The server restores an earlier snapshot where needed, computes forward without showing, and shows 10 s. Effect: every rewind has the same lead-in of 10 s, also a rewind of 5 s, so all players wait 10 s of real time at each rewind. Near the start of a match the lead-in is shorter.
   3. A fixed shorter time, for example the last 3 s. Effect: a short lead-in that is the same for every rewind; a snapshot interval of 10 s does not fit it, so the server computes up to 7 s without showing.
 - Recommendation: Option 1. The owner's words name ten seconds twice, "replay ten seconds of the last" and "display the ten seconds to the players"; read word for word they state option 2, a replay of always 10 s. Option 1 reads the ten seconds as the most that one snapshot interval gives, which the words "you rewind farther back that the time requested" also describe: the server goes back to the last snapshot, up to 10 s before the moment of the rewind. Option 1 is recommended because no player waits for game time that the rewind did not need to compute again; if the owner meant a fixed lead-in, option 2 states it, and the rules that carry this question change.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ## A1-automated-build.md
 
@@ -1536,7 +1536,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-F3-015: Can a player pause during the shown replay of a rewind, and do the players learn during a pause that a rewind waits?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-30` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-F3-008`)
 - Rules: F-SETUP.028, F-SNAP.009
 - GDD says: The owner's answer to `Q-F3-008`: "Pause happens first then the rewind", because "someone who needs to pause may not be able to wait for a rewind sequence to take place". By the answer to `Q-F2-004` a rewind ends with a shown replay of up to 10 s (§15.4). §5.8, A pause and a rewind, now states: the rewind is carried out when the pause and every queued pause have ended; during a pause that stands before a rewind, every player sees a notice that a rewind follows; a pause is the one order that a player can give during the shown replay. `GDD.md` is written for option 1 and marks the rule with this question; the rules of `F3-parameters-match-setup.md` are corrected by task `PP1-22`.
@@ -1544,11 +1544,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. A pause is the one command that the server accepts during the shown replay: the replay stops between two replayed ticks and goes on when the pause ends. During a pause that stands before a rewind, every player sees a notice that a rewind follows. Effect: a person who must leave is never made to wait for a rewind to finish, which is the owner's reason; nobody is surprised by the rewind after the pause. With full pause queues of 8 players a rewind can wait up to 24 minutes.
   2. A pause given during the shown replay is refused, and the player pauses when play has started again. No notice of a waiting rewind is shown. Effect: a person waits up to 10 s before the pause can be ordered.
 - Recommendation: Option 1.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-F3-016: Which messages does a match recording keep when nobody changes the setting, and do the players see the setting?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-31` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-F3-009`)
 - Rules: F-SETUP.001, F-SETUP.038
 - GDD says: The owner's answer to `Q-F3-009`: "Toggleable choice of 1 and 2 and 3 per match". The answer does not say which of the three holds when nobody chooses. §5.8, Messages, now states: "unless it is changed, no message is kept, and every player sees the setting". `GDD.md` is written for option 1 and marks the rule with this question; the rules of `F3-parameters-match-setup.md` are corrected by task `PP1-22`.
@@ -1556,11 +1556,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. No message is kept unless the setting is changed, and the setup screen and the match show every player the setting. Effect: a text that a player wrote to its team is stored only in a match whose players could see that it would be.
   2. The messages to all players are kept unless the setting is changed. Effect: recordings show the public talk of a match by default; messages to a team are never stored by default.
 - Recommendation: Option 1. It stores a person's text only by a choice that the players see.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-F3-017: Who has to agree to end another player's pause, and how?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-32` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-F3-011`)
 - Rules: F-SETUP.033, F-SETUP.029
 - GDD says: The owner's answer to `Q-F3-011`: "Only the player who paused can end their own pause unless they quit or disconnect or everyone agrees to end the pause." The answer does not say who "everyone" is nor how a player agrees. §5.8, Pauses, now states: a pause ends when "every other human player that is connected and not eliminated has agreed to end the pause, each by its own resume order". `GDD.md` is written for option 1 and marks the rule with this question; the rules of `F3-parameters-match-setup.md` are corrected by task `PP1-22`.
@@ -1569,11 +1569,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. Every human player of the match, eliminated ones included. Effect: a person who was eliminated and went away without leaving the match makes the agreement impossible, and every pause then lasts its full 60 s.
   3. A majority of the other human players. Effect: 2 of 3 waiting players end a pause against the wish of the third.
 - Recommendation: Option 1. "Everyone" is read as everyone whom the pause makes wait.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-F3-018: Is a blocked player told, and whom can a player block?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-33` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-F3-012`)
 - Rules: F-SETUP.032, F-SETUP.034, F-SETUP.037
 - GDD says: The owner's note on `Q-F3-012`: "Players should be able to block messages if they want so trolls can't blow it up after losing". §5.8, Messages, now states: a player can block another player; from then on it receives no message of that player until it removes the block; the blocked player is not told. `GDD.md` is written for option 1 and marks the rule with this question; the rules of `F3-parameters-match-setup.md` are corrected by task `PP1-22`.
@@ -1582,11 +1582,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. As option 1, and the blocked player sees a notice. Effect: the sender knows and can stop writing; a notice can itself provoke.
   3. Only eliminated players can be blocked. Effect: the block covers the case that the owner names and no other; a teammate that is still in the match cannot be blocked.
 - Recommendation: Option 1. The owner's words are "Players should be able to block messages if they want".
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-F3-019: When does the computer player take over a surrendered player?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (follow-up question `FQ-34` of `docs/decisions/2026-12-10-gdd-change-proposal.md`, item `Q-F3-013`)
 - Rules: F-SETUP.001, F-SETUP.023
 - GDD says: The owner's note on `Q-F3-013`: "If they surrendered and left the server their stuff is neutral and up for grabs or taken over by computer player as initial game setup option". The note speaks of a player who surrendered and left the server; it does not say what holds while the person stays to watch. §5.8, Surrender, now states: with the choice "neutral", which holds unless it is changed, surrender counts as elimination; with the choice "computer", a computer player takes over the player's units, buildings and stocks from the moment of the surrender, and the player is not eliminated. A player who leaves the server without surrendering is the subject of `Q-N1-003`. `GDD.md` is written for option 1 and marks the rule with this question; the rules of `F3-parameters-match-setup.md` are corrected by task `PP1-22`.
@@ -1595,11 +1595,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. With the choice "computer", the surrender eliminates as with "neutral", and the computer player takes the neutral units and buildings over when the person leaves the server. Effect: for as long as the person stays to watch, the things are neutral and can be converted or recycled by anyone; when the person leaves, what is left becomes a player again.
   3. The choice holds only after a rewind: a restored player whose person has left is neutral or computer-played; a surrender itself always eliminates. Effect: the setting matters only in matches in which a rewind goes back before a surrender.
 - Recommendation: Option 1. It is one rule for the surrender and for the rewind, and it leaves no state in which things change from neutral back to a player.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-F3-020: Which times of the market does the match speed scale?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (item `Q-F3-004`, point 1 under "Still unclear" of `docs/decisions/2026-12-10-gdd-change-proposal.md`)
 - Rules: F-SETUP.018
 - Parameters: `trade.offer.time`, `trade.broken_deal.price_time`, `trade.embargo.right_time`, `trade.embargo.lock_time`
@@ -1608,11 +1608,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. Every duration of §8.8. Effect: at the speed 2.5× an offer ends after 24 s, the right to declare an embargo after 24 s, the price factors after 4 minutes and the lock after 12 minutes.
   2. Only the 10 minutes of the price factors. Effect: an offer and the right to declare last 60 s and the lock 30 minutes at every speed; at 2.5× the lock then outlasts the price factors by 26 minutes.
 - Recommendation: Option 1. The four times then keep their proportion to each other and to the rest of the economy at every speed.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-F3-021: Can one player queue several pauses of its own?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21a (item `Q-F3-006`, point 1 under "Still unclear" of `docs/decisions/2026-12-10-gdd-change-proposal.md`)
 - Rules: F-SETUP.024, F-SETUP.026
 - Parameters: `match.pause.player_count_max`
@@ -1621,11 +1621,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. Yes, up to the 3 pauses that the player has. Effect: one player can stop a match for 3 minutes in a row; the other players end it earlier only by agreeing together.
   2. No; a player can have one pause in the queue or running at a time. Effect: one player stops the match for at most 60 s in a row unless another player queues a pause in between.
 - Recommendation: Option 1. The chosen option says "uses one of the player's pauses" and sets no other limit, and the owner's note names a break that can take longer than 60 s.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-F3-022: Does a pause end at once when no other human player is connected to agree?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-22
 - Rules: F-SETUP.033
 - Parameters: `match.pause.time_max`
@@ -1635,11 +1635,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. Yes. Such a pause ends at the moment at which it starts, and it is counted as used. Effect: the player can no longer stop the match once every other person has left, and loses one of its 3 pauses with each attempt.
   3. Such a pause lasts as long as the player likes, as in a match with exactly one human player, and is not counted. Effect: the last connected person of a match of several human players can stop the match for any length of time; a person who comes back to the match (`Q-N1-003`) finds it paused.
 - Recommendation: Option 1. The pause is given for a break of the person, and the person needs the break whether or not another person is still connected. The limit of 60 s and of 3 pauses keeps the match from standing still.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-F3-023: Does the limit of 60 s hold for a pause in a match with exactly one human player?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-21d (difference 12 of `docs/tasks/PP1-21b-review.md`)
 - Rules: F-SETUP.029
 - Parameters: `match.pause.time_max`
@@ -1648,7 +1648,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. No. In a match with exactly one human player a pause ends only by that player's resume; the 60 s and the count of 3 pauses hold in matches with more than one human player. Effect: a person who plays against the computer can leave the game for any length of time and find it where it stood.
   2. Yes. Every pause ends after 60 s, also in a match with exactly one human player, which still has no limit of the count of pauses. Effect: a person who plays alone and is away longer than a minute finds the match running, and pauses again when it comes back.
 - Recommendation: Option 1. It is the option that the owner chose for this match, and the answer to `Q-F3-011` was given to a question about matches of several people.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ## N1-protocol-server-bridge.md
 
@@ -1656,7 +1656,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-N1-001: How long can one text message be?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-05a
 - Rules: N-PROTO.007
 - Parameters: `message.text.character_count_max`
@@ -1666,11 +1666,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. At most 500 characters, and at least 1. Effect: a message holds a short paragraph. One message can cover a large part of the screen in a match of 8 players.
   3. At most 80 characters, and at least 1. Effect: a message holds one short sentence, and it always fits into one line. A plan for the team often needs several messages.
 - Recommendation: Option 1. It is long enough for a plan in two sentences and short enough that one message cannot cover the screen. N-PROTO.007 and the entry `message.text.character_count_max` are written for it. Another option changes the value of the entry and no rule.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-N1-002: Who sets the options of a match that several people play?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-05a
 - Rules: N-SERVER.005
 - GDD says: §5.8 lists what match setup offers: the map, the count of players, the teams, the four match speeds, the match rule "orders during a pause", which messages a match recording keeps, and what a surrender does. (Until 2026-12-10 it also offered a victory condition; the owner's answer to `Q-GEN-033` removed it.) §19.6: "Single-player and local matches run the same server inside the game process, through `godot-bridge`, so there is one code path for every kind of match." The GDD does not say which person chooses these options when several people play one match, and the screens of the lobby are a later file (`V7-menus-setup-screen.md`). The server has to know from whom it accepts the options. With 4 people in a match there are 4 games that could each send a different choice.
@@ -1679,11 +1679,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. Every player can change every option until the match starts, and the last change holds. Effect: no player is above the others, and two players who disagree can change an option back and forth without end.
   3. The options are fixed before the players meet: the person or the service that opens the match names them, and no player changes them afterwards. Effect: a player joins a match whose map, teams and speed are already known. This needs the online services of §21, which are not chosen yet.
 - Recommendation: Option 1. It works in a match of one person, in a match that one game hosts and on a server without a player, and it needs no rule for two players who disagree. N-SERVER.005 is written for it: the server accepts the setup only from the setup connection, which is the connection with the smallest connection number among the connections that are welcomed at that moment. This is the first connection while it lasts, and the next one after it has ended. If the owner chooses option 2, the rule accepts the setup from every welcomed connection, and `V7-menus-setup-screen.md` states how the players see each other's changes.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-N1-003: Can a player whose connection ended during a match come back?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-05d
 - Rules: N-SERVER.003, N-SERVER.021
 - GDD says: §19.6: "The server is the only authority (§19.1). Each client sends commands and receives a view: the part of the world that its player sees, with fogged cells as last seen and black cells empty (§10.6)." The GDD has no rule for a game that loses its connection to the server during a match. `PLAN.md` lists the point as the gaps `GW-05` (a disconnected player returning to a running match) and `GO-09` (how long the match waits, and whether a computer player takes over). The server needs a rule now for the tick in which a connection ends: without one, a programmer has to choose between ending the match, eliminating the player and going on. In a match of 4 players, 1 lost connection concerns 3 other people. The owner's note of 2026-12-10 on `Q-F3-013` speaks of a neighbouring case: "If they surrendered and left the server their stuff is neutral and up for grabs or taken over by computer player as initial game setup option". It is applied to a player who surrendered (§5.8, Surrender; `Q-F3-019`) and not to a player who only lost its connection, which stays the subject of this question.
@@ -1692,11 +1692,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The player is eliminated at the moment the connection ends. Effect: a network failure of 1 second loses the match for that player. The other players go on at once, with one opponent or teammate fewer.
   3. The match pauses for every player until the person is back or a waiting time has passed. Effect: no player gains from the failure of another. Every player waits, and one person can hold up a match of 8 by leaving.
 - Recommendation: Option 1. It takes no decision away from the later file: the seat is kept, so both a return and a computer player in between stay possible, and no player loses a match through a short network failure. N-SERVER.021 is written for it. If the owner chooses option 2, the rule eliminates the player through the rules of `S5-zone-victory.md`; if the owner chooses option 3, the rule pauses the match as F-SETUP.028 does.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-N1-004: After a match has ended, do the players keep the world on screen?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP1-05d
 - Rules: N-SERVER.024
 - GDD says: §5.8 states how a match is won, and §19.6: "The server is the only authority (§19.1). Each client sends commands and receives a view: the part of the world that its player sees, with fogged cells as last seen and black cells empty (§10.6)." The GDD does not say what the server does with a match after a victory has ended it. The server has to do one of two things after the last tick: keep the match and go on sending views, or remove it. The screens after a match are a later file (`V7-menus-setup-screen.md`).
@@ -1705,7 +1705,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The server keeps the ended match and goes on computing ticks until every player has left. Effect: the players can go on looking at a world that still moves, and units go on fighting after the result is fixed. The server stays occupied for as long as one person stays.
   3. The server keeps the ended match without computing ticks and sends every player a view of the whole map. Effect: every player can look at the whole map after the end, also at what the opponents had hidden. The server stays occupied for as long as one person stays.
 - Recommendation: Option 1. The server is free for the next match at once, no rule is needed for orders after the end, and what a player may see of the opponents after the end stays a decision of the file about recordings. N-SERVER.024 is written for it. If the owner chooses option 2 or 3, the rule keeps the match until the last connection has ended, and `N2-player-views.md` states the view after the end.
-- Decision:
+- Decision: 2026-12-14, the owner chose option 3 in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 2). The GDD wording goes to the owner for approval in task `HX-31`.
 
 ## A6-statistics-crash-reports.md
 
@@ -1713,7 +1713,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-A6-001: What does the end screen show, and whose numbers?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP4-02a
 - Rules: A-TELEM.004, A-TELEM.008, A-TELEM.009, A-TELEM.017
 - GDD says: nothing. `PLAN.md` gap `GW-10` asks what a player sees when a match ends, and task `AL4-08` builds an end screen with match statistics. The game counts six numbers for each player: the prisms of soil that the player's workers dug, the enemy structures that the player brought down by undermining (`Q-A6-003`), and the time that the player's workers waited for a free place at the dig face, carried dug soil, stood idle while a job was open, and worked in all (task `PP5-44`, `PLAN.md` Part 6.1). The numbers are part of the world that a rewind restores (§15.6), so they count only the play that no rewind undid: prisms dug before a rewind to an earlier moment are not counted, and the prisms dug again after it are. Counting all play would put the numbers into the ledger, which §19.5 lists, and so change the GDD. After the last tick each player keeps the last picture of the match on screen (`Q-N1-004`, recommended option 1). Who won belongs to `S5-zone-victory.md`, and the rewinds of each player to `T1-crystals-rewind.md`; each of them adds its lines.
@@ -1722,11 +1722,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The same screen, but each player sees only the own row. Effect: a player can compare the own match with earlier own matches, but learns nothing about how the others played. The developer still records all six numbers of every player in the statistics file of each player.
   3. No end screen in this file: the numbers go only into the statistics file, and the screens after a match are left to `S5-zone-victory.md` and `V7-menus-setup-screen.md`. Effect: a player sees no numbers after a match; the files for balance work are the same.
 - Recommendation: Option 1. Once the match has ended, nothing in the numbers can be used any more, and they show each player how the others played. A-TELEM.004 reports the numbers of all players to every view, and A-TELEM.008, A-TELEM.009 and A-TELEM.017 show them. If the owner chooses option 2, A-TELEM.004 reports each player's row to that player's view only, and A-TELEM.017 shows one row; with option 3, A-TELEM.008, A-TELEM.009 and A-TELEM.017 are withdrawn.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-A6-002: Does the game tell the player at its next start that it wrote a crash report?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP4-02a
 - Rules: A-TELEM.013, A-TELEM.014
 - GDD says: nothing. `PLAN.md` gap `GO-06` asks for crash reports and the player's consent. By the default of `docs/decisions/2026-12-10-statistics-crash-reports.md` the game sends nothing: when its Rust code fails, it writes a short text file (version, build, operating system, place and message of the failure) into a folder of the player's computer and ends, and the player can send it to the developer by hand.
@@ -1735,11 +1735,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. No notice. The folder is named in the help text of the game. Effect: nothing interrupts the start of the game, and the developer receives a report only from a player who looks for it.
   3. A notice at every start for as long as a report is in the folder, until the player deletes it. Effect: the player is reminded until the report is dealt with, also when the player does not want to send it.
 - Recommendation: Option 1. It costs the player one press after a failure, and it is the only way a report reaches the developer when no service collects it. A-TELEM.013 and A-TELEM.014 are written for it. With option 2 both rules are withdrawn; with option 3 A-TELEM.014 is withdrawn.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-A6-003: For which player does a structure that collapsed by undermining count?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP4-02d
 - Rules: none yet
 - GDD says: §6.5: a structure stands while at least one column of its support zone supports it; when the last supporting column breaks, the structure collapses. Undermining is excavation beneath the support zone of a structure. The GDD names no statistics. `PLAN.md` Part 6.1, question 1, asks how many structures collapsed by undermining "and whether the winner used them", and task `PP5-44` counts "structures collapsed by undermining". The end screen shows the number in the row of a player (`Q-A6-001`), and the statistics file holds it. The last column can be broken by a worker of the owner of the structure, of a teammate or of an enemy. A structure that a charge brings down (collapse by explosives, §6.5) is not brought down by the excavation of a worker and counts in no option.
@@ -1748,11 +1748,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. It counts for the player whose worker's excavation broke the last support column, whoever owns the structure. Effect: the number also holds the own structures that a player brought down by careless digging, so a high number does not tell whether the player attacked with undermining.
   3. It counts for the owner of the structure that collapsed. Effect: the number tells how many structures each player lost by undermining; it does not tell who undermined them.
 - Recommendation: Option 1. It measures undermining as a way to attack, which is what question 1 of Part 6.1 asks about. The state value `statistics.structures_collapsed` of `A6-statistics-crash-reports.md` is described for it, and `W6-structural-support.md` reports the event `statistic_counted` for that player. With option 2 the description drops the condition on the owner; with option 3 it names the owner of the structure.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-A6-004: Which length of the match does the end screen show?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP4-02d
 - Rules: A-TELEM.009, A-TELEM.017
 - GDD says: nothing about an end screen. The game time counts the ticks of the match, and a rewind sets it back (§19.4, §19.5). The match clock counts the time played and only moves forward; it does not run while the match is paused or during the shown replay of a rewind (§15.8). The two differ by the play that rewinds undid: a match of 40 minutes of play in which rewinds undid 10 minutes has a game time of 30 minutes and a match clock of 40 minutes. The six numbers of the end screen count only the play that no rewind undid (`Q-A6-001`). `PLAN.md` risk `RD-05` records the length of each match because test matches cost testers hours.
@@ -1761,7 +1761,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The match clock: all play, also the play that rewinds undid, without pauses and without the shown replays. Effect: in the example the screen shows 40:00, which is how long the players played. The six numbers then count less play than the length shows.
   3. Both, one below the other. Effect: the player sees how long the match took and how much of it rewinds undid; the screen holds one more line.
 - Recommendation: Option 1. All numbers of the end screen then describe the same play. A-TELEM.009 is written for it. With option 2 or 3, A-TELEM.004 adds the value `match.clock` of `F3-parameters-match-setup.md` to the event `match_statistics` and A-TELEM.009 shows it; that needs a row of section 8 in both files, which `STATUS.md` records under "Defects outside tasks", and the statistics file then holds the time played for `RD-05` as well.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ## W1-terrain.md
 
@@ -1769,7 +1769,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-W1-001: What is the depth of a deposit at level 0 or above level 0?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP3-01a
 - Rules: W-TERRAIN.003, W-TERRAIN.017
 - Parameters: `deposit.size.surface_amount`, `deposit.size.depth_factor`
@@ -1779,11 +1779,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The formula holds for every level, so that a deposit at level +z holds \(S_0\) divided by \(2^{z}\) prisms, rounded down. Effect: a deposit holds 5 prisms at +1, 2 at +2, 1 at +3 and none from +4 up; an outcropping on a high hill holds almost nothing.
   3. The depth is counted from the terrain elevation of the cell at the start of the match, not from level 0. Effect: a lode under a hill of +5 holds at −7 a deposit of \(10 \cdot 2^{12}\) = 40,960 prisms, 32 times the 1,280 prisms of §8.5; the size of a deposit depends on the hill above it.
 - Recommendation: Option 1. It keeps every number of §8.5 (10 prisms at the surface, 1,280 at −7, the ratio 128), and "a surface deposit" reads as the deposit at level 0. W-TERRAIN.003 and W-TERRAIN.017 are written for it. Option 2 changes W-TERRAIN.003 for the levels above 0, and option 3 makes the depth a value of each cell.
-- Decision:
+- Decision: 2026-12-14, the owner answered in its own words in `docs/questions-form-rest.html`; the words and their reading are in `docs/decisions/2026-12-14-rest-answers.md`, section 2. The GDD wording goes to the owner for approval in task `HX-31`.
 
 ### Q-W1-002: What happens to the fertility, the timber stock and the surface condition of a cell when its terrain surface rises or falls?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP3-01a
 - Rules: W-TERRAIN.016
 - GDD says: §3.2: "Each surface cell also holds its fertility (§8.2), timber stock (§8.4), and surface condition: ordinary, farmland, or mud (§7.5)." The three values belong to the cell, not to one of its prisms. §6.2: workers dig ordinary ground, farmland and rubble of soil. §7.5: "A worker dries a mud cell at once by laying soil on it." §8.2: "Land does not recover fertility on its own. An unfarmed cell keeps the fertility it was left at until permaculture or slash and burn (§8.4) restores it." The GDD does not say what happens to the trees and the timber stock of a cell, to its farmland and to its fertility when the top prism of the cell is dug away, when soil is laid on it, or when soil slides onto it or away from it.
@@ -1792,11 +1792,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The three values keep their values whatever happens to the prisms. Effect: trees, farmland and mud move up and down with the surface; laying soil on mud does not dry it, which contradicts §7.5.
   3. When the terrain elevation of a cell changes, its timber stock becomes 0, its surface condition becomes ordinary and its fertility becomes 1, the value of fresh land. Effect: a player restores depleted land by digging one prism and filling it again, which contradicts §8.2, by which only permaculture and slash and burn restore land.
 - Recommendation: Option 1. It agrees with §7.5 and with §8.2. W-TERRAIN.016 is written for it.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-W1-003: Does a rubble prism keep its record when it slides or drops?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP3-01a
 - Rules: W-TERRAIN.014
 - GDD says: §6.3: "A rubble prism is a prism that is drawn as rubble and records the stone and metal of the structure that stood there; it keeps its material." "A building placed on rubble keeps the record under it, to be recycled once the building is gone." "A dig order moves a rubble prism of soil as plain soil, and its record is lost." Soil at the top of every column under open sky slides by the pile rule (§6.3). In a collapse "the solid prisms above the open prisms drop into them, so the column keeps all its material [...] Nothing disappears" (§6.5). The GDD does not say whether a rubble prism that slides by the pile rule or drops in a collapse keeps its record.
@@ -1804,11 +1804,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. The record moves with its prism: the prism at its new place is a rubble prism with the same record, and its old place holds no record. Effect: rubble that slides down a slope or drops in a collapse can still be recycled where it lands; a slide or a collapse loses no stone and no metal.
   2. A prism that slides or drops loses its record. Effect: a collapse under rubble, or a slide of rubble of soil, destroys the stone and metal that the rubble records; a player who wants them recycles the rubble before undermining it.
 - Recommendation: Option 1. §6.5 says that nothing disappears in a collapse, and §6.3 names only the dig order as a way to lose the record of a prism of soil. W-TERRAIN.014 is written for it.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-W1-004: Can the last prism of ground of a cell, at level −7, be removed, and what is the terrain elevation of the cell then?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP3-01a
 - Rules: W-TERRAIN.009, W-TERRAIN.012
 - GDD says: §3.1: "Terrain elevation is bounded to −7 through +7." §6.2: "Excavation means digging and mining together: removing any prism of ground, soil or not." §8.5: a deposit at −7 is 1,280 prisms and "lasts 128 times as long" as a surface deposit. §5.3 and §6.5 count down to level −7. The terrain elevation of a cell is the level of its highest prism of ground (W-TERRAIN.009). A cell whose prisms are all removed, the prism at −7 included, has no prism of ground, and its terrain elevation would lie below −7. The GDD does not say whether such a cell can exist.
@@ -1817,11 +1817,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The prism at level −7 of a cell cannot be removed while every other prism of that cell is open space; every other prism of ground can be removed. Effect: the terrain elevation stays within −7 to +7; the prisms of a deposit at −7 under an open pit cannot be mined, and a deposit at −7 is mined in full only from a tunnel under a roof of ground.
   3. No prism at level −7 can be removed: level −7 is the solid bottom of the world. Effect: the terrain elevation stays within −7 to +7; no prism at −7 can be mined, so the deepest deposit that pays out lies at −6, with 640 prisms, and the 1,280 prisms of §8.5 cannot be reached.
 - Recommendation: Option 1. Every deposit of §8.5 can be mined in full, and a removal needs no exception. W-TERRAIN.009 and W-TERRAIN.012 are written for it. Option 2 or 3 adds an exception to W-TERRAIN.012 and leaves W-TERRAIN.009 without a cell that has no prism of ground.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-W1-005: Does a rubble prism keep its record when soil comes to lie on top of it?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP3-01d
 - Rules: W-TERRAIN.010, W-TERRAIN.013, W-TERRAIN.014
 - GDD says: §6.3: "When a wall, tower or other structure is destroyed, the prism at the surface of each cell it stood on becomes rubble", and "A rubble prism can be built on like the plain prism of its material; a building placed on rubble keeps the record under it, to be recycled once the building is gone." §18.4 lists "Rubble: a surface prism of any material that records stone and metal". Soil comes to lie on top of a prism when a worker lays dug soil there (§6.2, §6.3), when soil slides onto it by the pile rule (§6.3), and when prisms drop in a collapse (§6.5: "Nothing disappears"). The GDD does not say whether a rubble prism that soil covers keeps the stone and metal it records.
@@ -1830,7 +1830,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. A rubble prism loses its record when a prism of ground comes to lie directly on top of it. Effect: one prism of soil laid on rubble destroys the stone and metal it records, and so does a slide of soil onto rubble; a player denies an enemy the recycling of rubble by covering it. Soil and a building on rubble then differ: under a building the record stays.
   3. Soil cannot be laid on a rubble prism, and soil does not slide onto one. Effect: rubble stays at the surface until it is recycled or dug; a pile site and a slide have to avoid rubble, which changes the shape of piles beside destroyed structures and needs an exception in the pile rule.
 - Recommendation: Option 1. It treats soil on rubble as §6.3 treats a building on rubble, it agrees with "Nothing disappears" of §6.5, and no rule needs an exception. W-TERRAIN.010, W-TERRAIN.013 and W-TERRAIN.014 are written for it. Option 2 adds to W-TERRAIN.013 and W-TERRAIN.014 the removal of the record of the prism below; option 3 makes the pile rule and the pile sites of other rule files avoid rubble. With option 1 the glossary entry "rubble" ("A prism at the surface") is corrected to say that a covered rubble prism stays one.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-W1-006: Which symmetric maps have odd rows one cell shorter?
 
@@ -1865,7 +1865,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-W2-001: Which cell-to-cell rule moves water?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-03a
 - Rules: W-WATER.009, W-WATER.010, W-WATER.011, W-WATER.012, W-WATER.013, W-WATER.014
 - GDD says: §7.1: "The simulation is discrete: water moves between neighbouring cells toward lower hydraulic head, collects in depressions, and fills connected underground spaces. The exact cell-to-cell flow rule is open (§21) and is chosen by measured speed in Phase 4 (§20)." The measurement `docs/measurements/PP2-01.md` compared three rules that move whole prisms, on 5 updates per second (`Q-F1-002`). Rule A (a prism falls into a dry prism below it or moves to the side over an edge) left water standing in steps and failed all four scenario tests. Rule B (the moves of A, and a search through the connected water for a lower dry prism) passed the four tests and took 2.56 ms per tick on a map of 256 × 256 cells, above the limit of 1.0 ms. Rule C, "connected body", passed the four tests and took 0.083 ms per tick, and 0.51 ms on a map of 512 × 512 cells: each update it finds every body of connected water, takes prisms from the tops of its columns that are open to the air, highest first, and moves each to the lowest dry prism that touches the body, while that prism lies lower. In B and C the edge of the water advances one cell per update, 5 cells per second. On hexagonal cells, where a prism touches 8 others, rule C as measured took 0.154 ms per tick on a map of 512 × 512 cells in the recorded set of runs of `docs/measurements/hex-vs-square.md`, 1.23 to 1.65 times its time on square cells across 9 sets of 5 runs, about 0.19 ms per tick on average (`docs/decisions/2026-12-12-hex-switch.md`, section 5), against the limit of 2.5 ms per tick for water, routes and sight together. Forming again only the bodies of water near a change took 0.022 ms per tick against 2.068 ms for forming every body, on a map of 512 × 512 cells with four still lakes (`docs/measurements/hex-speed-gaps.md`, scenario 3); that run paired donors and receivers in the order of its search and formed each body from the water of the moment, and gave other water than forming every body. While writing the rules for C, task `PP3-03a` found three cases in which C as measured leaves water where a player expects it to flow, and which the four scenarios did not contain: (i) C takes water only from a column open to the air, so a tunnel flooded under a roof of ground never drains, even when a lower outlet is dug at its end; (ii) a prism moves only to a dry prism at a lower level, so a layer of water one level deep stands at the brink of a deeper pit or a cliff without running over; (iii) of the prisms at one level, C takes them in the order in which its search finds them, so a flat channel one level deep loses the prism next to its outlet, is then cut off from the outlet, and keeps the rest of its water.
@@ -1874,7 +1874,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. Rule C as measured. Effect: as option 1, except that a tunnel flooded under a roof stays full apart from the column below an opening; a layer one level deep does not run over an edge into a pit; a flat channel one level deep keeps its water except in the cell beside its outlet. Draining a tunnel or a channel then needs a pump, or a bed that falls one level per cell toward the outlet.
   3. Rule B. Effect: water runs over edges and drains tunnels; the time per tick on a map of 256 × 256 cells is 2.56 ms, more than twice the limit, so the largest map would have to shrink.
 - Recommendation: Option 1. It keeps the measured rule C, the only one within both limits, and adds what makes flooded tunnels and drained channels behave as §7.5, §7.6 and §7.7 describe ("Draining a channel can create a muddy movement obstacle"). W-WATER.009 to W-WATER.014 are written for it. The measurement of Phase 4 (§20) checks its speed on the largest map.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-W2-002: Does water leave the map at its edge?
 
@@ -1891,7 +1891,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-W2-003: Where does the water of a full prism go when soil fills the prism?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-03a
 - Rules: W-WATER.005
 - GDD says: §7.7: "Earthworks and water must share the same terrain model." "Soil deposited into a channel can block it." §7.1: "Water must have finite volume." "Water never rises above the water level of its source by flowing [...] Only a pump lifts water higher (§7.9)." §23, row "Water depth": "never above the level of its source unless a pump lifts it". A worker lays soil into an open prism (§6.2, §6.3), soil slides (§6.3), and prisms drop in a collapse (§6.5); each of them can fill a prism that is full of water. The GDD does not say where that water goes. The rules of `W1-terrain.md` change the material of a prism and not its water. Question 2 of `docs/tasks/PP2-01.md` handed this point to the specification.
@@ -1901,11 +1901,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   3. The water of a filled prism always leaves the map. Effect: soil removes all the water that it displaces, also where a dry hollow lies beside it.
   4. The water moves up to the lowest dry open prism above it in the same cell; where there is none, the soil does not move (the proposal of `PP2-01`). Effect: as option 2 in an open channel; in a tunnel under a roof, soil cannot fill a flooded prism, which needs an exception in the rules of soil, digging and collapse of other files.
 - Recommendation: Option 1. It keeps the rule that water never rises above its source, it lets soil deposited into a channel block it, and it needs no change of another file. W-WATER.005 is written for it.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1). The owner added a note, recorded in `docs/decisions/2026-12-14-rest-answers.md`, section 2.
 
 ### Q-W2-004: What does a spring or a stream do while its water cannot move?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-03a
 - Rules: W-WATER.007, W-WATER.008, W-WATER.013, W-WATER.014
 - GDD says: §7.1: "Springs and streams add water at a fixed inflow per second that the map sets." "An inflow or a sluice flow that is a fraction of a prism per second is counted up until a whole prism has built up, and that prism then moves." "a spring, stream, pond or reservoir fills the cells connected to it only up to its own level." §7.7: "Soil deposited into a channel can block it." The water of a spring or a stream cannot move in two cases: soil fills the prism of the source, or the water connected to it stands at the level of the source. The GDD does not say what the source does then.
@@ -1914,7 +1914,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The source keeps counting its whole inflow while its water cannot move, and releases the counted water as soon as it can move. Effect: a spring of 10 prisms per second that is buried for one minute releases 600 prisms at once when it is dug open, one prism on each free prism of its body in each update; a spring pond that a pump empties refills at once with everything counted since it was full.
   3. The prism of a source cannot be filled with soil, and the source keeps at most one prism while the water connected to it stands at its level. Effect: no player can block a source, only the channels that lead from it; the rules of soil, digging and collapse of other files need an exception for the prism of a source.
 - Recommendation: Option 1. It keeps the inflow fixed, as §7.1 says, gives earthworks the effect of §7.7 on sources as on channels, and needs no rule in another file. W-WATER.007, W-WATER.008, W-WATER.013 and W-WATER.014 are written for it.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1). The owner added a note, recorded in `docs/decisions/2026-12-14-rest-answers.md`, section 2.
 
 ## V7-menus-setup-screen.md
 
@@ -1922,7 +1922,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-V7-001: Which entries do the main menu and the in-match menu hold, and what does the game show when it starts?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP4-01a
 - Rules: V-MENU.001, V-MENU.003, V-MENU.004, V-MENU.005, V-MENU.006, V-MENU.007, V-MENU.032, V-MENU.033, V-MENU.037, V-MENU.038, V-MENU.039, V-MENU.059, V-MENU.061, V-MENU.063
 - GDD says: §19.6: "Single-player and local matches run the same server inside the game process, through `godot-bridge`, so there is one code path for every kind of match." §5.8 lists what match setup offers, and §18.5 states that every key is rebindable. The GDD names no menu, no screen before a match and no way to leave a match. `PLAN.md` Part 1.1 gives the system `V-MENU` the main menu, match setup, the lobby, the settings and the key rebinding.
@@ -1931,11 +1931,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. As option 1, with a title screen before the main menu that waits for a key. Effect: one more key press at every start of the game; the title screen can show the name of the game in full size.
   3. The game starts directly on the setup screen for a match against the computer, and an entry of that screen leads to hosting, joining and the settings. Effect: a person who plays alone starts a match with one choice; a person who plays over a network looks for the entry on the setup screen.
 - Recommendation: Option 1. It is the order that strategy games on PC use, and it treats the three kinds of match alike, as §19.6 treats them alike.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V7-002: Which choices does the setup screen show when it opens?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP4-01a
 - Rules: V-MENU.026
 - GDD says: §5.8: "A match has 2 to 8 players." "Match setup can put players in teams." Match setup offers four speeds, and the default speed uses the timings of the GDD; the surrender choice "neutral" "holds unless it is changed"; the match rule "orders during a pause" "is off unless it is chosen"; a match recording keeps no message "unless it is changed". §3.2: the smallest map is 128 cells on each side, and the players see the map number and can enter it at match setup. The GDD states no starting count of players, no starting teams, no starting map kind and no starting size of the map.
@@ -1944,11 +1944,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The choices of the last match that the person started from this screen, kept in the settings file, with a new map number; the choices of option 1 at the first start of the game. Effect: a person who plays the same kind of match again starts it at once; a person who returns after weeks finds the choices of the last match, not the shortest one.
   3. As option 1, with the largest map (512 by 512 cells) and the largest count of players (8). Effect: the first match shows the whole game at once; it lasts longest and needs the most memory and speed.
 - Recommendation: Option 1. The match speed, the orders during a pause, the recorded messages and the surrender start at the values that the GDD names as the values that hold unless changed, and the other choices start at the smallest values that the GDD allows.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V7-003: From which numbers does the setup screen draw a map number, and which map numbers can a person enter?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP4-01a
 - Rules: V-MENU.020, V-MENU.021
 - Parameters: `map.number.offered_max`
@@ -1958,11 +1958,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The screen draws and accepts every number from 0 to the largest whole number. Effect: a map number has up to 19 digits; two drawn numbers are practically never equal; numbers are hard to read aloud and to type without a mistake.
   3. As option 1, from 0 to 9 999. Effect: a map number has at most four digits; ten thousand maps exist for each kind, size and count of players, and two drawn numbers are equal in one of ten thousand pairs of matches.
 - Recommendation: Option 1. Six digits are easy to share, and one million maps are more than a group of players plays.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V7-004: What happens when a person gives an action the key of another action?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP4-01a
 - Rules: V-MENU.046, V-MENU.047, V-MENU.049, V-MENU.070
 - GDD says: §18.5: "Every key is rebindable. The number keys are taken by level views, so F1 to F8 select control groups 1 to 8, and Ctrl with F1 to F8 assigns the selected units to them (provisional)." §18.9: "Escape cancels" a drawing tool, while the in-match menu opens with Escape (`Q-V7-001`), so two actions of two parts of the game can have the same first key. The GDD does not say what happens when two actions have the same key.
@@ -1971,11 +1971,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The other actions lose their key and have none until the person gives them one. Effect: the key layout can hold actions without a key; a person who forgets one cannot use that action in a match until the person returns to the key screen.
   3. The screen refuses the key and shows which action has it. Effect: to exchange two keys, a person first moves one of them to a third key; no action is ever without a key.
 - Recommendation: Option 1. It keeps every action usable in every match, and it needs one choice where option 3 needs three.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V7-005: Does opening the in-match menu pause a match against the computer?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP4-01a
 - Rules: V-MENU.034, V-MENU.035, V-MENU.036, V-MENU.068
 - GDD says: §5.8, Pauses: "In a match with exactly one human player, that player can pause as often and as long as it likes, and only its resume ends the pause (`Q-F3-023`)." "During a pause the server refuses every order. The players can look at the map, send messages, block and unblock the messages of a player". §18.10 lists the orders "pause, resume, agree to end a pause", which `V5-orders-drawing-tools.md` states for every match. The GDD does not say whether the in-match menu pauses a match.
@@ -1984,11 +1984,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. No. The in-match menu orders nothing; the orders pause and resume work in every match. Effect: a person who plays alone and opens the menu to change a key loses game time meanwhile; one way of pausing works the same in every match.
   3. Yes, and while the menu is closed the game ends every pause of a match against the computer. Effect: a pause lasts only while the menu stands over the match; the person cannot look at the map or send messages during a pause, and a pause ordered with the order "pause" ends at once.
 - Recommendation: Option 1. It is how games for one player behave, and it keeps the pause of §5.8 in which the player looks at the map and sends messages.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V7-006: In a hosted match, which player does a person who joins play?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP4-01a
 - Rules: V-MENU.051, V-MENU.052, V-MENU.064, V-MENU.065, V-MENU.066, V-MENU.067, V-MENU.073
 - GDD says: §5.8: "A match has 2 to 8 players." "Match setup can put players in teams." The answer to `Q-N1-002` that the specification is written for: one person sets the options, and the other players see them and cannot change them. The GDD does not say how a person who joins a match gets a player of that match.
@@ -1997,11 +1997,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. As option 1, and the host can move a joined person to another free "Person" row. Effect: the host can place friends in one team after they have joined; one more entry on each row.
   3. A person who joins chooses a free "Person" row on the lobby screen. Effect: the people choose their own teams; two people who want the same row decide it among themselves.
 - Recommendation: Option 1. It follows the answer to `Q-N1-002`, in which one person sets the options, and it needs no rule for two people who choose the same row.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V7-007: Does a key of the key layout mean a place on the keyboard or a printed letter?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-10, task PP4-01a
 - Rules: V-MENU.043, V-MENU.044
 - GDD says: §18.5 names keys by their printed letters and digits: "1 to 7", "Holding U with 1 to 7", "0", "F1 to F8", "Ctrl with F1 to F8". It does not say what holds on a keyboard whose letters are placed differently, such as a French keyboard on which the digits need Shift.
@@ -2009,11 +2009,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. A place on the keyboard. The first keys are the places that carry the named letters on a US keyboard; the key screen shows the letter that the person's keyboard prints at that place. Effect: on every keyboard the level views lie on the row of digits without Shift; a French person sees "&" for the level view −1 until the person changes the key.
   2. A printed letter. Effect: the key screen shows the letters of the GDD on every keyboard; on a French keyboard, the level views need Shift with the row of digits, and "Holding U with 1 to 7" needs three keys at once.
 - Recommendation: Option 1. Strategy games bind keys by place, so that groups of keys stay together on every keyboard.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V7-008: How do the rows, the fields, the notices and the key screen behave in the details that the GDD does not name?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP4-01d; the map kind selector for 3 and for 5 to 8 players added by task HX-13d
 - Rules: V-MENU.002, V-MENU.010, V-MENU.011, V-MENU.012, V-MENU.013, V-MENU.014, V-MENU.017, V-MENU.019, V-MENU.020, V-MENU.029, V-MENU.030, V-MENU.031, V-MENU.041, V-MENU.044, V-MENU.045, V-MENU.048, V-MENU.050, V-MENU.055, V-MENU.067, V-MENU.069, V-MENU.071, V-MENU.072, V-MENU.073, V-MENU.074, V-MENU.075, V-MENU.076, V-MENU.077, V-MENU.078, V-MENU.079
 - GDD says: §5.8: "A match has 2 to 8 players." "Match setup can put players in teams. It accepts every division of the players into at least two teams". §3.2: "The map's width in cells along a row and its height in rows are set independently, in steps of one cell and one row", from 128 to 512 cells along a row and from 128 to 512 rows, and the players see the map number "and can enter it at match setup". §18.5: "Every key is rebindable." The GDD names no row, no field, no entry, no notice and no text of the screens, and it does not say what the screens do while a match starts or when a connection ends.
@@ -2022,7 +2022,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. As option 1, with two differences: a new player row joins the first or the second team in turn, and Escape always cancels the wait for a key and cannot be given to an action. Effect: a match of two teams needs no team choice; Escape opens the menu in every match, and "Open the menu" is the one action whose key cannot change, which departs from §18.5 "Every key is rebindable."
   3. As option 1, with other texts of the notices and entries, which the owner names. Effect: only the words on screen change.
 - Recommendation: Option 1. Each detail is the plain behaviour of a menu that no sentence of the GDD rules out, every key stays rebindable as §18.5 states, and no field shows a value that match setup would refuse.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ## V2-terrain-water-drawing.md
 
@@ -2030,7 +2030,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-V2-001: How does Godot smooth the ground that it draws from the prisms?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP4-03a; rewritten for hexagonal cells on 2026-12-12, task HX-11a (`docs/decisions/2026-12-12-hex-switch.md`)
 - Rules: V-TERRAIN.005, V-TERRAIN.006, V-TERRAIN.008, V-TERRAIN.009, V-TERRAIN.026
 - Parameters: `terrain.chunk.side`
@@ -2040,11 +2040,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. Each cell is drawn as a hexagonal column whose top is tilted toward the tops of its neighbouring cells, as a height field. Effect: open ground looks smoother than in option 1; a tunnel, a chamber and an overhang cannot be drawn in a height field, so underground space needs a second method.
   3. No smoothing: each prism is drawn as a hexagonal box. Effect: every level is a step of one prism; slopes read as stairs; this contradicts "Godot draws the terrain smoothed" of §3.2.
 - Recommendation: Option 1. It is the method that `PP2-04` measured, carried over to hexagonal prisms; it gives every prism one place in the drawn ground, draws tunnels and the surface with one method, and gives the slope of 31.7 degrees that §3.2 names. The art test of gap `GP-01` measures the time of a build of a piece of hexagonal cells.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V2-002: Which greys does the ground have, and how does light fall on it?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP4-03a
 - Rules: V-TERRAIN.010, V-TERRAIN.011, V-TERRAIN.016, V-TERRAIN.017
 - Parameters: `terrain.grey.lowest_fraction`, `terrain.grey.step_fraction`, `terrain.pattern.amplitude_fraction`, `terrain.sun.elevation_angle`, `terrain.sun.azimuth_angle`, `terrain.light.band_angle`, `terrain.light.shade_factor`
@@ -2054,11 +2054,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. As option 1, with three bands of light (full, 0.8 and 0.6). Effect: steep walls and overhangs read darker than slopes; a wall in the third band of a high level can match the grey of a lower level in full light.
   3. As option 1, with no light: each face has the grey of its level and its pattern. Effect: the level reads exactly from the grey; slopes and the walls of a pit have the same grey as the flat ground of their level, so shapes read only from their outline.
 - Recommendation: Option 1. It keeps each of the 15 levels apart by its grey, as §18.4 requires, and gives the restrained cel shading of §18.1. The owner judges the look in the art test of gap `GP-01`, and the values are provisional.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1). The owner added a note, recorded in `docs/decisions/2026-12-14-rest-answers.md`, section 2.
 
 ### Q-V2-003: Where is "excavated ground" drawn, and which pattern does a face show when several apply?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP4-03a
 - Rules: V-TERRAIN.014, V-TERRAIN.015, V-TERRAIN.016
 - GDD says: §18.4 lists "Excavated ground" as one of ten states shown by surface pattern, beside soil, stone, metal ore and time crystal, rubble, the two farmland states and mud. §3.2 stores no record of which prism was dug: a dug prism is open space (W-TERRAIN.008), and its neighbours are soil, stone, metal ore or time crystal. The GDD does not say which faces show excavated ground, nor which of two states a face shows when both apply, such as a rubble prism under farmland.
@@ -2067,11 +2067,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. As option 1, and the simulation stores for each prism whether a worker dug it, so that only faces of dug prisms show the hatch. Effect: the same look in nearly every case; `W1-terrain.md` and the state registry hold one more value for each prism, and the state grows by one bit for each prism of the map.
   3. Faces that border an underground open prism show excavated ground in place of their material. Effect: dug spaces read at once; a player cannot tell a tunnel in stone from one in soil until a level view (§18.5) shows the material.
 - Recommendation: Option 1. It needs no new state value, and it keeps the material of tunnel walls readable, which a player needs to plan digging (§18.5, "Geology is discovered by digging").
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V2-004: §18.6 names four looks of a channel; §7.5 names three channel states. Which looks are drawn?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP4-03a
 - Rules: V-TERRAIN.014
 - GDD says: §18.6: "Each channel state has its own look: Filled with water. Drained. Muddy. Recovered." §7.5 lists three channel states: "Filled with water", "Drained and muddy" and "Dry and recovered", and says "Every surface cell that was full of water and drains becomes mud". The glossary entry "channel state" names the three states of §7.5. A cell that drains is mud at once, so no cell is drained and not muddy.
@@ -2079,11 +2079,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. Three looks, one for each state of §7.5: filled with water is the water (V-TERRAIN.019 to V-TERRAIN.022); drained and muddy is the pattern of mud; dry and recovered is the pattern of the material of the cell, as ordinary land. Effect: each state that changes movement (§7.5) has its own look; "Drained" and "Muddy" of §18.6 are one look, because no cell is in one of them without the other.
   2. Four looks: a drained cell shows the pattern of mud and, for a fixed time after it drained, a pattern of wet ground over it. Effect: a player sees how recently a channel was drained; the simulation stores for each mud cell when it drained, which §3.2 does not list, and the extra pattern has no effect in play.
 - Recommendation: Option 1. It draws every state that the simulation holds and stores nothing new. With option 1, §18.6 is read as naming the two words of the state "Drained and muddy" of §7.5 on two lines.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V2-005: How is water drawn, on the surface and in flooded tunnels?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP4-03a
 - Rules: V-TERRAIN.011, V-TERRAIN.019, V-TERRAIN.020, V-TERRAIN.021, V-TERRAIN.022
 - Parameters: `terrain.water.opacity_fraction`, `terrain.water.overlay_fraction`, `terrain.water.flow_speed`
@@ -2093,11 +2093,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. As option 1, with the water surface smoothed like the ground. Effect: shores look rounder; the level of the water between two cells is drawn at a slant that the simulation does not have.
   3. As option 1, with no water pattern on the ground under water. Effect: a flooded tunnel without a water surface (every prism of it full) shows nothing of its water; flooding underground is not visible, which contradicts §18.6.
 - Recommendation: Option 1. It shows the ground through the water as §18.4 asks, it makes flooding visible in tunnels as §18.6 asks, and the water surface stands at the level where the simulation holds it.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1). The owner added a note, recorded in `docs/decisions/2026-12-14-rest-answers.md`, section 2.
 
 ### Q-V2-006: How is ground drawn that the player has never seen?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP4-03a
 - Rules: V-TERRAIN.005, V-TERRAIN.011, V-TERRAIN.018
 - Parameters: `terrain.black.grey_fraction`
@@ -2107,11 +2107,11 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. A black surface cell is not drawn at all. Effect: the unexplored map is a hole through which the background shows; the player sees the outline of the explored area sharply, and no ground is drawn where units could later appear.
   3. A black surface cell is drawn at the height of the nearest cell that the player has seen. Effect: the map looks continuous; the drawn height suggests a shape of land that the player does not know, and two players see different shapes at the same place.
 - Recommendation: Option 1. It follows "a plain dark fill, the same for every material" of §18.5 and "Nothing, not even terrain" of §10.6, and it keeps the fill apart from every grey of the ground.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V2-007: How are tunnels drawn taller than their prisms?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP4-03a
 - Rules: V-TERRAIN.007
 - GDD says: §18.2: an opening of rated height \(G\) is drawn \(D(G)=0.6+0.8\,G\) levels tall, and "The rule applies to tunnels too, with tunnel height in place of \(G\)." §3.2: "Godot draws the terrain smoothed." The question `PP2-04-Q1` of task `PP2-04` (`docs/tasks/PP2-04.md`) asked the same point and recommended raising the ceiling.
@@ -2119,7 +2119,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   1. A vertical run of open underground prisms in one cell with ground below and above it is a tunnel of the height G, its count of prisms. Where the drawn height D(G) is above G, the points of the drawn ceiling above the run move up by D(G) minus G levels. Effect: a tunnel of height 1 is drawn 1.4 levels tall and one of height 2 is drawn 2.2 levels tall, so every unit that passes at normal speed fits under the ceiling, as §18.2 requires; a tunnel of height 3 or more is drawn at its prism height, since D(G) is not above G; the ground above a low tunnel is drawn thinner than it is.
   2. Tunnels are drawn at their prism height. Effect: a 1-soldier figure (1.28 levels) reaches through the ceiling of a tunnel of height 1, which §18.2 names as a failure.
 - Recommendation: Option 1. It applies §18.2 to tunnels as the GDD states, and it changes only the drawn ceiling, not the prisms of the simulation.
-- Decision:
+- Decision: 2026-12-14, the owner chose the recommended option in `docs/questions-form-rest.html` (`docs/decisions/2026-12-14-rest-answers.md`, section 1).
 
 ### Q-V2-008: How are the grid lines of a level view drawn?
 

@@ -263,49 +263,42 @@ This file stores no value.
 The screens of this file are the main menu, the setup screen, the join screen, the lobby screen, the settings screen, the key screen, the match scene, the in-match menu and the question "Leave the match?" (V-MENU.038). At each moment the game shows one base screen: the main menu, the setup screen, the join screen, the lobby screen, the settings screen, the key screen or the match scene. While the match scene is the base screen, at most one of the in-match menu, the question "Leave the match?", the settings screen and the key screen stands over it. The shown screen that stands over every other shown screen stands in front, and only the screen that stands in front handles input events. A rule of this file that shows a screen over the match scene replaces the screen that stood over the match scene; a rule that shows a screen in every other way makes it the base screen, and every other screen of this file is then no longer shown.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.002
 
 A rule of this file acts at the moment at which Godot hands a script of the game an input event or at which the bridge emits a signal (N-BRIDGE.005), and it ends before the script handles the next input event or signal. A person chooses an entry of a screen when Godot emits the signal `pressed` of the button of that entry. A disabled entry emits no signal `pressed`, so choosing it changes nothing.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-008
 
 ### V-MENU.003
 
 When the game process starts without the two arguments of A-CI.028, the game first reads the settings file (V-MENU.049) and then shows the main menu.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.004
 
 The main menu holds five entries, in this order: "Play against the computer", "Host a match", "Join a match", "Settings" and "Quit".
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.005
 
 On the main menu, choosing "Play against the computer" shows the setup screen in computer mode (V-MENU.009), choosing "Host a match" starts hosting (V-MENU.050), choosing "Join a match" shows the join screen (V-MENU.055), and choosing "Settings" shows the settings screen (V-MENU.041).
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.006
 
 Choosing "Quit" on the main menu ends the game process: the script calls the method `quit` of the scene tree of Godot. N-BRIDGE.008 states what the bridge does when the game process ends.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.007
 
 The settings screen and the key screen each hold the entry "Back". Choosing "Back" on the key screen shows the settings screen in the place of the key screen: over the match scene if the key screen stood over it, and as the base screen otherwise. Choosing "Back" on the settings screen shows the screen from which the settings screen was opened: the main menu (V-MENU.005), or the in-match menu over the match scene (V-MENU.037).
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.008
 
@@ -324,35 +317,30 @@ Origin: GDD §19.6
 In computer mode exactly one player row is the person row, whose player is the human player that the person plays, and every other player row is a computer row, whose player is a computer player. The person row shows the text "You", and each computer row shows the text "Computer" and the entry "Play this player". Choosing "Play this player" on a computer row makes that row the person row and the former person row a computer row; no team number changes.
 
 Origin: GDD §19.6
-Question: Q-V7-008
 
 ### V-MENU.011
 
 The count field of the setup screen holds the chosen count of players. It is a number field of Godot (`SpinBox`) with the lowest value `count_min`, the highest value `count_max` and a step of 1. A whole number text is a text that consists of one or more decimal digits, with at most one sign "+" or "-" directly before the first digit, and of nothing else; its number is the whole number that the digits form, taken below 0 if the sign is "-". When the person confirms a typed text, by the key Enter or by moving the focus away, the field holds the number of the text if the text is a whole number text and its number is from `count_min` to `count_max`, `count_min` if that number is below `count_min`, and `count_max` if it is above `count_max`. Every other text, the empty text included, leaves the field unchanged. If `count_min` is above `count_max`, the field holds `count_min`, and V-MENU.016 disables "Start".
 
 Origin: GDD §5.8
-Question: Q-V7-008
 
 ### V-MENU.012
 
 When the chosen count of players rises, the setup screen adds one player row for each new player number at the end, in ascending order. Each new player row is a computer row, and its team number is its player number.
 
 Origin: GDD §5.8
-Question: Q-V7-008
 
 ### V-MENU.013
 
 When the chosen count of players falls, the setup screen removes every player row whose player number is not below the new count. If the person row (computer mode) or the host row (host mode, V-MENU.051) is removed, the row 0 becomes the person row or the host row; a joined person who held the row 0 then waits (V-MENU.066).
 
 Origin: GDD §5.8
-Question: Q-V7-008
 
 ### V-MENU.014
 
 When the chosen count of players falls, each remaining player row whose team number is not below the new count gets the team number that equals its player number, after V-MENU.013. Every other team number stays.
 
 Origin: GDD §5.8
-Question: Q-V7-008
 
 ### V-MENU.015
 
@@ -371,7 +359,6 @@ Origin: GDD §5.8
 While every player row of the setup screen has the same team number, the setup screen shows the notice "All players are in one team. Put a player in another team to start." At every other time it does not show it.
 
 Origin: GDD §5.8
-Question: Q-V7-008
 
 ### V-MENU.018
 
@@ -384,22 +371,18 @@ Origin: GDD §3.2
 The width field and the height field of the setup screen are two number fields of the kind of V-MENU.011. The width field holds the width of the map in cells along a row, with a step of one cell, and the height field holds its height in rows, with a step of one row. Each has the lowest value `side_min` and the highest value `side_max`, and the person chooses each apart from the other. A confirmed whole number text (V-MENU.011) gives its number if that number is from `side_min` to `side_max`, `side_min` if it is below `side_min`, and `side_max` if it is above `side_max`; a confirmed text that is no whole number text leaves the field unchanged. If `side_min` is above `side_max`, both fields hold `side_min`, and V-MENU.016 disables "Start". While V-MENU.077 applies, that rule and not this one states the lowest value, the highest value, the step and the confirmed numbers of the height field.
 
 Origin: GDD §3.2
-Question: Q-V7-008
 
 ### V-MENU.020
 
 The map number field of the setup screen is a text field. When the person confirms a text in it, by the key Enter or by moving the focus away, the field takes the number that the text forms as the map number if the text consists of one or more decimal digits and of nothing else and that number is not above `number_max`; it then shows the number without leading zeros. Every other text, the empty text included, is replaced by the map number that the field held before.
 
 Origin: GDD §3.2
-Question: Q-V7-003
-Question: Q-V7-008
 
 ### V-MENU.021
 
 When the setup screen is shown from the main menu, and each time the person chooses its entry "New number", the setup screen draws a map number and shows it in the map number field: a whole number from 0 to `number_max`, each with the same chance, given by the method `randi_range` of a `RandomNumberGenerator` of Godot that the game seeds once at the start of the game process by its method `randomize`. The draw takes nothing from `random.state` (F-TICK.024), and the map number reaches the match only as the setup value `map_number`.
 
 Origin: GDD §3.2
-Question: Q-V7-003
 
 ### V-MENU.022
 
@@ -430,8 +413,6 @@ Origin: GDD §5.8
 When the setup screen is shown from the main menu, it holds these choices. The count of players is `count_min`. The row 0 is the person row (computer mode) or the host row (host mode), and every other player row is a computer row. The team number of each player row is its player number. The map kind selector shows "Symmetric" if V-MENU.078 enables that entry at the count `count_min`, and "Balanced" otherwise. The width and the height are `side_min`; if V-MENU.077 applies to these choices, the height field then receives `side_min` by that rule. The map number is drawn (V-MENU.021). The speed selector shows its first entry. The check box "Orders during a pause" is not checked. The selector of V-MENU.024 shows "None", and the selector of V-MENU.025 shows "Neutral".
 
 Origin: GDD §5.8
-Question: Q-V7-002
-Question: Q-F3-016
 
 ### V-MENU.027
 
@@ -450,94 +431,78 @@ Origin: GDD §19.6
 A waiting start is the time from a call of `start_local` that returned true (V-MENU.028), or from the sending of a setup in host mode (V-MENU.053), to the first of these moments: the bridge emits `view_received` (V-MENU.032); the bridge emits `event_received` with the name `setup_rejected` (V-MENU.030); the person chooses "Back" (V-MENU.031, V-MENU.054). While a waiting start exists, the setup screen shows the notice "Starting the match".
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-008
 
 ### V-MENU.030
 
 When the bridge emits `event_received` with the name `setup_rejected` while the setup screen is shown, the waiting start ends, and the setup screen shows the notice "The match could not start with these choices." and keeps every choice. The notice stays until the person changes a choice or chooses "Start".
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-008
 
 ### V-MENU.031
 
 Choosing "Back" on the setup screen in computer mode first shows the main menu and then calls `end_match` of `MatchBridge`. The signals that the bridge emits during that call change no screen of this file (V-MENU.032, V-MENU.040).
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-008
 
 ### V-MENU.032
 
 When the bridge emits `view_received` while a waiting start exists on the setup screen or while the lobby screen is shown (V-MENU.056), the waiting start ends, and the game shows the match scene: the drawing of the views that `V1-camera-views.md` and the other rule files of presentation state. The match is a match against the computer if the setup screen was in computer mode, a hosted match if it was in host mode, and a joined match if the lobby screen was shown; a hosted match and a joined match are network matches. A signal `view_received` at every other moment at which the match scene is not shown changes no screen.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.033
 
 While the match scene stands in front, an input event that acts as the input action `menu_open` (V-MENU.070) shows the in-match menu over the match scene. The in-match menu holds three entries, in this order: "Back to the match", "Settings" and "Leave the match". While the in-match menu stands in front, such an input event chooses "Back to the match". Choosing "Back to the match" closes the in-match menu.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.034
 
 In a match against the computer, the game process holds the menu pause, which is ordered or not ordered; it is not ordered when V-MENU.032 shows the match scene. When V-MENU.033 shows the in-match menu in a match against the computer and the latest view of the bridge (N-BRIDGE.006) does not show that the match is paused, by the view entry that `N2-player-views.md` states for it, the script calls `send_command` of `MatchBridge` with the name `pause` and an empty `Dictionary`, and the menu pause becomes ordered. When that latest view shows that the match is paused, the script calls nothing. The script also calls nothing when the in-match menu stands in front again after "Stay" (V-MENU.038) or after the settings screen (V-MENU.007), and whenever the in-match menu is shown in a network match. In every match the person orders a pause, a resume, an agreement to end a pause and a surrender by the orders of `V5-orders-drawing-tools.md` (§18.10).
 
 Origin: GDD §5.8
-Question: Q-V7-005
-Question: Q-F3-023
 
 ### V-MENU.035
 
 When the person chooses "Back to the match" in a match against the computer while the menu pause is ordered and the latest view of the bridge shows that the match is paused, the script calls `send_request` of `MatchBridge` with the name `resume` and an empty `Dictionary`, and the menu pause is no longer ordered. In every other case choosing "Back to the match" calls nothing, and the menu pause stays as it is.
 
 Origin: GDD §5.8
-Question: Q-V7-005
 
 ### V-MENU.036
 
 In a match against the computer, while the match scene stands in front and the menu pause is ordered, at each signal `view_received` whose view shows that the match is paused, the script calls `send_request` of `MatchBridge` with the name `resume` and an empty `Dictionary`, and the menu pause is no longer ordered. While a screen stands over the match scene, or while the menu pause is not ordered, such a signal calls nothing; a pause that the person orders by the order `pause` of `V5-orders-drawing-tools.md` therefore lasts until the person orders a resume.
 
 Origin: GDD §5.8
-Question: Q-V7-005
 
 ### V-MENU.037
 
 Choosing "Settings" in the in-match menu shows the settings screen over the match scene. The script calls no method of `MatchBridge` when the settings screen or the key screen is shown or closed over the match scene.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.038
 
 Choosing "Leave the match" in the in-match menu shows the question "Leave the match?" over the match scene, with the entries "Leave" and "Stay". Choosing "Stay" shows the in-match menu over the match scene again.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.039
 
 Choosing "Leave" on the question "Leave the match?" first shows the main menu and then ends the match for the game (V-MENU.072). The signals that the bridge emits while the match is ended change no screen of this file; if A-TELEM.008 shows the end screen at one of them, the end screen stands over the main menu (V-MENU.060).
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
-Question: Q-A6-001
 
 ### V-MENU.040
 
 When the bridge emits `match_removed` while the match scene is shown, every screen of this file that stands over the match scene closes, and the match scene keeps the last picture that it drew. If the latest view of the bridge holds an event `match_statistics`, A-TELEM.008 shows the end screen over the match scene, and when the person presses its button, the script shows the main menu and then ends the match for the game (V-MENU.072). Otherwise the script shows the main menu at once and then ends the match for the game.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-N1-004
-Question: Q-A6-001
 
 ### V-MENU.041
 
 The settings screen holds the entry "Keys" first, then the entries that other rule files give it, in the alphabetical order of the names of their rule files, and last the entry "Back" (V-MENU.007). Choosing "Keys" shows the key screen in the place of the settings screen: over the match scene if the settings screen stood over it, and as the base screen otherwise.
 
 Origin: GDD §18.5
-Question: Q-V7-008
 
 ### V-MENU.042
 
@@ -550,79 +515,66 @@ Origin: GDD §18.5
 A key combination is one key that is not a modifier key, named by its place on the keyboard as the value `physical_keycode` of Godot names it, together with the set of the modifier keys that are held with it. The modifier keys are Ctrl, Shift, Alt and Meta. An input event matches the key combination of an input action when it is a press of a key that Godot does not mark as an echo, its `physical_keycode` is the key of the combination, and each of its flags `ctrl_pressed`, `shift_pressed`, `alt_pressed` and `meta_pressed` is true exactly for the modifier keys of the combination.
 
 Origin: GDD §18.5
-Question: Q-V7-007
 
 ### V-MENU.044
 
 The key screen shows one row for each input action of the action list, in its order, and below the rows the entries "Default keys" and "Back". A row shows the text of its input action and the text of its key combination: the names "Ctrl", "Shift", "Alt" and "Meta" of the modifier keys of the combination, in this order, each followed by the sign "+", and then the text that `OS.get_keycode_string` gives for the key that `DisplayServer.keyboard_get_label_from_physical` returns for the place of the key.
 
 Origin: GDD §18.5
-Question: Q-V7-007
-Question: Q-V7-008
 
 ### V-MENU.045
 
 Choosing the key combination of a row on the key screen starts the capture for its input action, and the row shows "Press a key". During the capture, the first input event that is a press of a key that is not a modifier key, and that Godot does not mark as an echo, ends the capture and gives the input action the key combination of that key with the modifier keys held at that moment (V-MENU.046). A press of a modifier key ends nothing. A press of a mouse button ends the capture and changes nothing, and the key screen handles no input event from that press to the release of the same mouse button, so that the release chooses no entry. During the capture no input event acts as an input action, `menu_open` included.
 
 Origin: GDD §18.5
-Question: Q-V7-008
 
 ### V-MENU.046
 
 When the capture gives an input action the key combination that it has, the key layout does not change. When the capture gives an input action a key combination that other input actions of the action list have, each of these takes the former key combination of the input action, and the input action takes the new one. When no other input action has it, the input action takes it, and its former key combination belongs to no input action. After each of the last two, V-MENU.048 writes the settings file.
 
 Origin: GDD §18.5
-Question: Q-V7-004
 
 ### V-MENU.047
 
 Choosing "Default keys" on the key screen gives every input action of the action list its default key combination, and V-MENU.048 then writes the settings file.
 
 Origin: GDD §18.5
-Question: Q-V7-004
 
 ### V-MENU.048
 
 After each change of the key layout by V-MENU.046 or V-MENU.047, the game writes the settings file: the file `user://settings.cfg`, in the form of a `ConfigFile` of Godot, whose section `keys` holds one key for each input action of the action list, in its order. The key is the name of the input action, and its value is a Godot `Array` of five values: the `physical_keycode` of the key of the combination as an `int`, and then one `bool` for each of Ctrl, Shift, Alt and Meta, in this order, true if the key combination holds that modifier key. If the write fails, the key screen shows the notice "The keys could not be saved.", and the key layout keeps the change until the game process ends.
 
 Origin: GDD §18.5
-Question: Q-V7-008
 
 ### V-MENU.049
 
 When the game process starts (V-MENU.003), every input action of the action list has its default key combination. If the file `user://settings.cfg` exists and Godot reads it as a `ConfigFile`, then, for each input action of the action list, in its order, whose name is a key of the section `keys` with a valid value, the input action takes the key combination of that value as V-MENU.046 states for a capture, without writing the file. A valid value is a Godot `Array` of five values whose first value is an `int` that is above 0, that is not one of the modifier keys, and for which `OS.get_keycode_string` gives a text that is not empty, and whose other four values are each a `bool`. Every other key and every other section of the file changes nothing.
 
 Origin: GDD §18.5
-Question: Q-V7-004
 
 ### V-MENU.050
 
 Choosing "Host a match" on the main menu starts hosting: the script has the bridge start a server inside the game process of the person, on the network transport, and connect the game to it, by the methods that `N3-network-online-services.md` states. The connection of the game of the host is the setup connection of that server (N-SERVER.005). When hosting has started, the setup screen is shown in host mode (V-MENU.009). When hosting fails, the main menu stays shown with the notice "The match could not be hosted." (V-MENU.076).
 
 Origin: GDD §19.6
-Question: Q-N1-002
-Question: Q-V7-008
 
 ### V-MENU.051
 
 In host mode exactly one player row is the host row, whose player the person who hosts plays; it shows the text "You". Every other player row has a kind selector with the entries "Computer" and "Person": it is a computer row while its selector shows "Computer" and a person row while it shows "Person". A computer row also shows the entry "Play this player", which makes it the host row and the former host row a computer row, as V-MENU.010 states for the person row.
 
 Origin: GDD §19.6
-Question: Q-V7-006
 
 ### V-MENU.052
 
 In host mode, a joined person is a person whose game the server has welcomed on the network transport (N-SERVER.003) on a connection other than the connection of the game of the host (V-MENU.050), from that welcome to the end of that connection. A person row is free while no joined person holds it. When a person joins, the person takes the free person row with the smallest player number; a joined person who finds no free person row waits. The waiting persons are ordered by the moments at which the server welcomed their games, the earliest first.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-006
 
 ### V-MENU.053
 
 Choosing "Start" on the setup screen in host mode sends the setup values of V-MENU.027 to the server as a `setup` protocol message with one seat for each human player, in ascending order of the player numbers: the connection number of the setup connection for the host row, and the connection number of the joined person who holds it for each person row (N-SERVER.006). The script sends it by the method that `N3-network-online-services.md` states, and a waiting start then exists (V-MENU.029).
 
 Origin: GDD §19.6
-Question: Q-N1-002
 
 ### V-MENU.054
 
@@ -635,15 +587,12 @@ Origin: GDD §19.6
 The join screen holds a text field for the address of the host, the entry "Connect" and the entry "Back". Choosing "Connect" has the bridge connect the game to the server at that address, by the method that `N3-network-online-services.md` states, which also states the form of the address; while the connection is being made, "Connect" is disabled. When the server has welcomed the game, the lobby screen is shown. When the server refuses the game (N-SERVER.003), the script first ends that connection by the method that `N3-network-online-services.md` states. When the connection fails, or when the server has refused the game, the join screen shows the notice "No match was found at this address.", and "Connect" is enabled again; the next choice of "Connect" makes a new connection. Choosing "Back" ends a connection that is being made and shows the main menu.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-008
 
 ### V-MENU.056
 
 The lobby screen shows the setup values that the host has chosen, as `N3-network-online-services.md` hands them to the game of a joined person: the player rows with the kind and the team number of each, the row that the person holds or that the person waits (V-MENU.073), the map kind, the width, the height, the map number, the match speed as the text of its entry (V-MENU.022), whether orders are accepted during a pause, which messages a match recording keeps, and what a surrender does. No value on it can be changed. It holds the entry "Leave": choosing it shows the main menu and then ends the connection by the method that `N3-network-online-services.md` states. The match scene is shown at the first view (V-MENU.032).
 
 Origin: GDD §5.8
-Question: Q-N1-002
-Question: Q-F3-016
 
 ### V-MENU.057
 
@@ -662,22 +611,18 @@ Origin: GDD §18.5
 While a screen stands over the match scene, the match scene goes on drawing the views that the bridge emits, under that screen.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.060
 
 The end screen (A-TELEM.008) and the crash notice (A-TELEM.013) stand over the screen that stands in front at the moment at which they are shown, and they stand in front themselves until the person presses their button.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-A6-001
-Question: Q-A6-002
 
 ### V-MENU.061
 
 When the game process starts with the two arguments of A-CI.028, A-CI.028 holds, and the game shows no screen of this file.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-001
 
 ### V-MENU.062
 
@@ -690,121 +635,102 @@ Origin: GDD §19.6
 This file has one input action: `menu_open`, with the text "Open the menu", which the key screen shows for it, and the default key combination Escape without a modifier key.
 
 Origin: GDD §18.5
-Question: Q-V7-001
 
 ### V-MENU.064
 
 While a person row is free and a person waits, the waiting person who stands first in the order of V-MENU.052 takes the free person row with the smallest player number.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-006
 
 ### V-MENU.065
 
 When the connection of a joined person ends, the person is no longer a joined person: the person row that the person held becomes free, or, if the person waited, the person no longer waits.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-006
 
 ### V-MENU.066
 
 When the person row that a joined person holds becomes a computer row (V-MENU.051), the host row (V-MENU.013) or a removed row (V-MENU.013), the person waits, at the place in the order of V-MENU.052 that the moment of the welcome of its game gives.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-006
 
 ### V-MENU.067
 
 In host mode each person row shows the text by which `N3-network-online-services.md` names the joined person who holds it, or the text "Free" while it is free, and the setup screen shows the count of the waiting persons.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-006
-Question: Q-V7-008
 
 ### V-MENU.068
 
 In a match against the computer, a view that does not show the match paused closes no screen of this file. When the server rejects the pause of V-MENU.034 (F-SETUP.024), the in-match menu therefore stays in front, and the match goes on under it (V-MENU.059), until the person chooses one of its entries (V-MENU.033).
 
 Origin: GDD §5.8
-Question: Q-V7-005
 
 ### V-MENU.069
 
 When the connection of the game of a joined person ends while the lobby screen is shown, the game shows the main menu with the notice "The connection to the host has ended." (V-MENU.076). `N3-network-online-services.md` states the signal by which the bridge reports that the connection has ended.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-008
 
 ### V-MENU.070
 
 An input event acts as an input action when it matches the key combination of that input action (V-MENU.043) at a moment at which the rules of the rule file of that input action give the input action an effect, and no input action that stands earlier in the action list matches it and has an effect at that moment. The input action `menu_open` has an effect at the moments that V-MENU.033 states.
 
 Origin: GDD §18.5
-Question: Q-V7-004
 
 ### V-MENU.071
 
 When the connection of the game ends while the match scene of a joined match is shown and before the bridge has emitted `match_removed` for that match, every screen of this file that stands over the match scene closes, and the game shows the main menu with the notice "The connection to the host has ended." (V-MENU.076). After the signal `match_removed`, the end of the connection changes no screen.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-008
 
 ### V-MENU.072
 
 The script ends the match for the game according to the kind of match. In a match against the computer, it calls `end_match` of `MatchBridge`. In a hosted match, it calls `end_match` and then ends the server on the network transport as `N3-network-online-services.md` states, as V-MENU.054 does. In a joined match, it ends the connection by the method that `N3-network-online-services.md` states.
 
 Origin: GDD §19.6
-Question: Q-V7-008
 
 ### V-MENU.073
 
 While the lobby screen is shown and the person waits (V-MENU.052), the lobby screen shows the notice "You wait for a free row." From the moment at which `N3-network-online-services.md` hands the game the report that the host has started the match while the person waits, the lobby screen shows the notice "The match started without you." in its place.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-006
-Question: Q-V7-008
 
 ### V-MENU.074
 
 When the bridge emits `match_removed` while the lobby screen is shown, the game shows the main menu with the notice "The match has ended." (V-MENU.076) and then ends the connection by the method that `N3-network-online-services.md` states.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-008
 
 ### V-MENU.075
 
 While a waiting start exists, every entry, every selector, the check box and every field of the setup screen other than the entry "Back" are disabled, "Start" included (V-MENU.016).
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-008
 
 ### V-MENU.076
 
 A rule that shows the main menu with a notice, or that gives the shown main menu a notice (V-MENU.050, V-MENU.069, V-MENU.071, V-MENU.074), replaces every earlier notice of the main menu by that notice. The notice stays until the person chooses an entry of the main menu.
 
 Origin: docs/decisions/2026-12-10-specification-model.md
-Question: Q-V7-008
 
 ### V-MENU.077
 
 While the map kind selector of the setup screen shows "Symmetric", the height field (V-MENU.019) holds numbers of one parity only, which part (e) or part (f) of F-SETUP.005 accepts. If the chosen count of players equals the count of shares that a half turn around the centre of the map makes, which is two, the field holds even numbers; if it equals the count of shares that the mirror across the middle row and the mirror across the middle column make together, which is four, the field holds odd numbers. At every other count of players the selector does not show "Symmetric" (V-MENU.078, V-MENU.079). Its lowest value is then `side_min`, plus 1 if `side_min` has the other parity; its highest value is `side_max`, minus 1 if `side_max` has the other parity; and its step is two rows. A number n that the field receives gives the lowest value if n is below the lowest value, the highest value if n is above the highest value, n if n has the parity of the field, and n plus 1 otherwise. The field receives the number of a confirmed whole number text (V-MENU.011); a confirmed text that is no whole number text leaves the field unchanged. At each moment at which the person chooses "Symmetric", and at each moment at which the count of players changes while the selector shows "Symmetric", the field receives the number that it holds. While the selector shows "Balanced", V-MENU.019 states the height field, and the field keeps the number that it held when the person chose "Balanced". If the lowest value is above the highest value, the field holds the lowest value, and V-MENU.016 disables "Start".
 
 Origin: GDD §3.2
-Question: Q-V7-008
 
 ### V-MENU.078
 
 While the chosen count of players equals neither of the two counts of V-MENU.077, the count of shares of the half turn and the count of shares of both mirrors, the entry "Symmetric" of the map kind selector is disabled, because part (g) of F-SETUP.005 rejects a symmetric map for such a count of players. At every other time the entry is enabled, unless V-MENU.075 disables the selector.
 
 Origin: GDD §3.2
-Question: Q-V7-008
 
 ### V-MENU.079
 
 While the map kind selector shows "Symmetric", at each moment at which the chosen count of players changes to a count at which V-MENU.078 disables the entry "Symmetric", the selector shows "Balanced", and the height field keeps the number that it holds (V-MENU.019). At each moment at which the count of players changes to a count at which the entry "Symmetric" is enabled, the selector keeps the entry that it shows.
 
 Origin: GDD §3.2
-Question: Q-V7-008
 
 ## 6. Parameters
 
@@ -1671,23 +1597,23 @@ A probe and a test parameter file are those that section 9 of `F1-numbers-time-j
 
 ## 10. Questions for the owner
 
-- Q-V7-001 (written for the recommended option)
-- Q-V7-002 (written for the recommended option)
-- Q-V7-003 (written for the recommended option)
-- Q-V7-004 (written for the recommended option)
-- Q-V7-005 (written for the recommended option)
-- Q-V7-006 (written for the recommended option)
-- Q-V7-007 (written for the recommended option)
-- Q-V7-008 (written for the recommended option)
+- Q-V7-001
+- Q-V7-002
+- Q-V7-003
+- Q-V7-004
+- Q-V7-005
+- Q-V7-006
+- Q-V7-007
+- Q-V7-008
 - Q-GEN-077
 - Q-W1-006
 - Q-W1-007
-- Q-N1-002 (written for the recommended option)
-- Q-N1-004 (written for the recommended option)
-- Q-F3-016 (written for the recommended option)
-- Q-F3-023 (written for the recommended option)
-- Q-A6-001 (written for the recommended option)
-- Q-A6-002 (written for the recommended option)
+- Q-N1-002
+- Q-N1-004
+- Q-F3-016
+- Q-F3-023
+- Q-A6-001
+- Q-A6-002
 
 ## 11. Choices of the specification
 
