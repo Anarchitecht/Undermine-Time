@@ -1,0 +1,144 @@
+[
+ {
+  "id": "HX34-FORMULA",
+  "t": "The nonplayer market sets its prices by the constant-product rule of Uniswap, in whole numbers.",
+  "src": [
+   "Q-GEN-056",
+   "§8.8",
+   "§19.4"
+  ],
+  "gdd": [
+   "\"research how uniswap did price changes on decentralized swaps automatically followinf some formula so we can come up with something based on principles\"",
+   "The Uniswap v2 Core whitepaper (March 2020): a pool holds reserves of two assets and allows a trade only if \"the product of the reserves cannot decrease\"; the price is one reserve divided by the other; a fee of 0.3 % is taken from the amount paid in.",
+   "GDD now (§8.8): prices move exponentially, by \\(e^{-\\lambda x}\\) and \\(\\ln\\), with \\(\\lambda\\) open."
+  ],
+  "gh": "What you said",
+  "why": "Every purchase raises the price and every sale lowers it by one whole-number formula that never runs a reserve empty and never lets a loop of trades create goods.",
+  "o": [
+   [
+    "Approve this wording",
+    "**Trade with the nonplayer market.** A market can also trade with a nonplayer market at prices that move with every trade. The nonplayer market trades the four ordinary resources (§8.1). It does not trade time crystals, whose only sources are those of §15.5. For each ordinary resource it holds two reserves: a goods reserve, the units of that resource it holds, and a value reserve, counted in whole value points. Players never hold value points. The price of a resource is its value reserve divided by its goods reserve. One trade sells an amount of one resource and buys another resource with the whole value of the sale; the market shows the player the exact amounts before the player confirms the trade.\n\nThe rule of the constant product sets every amount (Uniswap v2): a trade never lowers the product of the two reserves of a resource. With \\(R\\) the goods reserve, \\(M\\) the value reserve and every division rounded down:\n\n- Selling \\(x\\) units of resource \\(A\\) is worth \\(v=\\left\\lfloor \\dfrac{M_A\\cdot 97x}{100R_A+97x}\\right\\rfloor\\) value points. The goods reserve of \\(A\\) grows by \\(x\\) and its value reserve falls by \\(v\\). The factors 97 and 100 are the fee of 3 % (provisional): 3 % of the units sold enter the goods reserve without being paid for.\n- Spending \\(v\\) value points on resource \\(B\\) buys \\(y=\\left\\lfloor \\dfrac{R_B\\cdot v}{M_B+v}\\right\\rfloor\\) units. The value reserve of \\(B\\) grows by \\(v\\) and its goods reserve falls by \\(y\\).\n\nThe simulation computes these products in whole numbers of 128 bits (§19.4). Every division rounds down, so rounding always favours the market, and no sequence of trades returns more goods than were paid in. A purchase can never take the last unit of a reserve. Each unit in a trade is priced after the units before it, so a large trade gets a worse average rate than a small one: this is the slippage. Buying a tenth of a goods reserve raises the price of that resource by 23 %, a fifth by 56 %, half by 4 times. Trading timber for metal lowers the price of timber and raises the price of metal for the next trade."
+   ],
+   [
+    "Keep the exponential formula of §8.8",
+    "Prices keep moving by \\(e^{-\\lambda x}\\). Effect: the same slippage in play, but the simulation needs fixed-point tables of the exponential and the logarithm (§19.4), \\(\\lambda\\) stays to be chosen, and a reserve can be bought down without limit, because the formula holds no reserve."
+   ]
+  ],
+  "rw": "It is the formula you asked to research, it needs only whole-number multiplication and division, and a sequence of 20,000 random round trips in the test script gained not a single unit.",
+  "fig": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"600\" height=\"300\" viewBox=\"0 0 600 300\" font-family=\"sans-serif\" font-size=\"12\">\n<rect width=\"600\" height=\"300\" fill=\"#ffffff\"/>\n<text x=\"64\" y=\"18\" font-size=\"13\" font-weight=\"bold\" fill=\"#191919\">Ten purchases of 250 stone, one after the other</text>\n<line x1=\"64\" x2=\"450\" y1=\"254.0\" y2=\"254.0\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"258.0\" text-anchor=\"end\" fill=\"#666666\">0</text>\n<line x1=\"64\" x2=\"450\" y1=\"217.3\" y2=\"217.3\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"221.3\" text-anchor=\"end\" fill=\"#666666\">1,000</text>\n<line x1=\"64\" x2=\"450\" y1=\"180.7\" y2=\"180.7\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"184.7\" text-anchor=\"end\" fill=\"#666666\">2,000</text>\n<line x1=\"64\" x2=\"450\" y1=\"144.0\" y2=\"144.0\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"148.0\" text-anchor=\"end\" fill=\"#666666\">3,000</text>\n<line x1=\"64\" x2=\"450\" y1=\"107.3\" y2=\"107.3\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"111.3\" text-anchor=\"end\" fill=\"#666666\">4,000</text>\n<line x1=\"64\" x2=\"450\" y1=\"70.7\" y2=\"70.7\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"74.7\" text-anchor=\"end\" fill=\"#666666\">5,000</text>\n<line x1=\"64\" x2=\"450\" y1=\"34.0\" y2=\"34.0\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"38.0\" text-anchor=\"end\" fill=\"#666666\">6,000</text>\n<text x=\"64.0\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">0</text>\n<text x=\"141.2\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">500</text>\n<text x=\"218.4\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">1,000</text>\n<text x=\"295.6\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">1,500</text>\n<text x=\"372.8\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">2,000</text>\n<text x=\"450.0\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">2,500</text>\n<line x1=\"64\" x2=\"450\" y1=\"254\" y2=\"254\" stroke=\"#666666\" stroke-width=\"1\"/>\n<text x=\"257.0\" y=\"292\" text-anchor=\"middle\" fill=\"#666666\">stone bought from the market so far (units)</text>\n<text x=\"14\" y=\"144.0\" text-anchor=\"middle\" fill=\"#666666\" transform=\"rotate(-90 14 144.0)\">price per unit (value points)</text>\n<path d=\"M64.0,217.3 L71.7,216.6 L79.4,215.8 L87.2,215.0 L94.9,214.2 L102.6,213.4 L110.3,212.5 L118.0,211.6 L125.8,210.7 L133.5,209.7 L141.2,208.7 L148.9,207.7 L156.6,206.7 L164.4,205.6 L172.1,204.4 L179.8,203.3 L187.5,202.0 L195.2,200.8 L203.0,199.5 L210.7,198.1 L218.4,196.7 L226.1,195.2 L233.8,193.7 L241.6,192.2 L249.3,190.5 L257.0,188.8 L264.7,187.0 L272.4,185.2 L280.2,183.3 L287.9,181.3 L295.6,179.2 L303.3,177.0 L311.0,174.7 L318.8,172.3 L326.5,169.8 L334.2,167.2 L341.9,164.5 L349.6,161.6 L357.4,158.6 L365.1,155.5 L372.8,152.1 L380.5,148.7 L388.2,145.0 L396.0,141.1 L403.7,137.1 L411.4,132.8 L419.1,128.3 L426.8,123.5 L434.6,118.4 L442.3,113.0 L450.0,107.3\" fill=\"none\" stroke=\"#666666\" stroke-width=\"2\" stroke-dasharray=\"4 3\"/>\n<path d=\"M64.0,196.1 L102.6,196.1 L102.6,189.7 L141.2,189.7 L141.2,182.1 L179.8,182.1 L179.8,173.1 L218.4,173.1 L218.4,162.3 L257.0,162.3 L257.0,149.2 L295.6,149.2 L295.6,133.1 L334.2,133.1 L334.2,113.0 L372.8,113.0 L372.8,87.3 L411.4,87.3 L411.4,54.0 L450.0,54.0\" fill=\"none\" stroke=\"#666666\" stroke-width=\"2\"/>\n<path d=\"M64.0,215.4 L102.6,215.4 L102.6,211.1 L141.2,211.1 L141.2,206.1 L179.8,206.1 L179.8,200.1 L218.4,200.1 L218.4,192.9 L257.0,192.9 L257.0,184.2 L295.6,184.2 L295.6,173.4 L334.2,173.4 L334.2,160.0 L372.8,160.0 L372.8,142.9 L411.4,142.9 L411.4,120.7 L450.0,120.7\" fill=\"none\" stroke=\"#257de0\" stroke-width=\"2\"/>\n<path d=\"M64.0,234.7 L102.6,234.7 L102.6,232.6 L141.2,232.6 L141.2,230.0 L179.8,230.0 L179.8,227.0 L218.4,227.0 L218.4,223.4 L257.0,223.4 L257.0,219.1 L295.6,219.1 L295.6,213.7 L334.2,213.7 L334.2,207.0 L372.8,207.0 L372.8,198.4 L411.4,198.4 L411.4,187.3 L450.0,187.3\" fill=\"none\" stroke=\"#f47230\" stroke-width=\"2\"/>\n<text x=\"456.0\" y=\"66.0\" fill=\"#191919\">destroyer: 1.5 times</text>\n<text x=\"456.0\" y=\"130.0\" fill=\"#191919\">every other player</text>\n<text x=\"456.0\" y=\"194.0\" fill=\"#191919\">raided player: half</text>\n<text x=\"68.0\" y=\"67.0\" fill=\"#666666\">Dashed line: the market price after each unit.</text>\n<text x=\"68.0\" y=\"48.7\" fill=\"#666666\">Each step is one purchase of 250 units; its height is the price per unit paid.</text>\n</svg>"
+ },
+ {
+  "id": "HX34-RESERVES",
+  "t": "The market starts with 2,500 units of each ordinary resource for each player, and its prices never drift back.",
+  "src": [
+   "§8.8",
+   "§21",
+   "§23"
+  ],
+  "gdd": [
+   "GDD now (§8.8, your answer of the open-questions form): \"Prices change only through trades. They never drift back toward a starting value.\"",
+   "GDD now (§21): the starting price of each resource is open."
+  ],
+  "gh": "What the GDD says",
+  "why": "The size of the reserves decides how fast prices move: with deeper reserves a purchase of the same size raises the price less.",
+  "o": [
+   [
+    "Approve this wording",
+    "**Starting reserves.** At the start of a match the goods reserve of each ordinary resource is 2,500 units for each player of the match (provisional): 5,000 units in a match of 2 players, 20,000 in a match of 8. The value reserve of each resource is its goods reserve times the starting price of the resource, in value points per unit; the starting prices are open (§21).\n\n**Shared prices, no drift.** Every player who has a market sees and trades at one shared set of reserves and prices, multiplied by the factors of a trade embargo for a player to whom they apply. Prices change only through trades. They never drift back toward a starting value."
+   ],
+   [
+    "The same reserves of 5,000 units in every match",
+    "Effect: in a match of 8 players each player has a quarter of the depth it has in a match of 2, so prices swing 4 times as fast for the same trades by every player."
+   ]
+  ],
+  "rw": "Reserves that grow with the number of players give every player the same market depth in every match size; no drift keeps your earlier answer.",
+  "fig": "<table style=\"border-collapse:collapse;font-family:sans-serif;font-size:13px\"><tr><th style=\"text-align:left;padding:2px 8px;border-bottom:1px solid #999\">Players</th><th style=\"text-align:left;padding:2px 8px;border-bottom:1px solid #999\">Goods reserve of each resource</th><th style=\"text-align:left;padding:2px 8px;border-bottom:1px solid #999\">Buying 500 units raises the price by</th></tr><tr><td style=\"padding:2px 8px\">2</td><td style=\"padding:2px 8px\">5,000</td><td style=\"padding:2px 8px\">23 %</td></tr><tr><td style=\"padding:2px 8px\">4</td><td style=\"padding:2px 8px\">10,000</td><td style=\"padding:2px 8px\">11 %</td></tr><tr><td style=\"padding:2px 8px\">8</td><td style=\"padding:2px 8px\">20,000</td><td style=\"padding:2px 8px\">5 %</td></tr></table>"
+ },
+ {
+  "id": "HX34-EMBARGO",
+  "t": "A destroyed carrier brings a trade embargo by itself, and the embargo with its lock lasts 5 minutes.",
+  "src": [
+   "Q-GEN-054",
+   "Q-GEN-057",
+   "Q-F3-020",
+   "§8.8",
+   "§5.8"
+  ],
+  "gdd": [
+   "Q-GEN-054: option 2 (the embargo applies by itself in the tick of the destruction), note: \"it doesnt last 30 minutes it lasts 5 minutes\"",
+   "Q-GEN-057: option 2 (the lock lasts as long as the price factors).",
+   "Q-F3-020: option 1 (the match speed scales every time of the market).",
+   "GDD now (§8.8): the owner declares the embargo by an order within 60 s; the price factors last 10 minutes and the lock 30 minutes."
+  ],
+  "gh": "What you said",
+  "why": "No player has to give an order or can miss the embargo, and the raider and the raided player can neither trade nor ally for the same 5 minutes in which the prices are changed.",
+  "o": [
+   [
+    "Approve this wording",
+    "**Trade embargo.** The destroyer of a carrier is the player whose attack, charge or mutant dealt the damage that destroyed it. When a player destroys a carrier of another player while the carrier carries goods, a trade embargo between the owner of the carrier and the destroyer comes into force in that tick, with no order (`Q-GEN-054`). It makes no difference whether the destroyer is a party to the deal. Each owner of a destroyed carrier gets its own embargo, so a player who destroys both carriers of a deal is under two embargoes. A player whose carrier was not destroyed gets no embargo and pays no changed price. An embargo lasts 5 minutes of match clock (§15.8) (provisional), and its increase, its discount and its lock, below, last exactly as long (`Q-GEN-057`).\n\n- **Lock.** While the embargo lasts, its two players can make no offer to each other and cannot raise the cooperation level between them (§5.8, Teams and cooperation), and the destruction of a further carrier of the owner by the same destroyer brings no new embargo.\n\nOnly the destruction of a carrier brings an embargo; damage that does not destroy it changes nothing. A carrier that no player's attack, charge or mutant destroyed, for example one that drowned or fell with collapsing ground, brings no embargo (`Q-GEN-068`). The stated reason for this counter (§2.2): the nonplayer market charges a player who raided a trade more and lets the raided player buy cheaper, so that raiding trade has a cost."
+   ],
+   [
+    "The lock lasts 5 minutes, the price factors keep their 10 minutes",
+    "Effect: the two players can ally again after 5 minutes while the discount and the increase still run for 5 more minutes; this is the plan you named under Q-GEN-029 (ally while prices are low), and it goes against option 2 of Q-GEN-057."
+   ]
+  ],
+  "rw": "Your note sets 5 minutes and option 2 of Q-GEN-057 ties the lock to the price factors, so only \"all 5 minutes\" agrees with both.",
+  "fig": "<table style=\"border-collapse:collapse;font-family:sans-serif;font-size:13px\"><tr><th style=\"text-align:left;padding:2px 8px;border-bottom:1px solid #999\">Match speed</th><th style=\"text-align:left;padding:2px 8px;border-bottom:1px solid #999\">Embargo, lock, discount and increase</th><th style=\"text-align:left;padding:2px 8px;border-bottom:1px solid #999\">In ticks (20 per second)</th></tr><tr><td style=\"padding:2px 8px\">1×</td><td style=\"padding:2px 8px\">5 minutes</td><td style=\"padding:2px 8px\">6,000</td></tr><tr><td style=\"padding:2px 8px\">1.5×</td><td style=\"padding:2px 8px\">3 minutes 20 s</td><td style=\"padding:2px 8px\">4,000</td></tr><tr><td style=\"padding:2px 8px\">2×</td><td style=\"padding:2px 8px\">2 minutes 30 s</td><td style=\"padding:2px 8px\">3,000</td></tr><tr><td style=\"padding:2px 8px\">2.5×</td><td style=\"padding:2px 8px\">2 minutes</td><td style=\"padding:2px 8px\">2,400</td></tr></table>"
+ },
+ {
+  "id": "HX34-DISCOUNT",
+  "t": "The raided player buys at half price for 5 minutes, but goods bought at half price sell back only at half.",
+  "src": [
+   "Q-GEN-056",
+   "Q-GEN-029",
+   "§8.8"
+  ],
+  "gdd": [
+   "Q-GEN-056: \"half price buys but also selling level is the same unless open market purchases increase it\"",
+   "Q-GEN-029: \"consider ways this system could be gamed by cooperating players to rig the market\"",
+   "Measured (HX-34 script): with resale at full price, a raided player that holds 1,000 timber and swaps timber and stone back and forth at half price ends with up to 10,949 units, almost both reserves of a 2-player market, within at most 60 trades. With half-price goods sold back at half, the best of 3,000 random sequences ends with 1,717 units, less than one doubling."
+  ],
+  "gh": "What you said",
+  "why": "The raided player gets cheaper goods to rebuild with, but cannot turn the discount into a loop that empties the market.",
+  "o": [
+   [
+    "Approve this wording",
+    "- **Discount.** While at least one embargo for it lasts, the owner of the destroyed carrier pays the nonplayer market half its shared prices when buying (provisional); several embargoes for one player do not lower the factor below one half (`Q-GEN-056`). The units it buys at half price are its half-price goods. When goods of a resource leave the player's storage, for any reason, they leave from its half-price goods of that resource first. When the player sells half-price goods to the nonplayer market, it receives half of what they are worth, rounded down; its other goods it sells at their full worth. When no embargo for the player lasts any longer, its half-price goods become ordinary goods.\n\n**Price factors on the formula.** A price factor changes what a player pays when buying, never what a player receives when selling, apart from half-price goods. When a player under a price factor \\(a/b\\) spends \\(v\\) value points, the reserves count the purchase as \\(\\lfloor v\\cdot b/a\\rfloor\\) value points, and the player receives the units that this amount buys by the formula above. The factors of one player multiply. So the reserves move by the goods that change hands, exactly as if another player had bought them at the shared price: a half-price purchase raises the shared price as much as a full-price purchase of the same goods. When half-price goods are sold, the reserves move by their full worth, and the half that the player does not receive leaves the market.\n\nConsequence: a raided player buys goods for 5 minutes at half price but cannot sell them back at full price while the discount lasts, so trading back and forth multiplies nothing. The most that the discount gives is one doubling of what the player pays in with its own goods, less the slippage."
+   ],
+   [
+    "Half price on purchases, and every sale at the full price",
+    "Your words read without the half-price goods. Effect: buying at half and selling back at full gains half of every purchase; two cooperating players who stage one raid can buy out almost the whole reserve of a resource within the 5 minutes (chart, orange line), and that resource then costs every other player many times its price."
+   ]
+  ],
+  "rw": "Your sale price stays the market price for every good the player had before; only resale of the discounted goods themselves is limited, which is the one thing that lets the discount multiply goods.",
+  "fig": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"600\" height=\"300\" viewBox=\"0 0 600 300\" font-family=\"sans-serif\" font-size=\"12\">\n<rect width=\"600\" height=\"300\" fill=\"#ffffff\"/>\n<text x=\"64\" y=\"18\" font-size=\"13\" font-weight=\"bold\" fill=\"#191919\">A raided player swaps timber and stone back and forth at half price</text>\n<line x1=\"64\" x2=\"450\" y1=\"254.0\" y2=\"254.0\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"258.0\" text-anchor=\"end\" fill=\"#666666\">0</text>\n<line x1=\"64\" x2=\"450\" y1=\"217.3\" y2=\"217.3\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"221.3\" text-anchor=\"end\" fill=\"#666666\">2,000</text>\n<line x1=\"64\" x2=\"450\" y1=\"180.7\" y2=\"180.7\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"184.7\" text-anchor=\"end\" fill=\"#666666\">4,000</text>\n<line x1=\"64\" x2=\"450\" y1=\"144.0\" y2=\"144.0\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"148.0\" text-anchor=\"end\" fill=\"#666666\">6,000</text>\n<line x1=\"64\" x2=\"450\" y1=\"107.3\" y2=\"107.3\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"111.3\" text-anchor=\"end\" fill=\"#666666\">8,000</text>\n<line x1=\"64\" x2=\"450\" y1=\"70.7\" y2=\"70.7\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"74.7\" text-anchor=\"end\" fill=\"#666666\">10,000</text>\n<line x1=\"64\" x2=\"450\" y1=\"34.0\" y2=\"34.0\" stroke=\"#e0e0e0\" stroke-width=\"1\"/>\n<text x=\"58\" y=\"38.0\" text-anchor=\"end\" fill=\"#666666\">12,000</text>\n<text x=\"64.0\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">0</text>\n<text x=\"112.2\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">2</text>\n<text x=\"160.5\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">4</text>\n<text x=\"208.8\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">6</text>\n<text x=\"257.0\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">8</text>\n<text x=\"305.2\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">10</text>\n<text x=\"353.5\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">12</text>\n<text x=\"401.8\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">14</text>\n<text x=\"450.0\" y=\"270\" text-anchor=\"middle\" fill=\"#666666\">16</text>\n<line x1=\"64\" x2=\"450\" y1=\"254\" y2=\"254\" stroke=\"#666666\" stroke-width=\"1\"/>\n<text x=\"257.0\" y=\"292\" text-anchor=\"middle\" fill=\"#666666\">number of swaps</text>\n<text x=\"14\" y=\"144.0\" text-anchor=\"middle\" fill=\"#666666\" transform=\"rotate(-90 14 144.0)\">units held (timber and stone)</text>\n<line x1=\"64.0\" x2=\"450.0\" y1=\"52.3\" y2=\"52.3\" stroke=\"#666666\" stroke-dasharray=\"4 3\"/>\n<text x=\"456.0\" y=\"56.3\" fill=\"#666666\">own 1,000 + both reserves</text>\n<line x1=\"64.0\" x2=\"450.0\" y1=\"217.3\" y2=\"217.3\" stroke=\"#666666\" stroke-dasharray=\"4 3\"/>\n<text x=\"318.5\" y=\"212.3\" fill=\"#666666\">one doubling: 2,000</text>\n<path d=\"M64.0,235.7 L88.1,231.5 L112.2,206.6 L136.4,203.3 L160.5,172.2 L184.6,178.2 L208.8,153.0 L232.9,167.1 L257.0,146.5 L281.1,163.6 L305.2,144.7 L329.4,162.7 L353.5,144.2 L377.6,162.4 L401.8,144.1 L425.9,162.4 L450.0,144.0\" fill=\"none\" stroke=\"#f47230\" stroke-width=\"2\"/>\n<path d=\"M64.0,235.7 L88.1,231.5 L112.2,223.8 L136.4,232.4 L160.5,225.0 L184.6,233.3 L208.8,226.1 L232.9,234.1 L257.0,227.3 L281.1,235.0 L305.2,228.4 L329.4,235.8 L353.5,229.5 L377.6,236.6 L401.8,230.5 L425.9,237.4 L450.0,231.5\" fill=\"none\" stroke=\"#257de0\" stroke-width=\"2\"/>\n<text x=\"456.0\" y=\"148.0\" fill=\"#191919\">resale at full price</text>\n<text x=\"456.0\" y=\"227.5\" fill=\"#191919\">half-price goods</text>\n<text x=\"456.0\" y=\"242.5\" fill=\"#191919\">resold at half</text>\n</svg>"
+ },
+ {
+  "id": "HX34-INCREASE",
+  "t": "The destroyer and its allies pay 1.5 times per embargo, multiplied, until an ally leaves the alliance.",
+  "src": [
+   "Q-GEN-055",
+   "Q-GEN-058",
+   "§8.8",
+   "§5.8"
+  ],
+  "gdd": [
+   "Q-GEN-055: \"1.5x then 1.5x that 1.5x and so forth\"",
+   "Q-GEN-058: \"B unless the players un-ally from them\"",
+   "GDD now (§8.8): two embargoes give 2.25 times; only the destroyer pays the increase, not its teammates."
+  ],
+  "gh": "What you said",
+  "why": "A raider cannot escape the increase by letting an ally buy for it, except by ending the alliance.",
+  "o": [
+   [
+    "Approve this wording",
+    "- **Increase.** While the embargo lasts, the destroyer pays the nonplayer market 1.5 times its shared prices when buying (provisional). Every player who was an ally of the destroyer in the tick of the destruction pays the increase as well, as long as it stays an ally of the destroyer: from the tick in which a lowering of its level toward the destroyer comes into force (§5.8) it no longer pays, and from a tick in which it is an ally of the destroyer again while the embargo lasts it pays again (`Q-GEN-058`). Each embargo is a factor of its own, and the factors multiply: a player that pays the increase of 2 embargoes pays 2.25 times, of 3 embargoes 3.375 times (`Q-GEN-055`)."
+   ],
+   [
+    "An ally that leaves the alliance never pays that embargo again",
+    "Effect: an ally can lower its level, wait the 60 s notice, raise it again, and buy at the shared price for the rest of the embargo while it is allied again."
+   ]
+  ],
+  "rw": "Your words make the alliance the reason to pay, so a player pays whenever it is an ally of the destroyer during the embargo."
+ }
+]
