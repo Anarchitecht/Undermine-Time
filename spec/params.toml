@@ -713,7 +713,7 @@ status = "decided"
 gdd = "§8.2"
 gdd_rows = ['Farm yield factor']
 gdd_text = 'capped at 2'
-note = "Times Y_max, the yield of a standard farm on fresh land (farm.standard.yield_max)."
+note = "Times Y_max, the yield of one cell of a standard farm on fresh land (farm.standard.yield_max)."
 formula = 'yield cap = 2 * Y_max'
 
 [farm.standard.fertility_change_percent]
@@ -752,19 +752,19 @@ gdd_rows = ['Barren fertility']
 gdd_text = '0.1'
 
 [farm.field.cells]
-value = "9"
+value = "7"
 unit = "cells"
-status = "provisional"
+status = "decided"
 gdd = "§8.2"
 gdd_rows = ['Farm']
-gdd_text = '9 cells'
+gdd_text = '7 cells'
 question = "Q-GEN-080"
-note = "Cells of the field of one farm: a rhombus, three cells along one of the 3 directions and three along another, in any of the 3 orientations."
+note = "Cells of one farm: every 7 cells that the slider of a granary adds, in the order it adds them; the last farm of a granary can have fewer."
 
 [farm.field.workers]
 value = "1"
 unit = "workers"
-status = "provisional"
+status = "decided"
 gdd = "§8.2"
 gdd_rows = ['Farm']
 gdd_text = '1 worker'
@@ -774,8 +774,59 @@ value_missing = true
 unit = "not stated in GDD"
 status = "provisional"
 gdd = "§8.2"
-gdd_rows = ['Yield of a standard farm on fresh land \(Y_{\max}\)']
-note = "Constant Y_max."
+gdd_rows = ['Yield of one standard farm cell on fresh land \(Y_{\max}\)']
+note = "Constant Y_max: the yield of one cell."
+
+[farm.hill.standard_yield_percent]
+value = "50"
+unit = "percent"
+status = "provisional"
+gdd = "§8.2"
+gdd_rows = ['Hill farm yield']
+gdd_text = 'standard 50%'
+note = "Yield of a hill cell of a standard farm, in percent of the yield of the same cell on flat ground, until the cell would first need rebuilding."
+
+[farm.hill.intensive_yield_percent]
+value = "25"
+unit = "percent"
+status = "provisional"
+gdd = "§8.2"
+gdd_rows = ['Hill farm yield']
+gdd_text = 'intensive 25%'
+note = "Yield of a hill cell of an intensive farm, in percent of the yield of the same cell on flat ground, until the cell would first need rebuilding."
+
+[farm.rebuild.food]
+value_missing = true
+unit = "food"
+status = "provisional"
+gdd = "§8.2"
+gdd_rows = ['Farm rebuild amount']
+note = "Food a farm cell yields before its worker rebuilds it."
+
+[farm.rebuild.timber]
+value_missing = true
+unit = "timber"
+status = "provisional"
+gdd = "§8.2"
+gdd_rows = ['Farm rebuild cost']
+note = "Timber one rebuild of one farm cell costs."
+
+[farm.build.timber]
+value_missing = true
+unit = "timber"
+status = "provisional"
+gdd = "§8.2"
+gdd_rows = ['Farm building cost per cell']
+note = "Timber the building of one farm cell costs; the same for every cell."
+
+[granary.footprint.cells]
+value = "7"
+unit = "cells"
+status = "decided"
+gdd = "§8.3"
+gdd_rows = ['Granary footprint']
+gdd_text = '7 cells'
+note = "Cells that a granary stands on: one cell and its 6 neighbours."
 
 [farm.permaculture.timber_interval]
 value = "15"

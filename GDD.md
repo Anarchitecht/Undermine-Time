@@ -159,7 +159,7 @@ Terrain elevation is bounded to −7 through +7. Structures, the units on them, 
 
 ## 3.2 Terrain representation
 
-The simulation divides the world into cells: hexagonal columns of the map, each split into the 15 levels of §3.1. The hexagons stand with a corner up and a corner down, so the cells form straight rows from left to right. The rows are numbered from 0, and every odd row is shifted half a cell to the right. Each cell shares a side with 6 neighbouring cells, and all 6 lie at the same distance. In this document a cell next to another cell, or touching it, shares a side with it. The cells form straight lines in 3 directions: along the rows, and along the two slanted directions at 60° to the rows. A cell's width is the distance between the centres of two neighbouring cells; rows lie \(\sqrt3/2\approx0.866\) cell widths apart. A radius or a range in cells is the straight distance between the centres of two cells, measured in cell widths (`Q-GEN-073`). The volume of one cell at one level is a prism: a solid with a hexagonal top, a hexagonal bottom and six rectangular sides (`Q-GEN-076`). A prism touches 8 others across a face: the prisms of the 6 neighbouring cells at the same level, the prism above it and the prism below it. A level is not as tall as a cell is wide: a level's height is \(1/\varphi\approx0.618\) of a cell's width (provisional), where \(\varphi=(1+\sqrt5)/2\approx1.618\) is the golden ratio. A level is about 1.4 m tall, the height of a 1-soldier figure being 1.28 levels (§18.2), so a cell is about 2.27 m wide. A slope of 1 level per cell, which piles and ramps have (§6.3), therefore rises at \(\arctan(1/\varphi)\approx31.7°\) along a row or a slanted direction, close to the 32° at which dry sand comes to rest. The simulation counts whole cells and whole levels; the ratio is used only to draw the world (§19.4).
+The simulation divides the world into cells: hexagonal columns of the map, each split into the 15 levels of §3.1. The hexagons stand with a corner up and a corner down, so the cells form straight rows from left to right. The rows are numbered from 0, and every odd row is shifted half a cell to the right. Each cell shares a side with 6 neighbouring cells, and all 6 lie at the same distance. In this document a cell next to another cell, or touching it, shares a side with it. The cells form straight lines in 3 directions: along the rows, and along the two slanted directions at 60° to the rows. A cell's width is the distance between the centres of two neighbouring cells; rows lie \(\sqrt3/2\approx0.866\) cell widths apart. Every distance, range and radius counts cells: the distance between two cells is the number of steps from one to the other through neighbouring cells. A range of R reaches every cell at most R steps away. A map's width and height are counted in cells, a row counting as one cell, and a glider segment lasts the flight across the larger of the two. The volume of one cell at one level is a prism: a solid with a hexagonal top, a hexagonal bottom and six rectangular sides (`Q-GEN-076`). A prism touches 8 others across a face: the prisms of the 6 neighbouring cells at the same level, the prism above it and the prism below it. A level is not as tall as a cell is wide: a level's height is \(1/\varphi\approx0.618\) of a cell's width (provisional), where \(\varphi=(1+\sqrt5)/2\approx1.618\) is the golden ratio. A level is about 1.4 m tall, the height of a 1-soldier figure being 1.28 levels (§18.2), so a cell is about 2.27 m wide. A slope of 1 level per cell, which piles and ramps have (§6.3), therefore rises at \(\arctan(1/\varphi)\approx31.7°\) along a row or a slanted direction, close to the 32° at which dry sand comes to rest. The simulation counts whole cells and whole levels; the ratio is used only to draw the world (§19.4).
 
 **Map size.** The map's width in cells along a row and its height in rows are set independently, in steps of one cell and one row, at match setup. A unit crosses a map at 2 cells/s (§10.5), so a map 200 cells wide takes 100 s to cross. A map of 200 rows also takes 100 s to cross: rows lie 0.866 cell widths apart, and a unit crossing them moves along the zig-zag between them, one row per step. The smallest map is 128 cells along a row and as many rows (provisional). The largest map is 512 cells along a row and as many rows (provisional), until measured server speed and memory set it (§21), since the server simulates every prism.
 
@@ -195,7 +195,7 @@ If the footprint is uneven, the player must prepare the site through excavation,
 
 This gives terrain preparation an economic and logistical role.
 
-**Towers and walls are exempt.** Production buildings, the university, farms, granaries, mines, and other ordinary buildings require flat terrain. Towers and walls do not: a tower levels its own foundation, and a wall follows the ground between its two nodes. Consequence: hills, which add sight (§10.6), can be fortified without earthwork.
+**Towers and walls are exempt.** Production buildings, the university, granaries, mines, and other ordinary buildings require flat terrain. Which ground a farm cell may take is stated in §8.2. Towers and walls do not: a tower levels its own foundation, and a wall follows the ground between its two nodes. Consequence: hills, which add sight (§10.6), can be fortified without earthwork.
 
 ## 3.4 Terrain and building separation
 
@@ -1028,13 +1028,13 @@ City centers also store every resource, but only a bare minimum of each, enough 
 
 ## 8.2 Agriculture
 
-Farms produce food. Each farm cell has a fertility \(F\), which is 1 on fresh land. Land whose fertility is below 1 is depleted. A farm's yield is
+Farms produce food. Each farm cell has a fertility \(F\), which is 1 on fresh land. Land whose fertility is below 1 is depleted. A farm cell's yield is
 
 \[
 Y=Y_{\max}\,m\,F
 \]
 
-where \(Y_{\max}\) is the yield of a standard farm on fresh land and \(m\) is the method's yield factor. The player chooses one of three methods for each farm:
+where \(Y_{\max}\) is the yield of one cell of a standard farm on fresh land and \(m\) is the method's yield factor. The player chooses one of three methods for each farm:
 
 | Method | Yield factor \(m\) | Fertility over \(t\) minutes |
 |---|---|---|
@@ -1044,7 +1044,13 @@ where \(Y_{\max}\) is the yield of a standard farm on fresh land and \(m\) is th
 
 \(F_0\) is the fertility when the method starts. All three methods change fertility by a fixed percentage per minute, so fertility follows an exponential curve.
 
-**Farm size.** A farm is a fixed field of 9 cells in the shape of a rhombus: three cells along one of the 3 directions and three along another, in any of the 3 orientations that this gives, worked by one worker (provisional, `Q-GEN-080`). It may lie at any distance from a granary; its worker carries the food to the nearest granary, one load per trip (§6.2). In the yield formula, \(F\) is the average fertility of the farm's 9 cells. A farm cell under water produces nothing while it is flooded and loses no fertility (§7.7). The value of \(Y_{\max}\) is open (§21).
+**Farm size.** Every 7 cells that the slider of a granary (§8.3) adds, in the order it adds them, form one farm, worked by one worker; the last farm can have fewer than 7 cells. The worker takes each load to the granary nearest to it, one load per trip (§6.2). A farm costs the same amount of timber for every cell. The player chooses the method of the cells the slider adds; each farm has one method.
+
+**Flat and hill cells.** A permaculture farm takes cells on flat ground and on hills. A standard or intensive farm takes only flat cells, unless the player sets the slider to take hills too: a hill cell of a standard farm yields half, and of an intensive farm a quarter, of what the same cell would yield on flat ground, until it would first need rebuilding; it then becomes barren and leaves the farm. A permaculture farm switched to standard or intensive treats its hill cells by this rule.
+
+**Yield of a cell.** Each cell yields \(Y_{\max}\,m\,F\) on its own fertility \(F\), where \(Y_{\max}\) is the yield of one cell. A farm cell under water produces nothing while it is flooded and loses no fertility (§7.7). The value of \(Y_{\max}\) is open (§21).
+
+**Rebuilding.** After a cell has yielded the rebuild amount of food, its worker rebuilds it at once and the rebuild costs timber; while the player has less timber than that, the cell yields nothing. A permaculture farm pays its rebuilding from its own timber bonus first and adds what is left to the player's timber. The rebuild amount, the rebuild cost and the building cost of a farm cell are open (§21).
 
 **Fresh land, compared.** Yields as a multiple of a standard farm on fresh land:
 
@@ -1070,7 +1076,11 @@ Consequence: intensive farming suits a short match or a rush, standard farming a
 
 ## 8.3 Granaries
 
-The granary is the food building: farm workers bring their food to the nearest granary, and it stores food up to its storage maximum (§8.1). Agricultural research happens at the university; each granary adds a parallel slot for it (§11.3). Two further agricultural items exist, each researched once (provisional): **irrigated fields**, after which farms beside water (§7.2) yield 30% more; and **improved seed**, after which farms yield 20% more. More items may follow (§21). The three farming methods remain distinct strategic choices; no research makes one replace another.
+The granary is the food building: farm workers bring their food to the nearest granary, and it stores food up to its storage maximum (§8.1).
+
+**Size and farm slider.** A granary stands on 7 cells: one cell and its 6 neighbours. The player selects a granary and drags a slider that sets how many farm cells grow from it; while dragging, the screen shows the cells, the workers they need and the cost. Each cell the slider adds is the free cell closest to the granary, counted in cells, among the cells that touch the granary or a farm cell; among equally close cells, the first clockwise from east. Moving the slider back removes the farthest cells first. A free cell is bare ground: no building, wall, water, tree or other farm on it.
+
+**Research.** Agricultural research happens at the university; each granary adds a parallel slot for it (§11.3). Two further agricultural items exist, each researched once (provisional): **irrigated fields**, after which farms beside water (§7.2) yield 30% more; and **improved seed**, after which farms yield 20% more. More items may follow (§21). The three farming methods remain distinct strategic choices; no research makes one replace another.
 
 ## 8.4 Timber and forestry
 
@@ -1358,7 +1368,7 @@ The winner of a base matchup wins because it resists the loser's damage. In a on
 R_{\mathrm{attack}}(n)=4.6+0.4\,n
 \]
 
-5 cells for 1 soldier, 5.8 for 3, 7 for 6. Range is a straight-line distance between unit centres, so half cells need no rounding: a target is in range when its centre lies within that distance. Every unit moves at the same speed whatever its size. Going uphill a unit moves at 61.8% of that speed and going downhill at 161.8% (§10.5).
+5 cells for 1 soldier, 5.8 for 3, 7 for 6. Range counts cells (§3.2): a target is in range when its cell lies at most \(R_{\mathrm{attack}}\) steps away. Every unit moves at the same speed whatever its size. Going uphill a unit moves at 61.8% of that speed and going downhill at 161.8% (§10.5).
 
 **Range head start.** When a smaller unit walks up to a larger one, the larger unit starts its first strike first, earlier by the range difference divided by the speed at which the smaller one approaches: 0.2 s per soldier of difference on flat ground. Both units have the same strike time, so the first hit of the larger unit lands earlier by the same time. Fights between equal sizes run as the one-on-one exchange described here, and the hit points the winner keeps are the hit points it has after the fight. The step of 0.4 cells is set so that the head start changes none of the 195 fights in which a smaller unit beats a larger one (§10.3). The closest of them are three 5-soldier against 6-soldier fights, such as 3 Magic · 2 Ranged against 2 Magic · 4 Ranged, which the smaller unit wins by 0.217 s. On flat ground any step up to 0.43 cells keeps all 195; at 0.5 cells these three flip, and at 1 cell nine flip. The limit scales with approach speed: a unit approaching uphill (61.8% speed) keeps them only up to about 0.27 cells, and through mud (50%) only up to 0.22, so at 0.4 these three fights can flip when the smaller unit attacks uphill or through mud. This is accepted: an attacker can choose its approach.
 
@@ -1520,7 +1530,7 @@ Teammates share sight: each sees what any of them sees (§5.8).
 R_{\mathrm{sight}}=R_0+h
 \]
 
-map cells, measured between cell centres in cell widths (§3.2, `Q-GEN-073`), where \(R_0\) is the base sight radius of the observer's type and \(h\) is the observer's height above the ground it looks at: the level of the ground the observer stands on, plus the height of the tower level or wall top it stands on, minus the level of the ground in the cell looked at. Where that ground is as high as the observer or higher, \(h=0\): the observer sees out to \(R_0\) toward it and no farther. Each level the observer stands above the ground it looks at adds one cell of sight radius toward that ground. Because rows lie 0.866 cell widths apart, a sight radius of \(R\) cell widths reaches \(R\) cells along a row and about \(1.155\,R\) rows across the rows. Higher ground between the observer and a cell hides that cell (Blocking, below). Example: a unit standing on level −5 in a cavern sees farther across floors at −6 and −7; a unit on +6 gains nothing toward a rise of +7 in front of it and does not see past it.
+cells, counted as steps between neighbouring cells (§3.2), where \(R_0\) is the base sight radius of the observer's type and \(h\) is the observer's height above the ground it looks at: the level of the ground the observer stands on, plus the height of the tower level or wall top it stands on, minus the level of the ground in the cell looked at. Where that ground is as high as the observer or higher, \(h=0\): the observer sees out to \(R_0\) toward it and no farther. Each level the observer stands above the ground it looks at adds one cell of sight radius toward that ground. A sight radius of \(R\) reaches every cell at most \(R\) steps away, along a row and across the rows alike, so over level ground the area seen is a hexagon. Higher ground between the observer and a cell hides that cell (Blocking, below). Example: a unit standing on level −5 in a cavern sees farther across floors at −6 and −7; a unit on +6 gains nothing toward a rise of +7 in front of it and does not see past it.
 
 **Base sight radii.** Workers have \(R_0=5\) and spies 10, twice a worker's. A soldier unit sees 1 cell beyond its range (§10.2): \(R_0=5.6+0.4\,n\), 6 for 1 soldier, 6.8 for 3, 8 for 6. Towers see \(6+h\) (§4.3). Buildings that do not fire see 5 cells, as far as the workers who staff them. Building sight follows three rules:
 
@@ -1888,7 +1898,7 @@ Glider altitude is an elevation, counted in levels on the same scale as terrain:
 
 It remains at that altitude for a defined period \(T\).
 
-The duration \(T\) is exactly the time a glider takes to fly the map's longer side, from one edge to the opposite edge.
+The duration \(T\) is exactly the time a glider takes to fly across the larger of the map's width and height, counted in cells (§3.2), from one edge to the opposite edge.
 
 After this period, the glider drops one level and continues gliding for another period \(T\).
 
@@ -1917,7 +1927,7 @@ The horizontal distance covered in each segment is:
 D_{\mathrm{segment}}=v_gT
 \]
 
-where \(v_g\) is horizontal glider speed. A glider flies \(v_g=4\) cells per second (provisional), twice walking speed. A segment therefore lasts \(T=D_{\mathrm{map}}/4\): 50 s on a map whose longer side is 200 cell widths.
+where \(v_g\) is horizontal glider speed. A glider flies \(v_g=4\) cells per second (provisional), twice walking speed. A segment therefore lasts \(T=D_{\mathrm{map}}/4\): 50 s on a map whose width or height, the larger of the two, is 200 cells.
 
 The initial segment is calibrated so that:
 
@@ -1925,7 +1935,7 @@ The initial segment is calibrated so that:
 v_gT=D_{\mathrm{map}}
 \]
 
-where \(D_{\mathrm{map}}\) is the larger of the map's width and height, both in cell widths: the width is its number of cells along a row, and the height is its number of rows times \(\sqrt3/2\approx0.866\) (§3.2, `Q-GEN-078`).
+where \(D_{\mathrm{map}}\) is the larger of the map's width and height, both counted in cells: the width is its number of cells along a row, and the height is its number of rows, a row counting as one cell (§3.2).
 
 The initial flight segment can therefore cross the map in either direction, along its longer side included, in the absence of obstacles.
 
@@ -2234,8 +2244,8 @@ The building types are listed below. Every type except the city center must be r
 | Combining center | Black hexagon; each face connects by a tube to one barracks, two of each type; university stacks on top; produces combined units; only place to forge siege brutes |
 | University | The only research building; recruits spies; stacks on top of the combining center (§11.3, §12.1) |
 | Launchpad top | Built on top of a tower; lets the tower build, store, and launch gliders, one stored per level of height (§13.6) |
-| Farm | Field of 9 cells in a rhombus worked by one worker, at any distance from a granary; standard, intensive, or permaculture (§8.2) |
-| Granary | Food building: receives food from farms, stores food, adds an agricultural research slot; storage maximum |
+| Farm | Every 7 cells that a granary's slider adds, worked by one worker; standard, intensive, or permaculture (§8.2, §8.3) |
+| Granary | Food building on 7 cells: its slider sets the farm cells that grow from it; receives food from farms, stores food, adds an agricultural research slot; storage maximum (§8.3) |
 | Mine | Extracts metal ore, smelts it, stores metal, adds a mining research slot; storage maximum |
 | Quarry | Extracts, cuts, and stores stone; storage maximum |
 | Lumber mill | Cuts and stores timber; its workers plant trees around it (§8.4); storage maximum |
@@ -2420,7 +2430,7 @@ Sluice gates show their open or closed state and the water level on each side.
 
 ## 18.4 Terrain
 
-**Ground is greyscale by elevation.** The ground's lightness states its elevation: darkest grey at the lowest level, \(Z=-7\), and lightest grey at the highest, \(Z=+7\), in 15 even steps (§3.1). Neither end is pure black or white. Hue is left to the unit symbols, so coloured symbols stand out on any ground, and their dark outlines keep them readable on light ground.
+**Ground is greyscale by elevation.** The ground's lightness states its elevation: darkest grey at the lowest level, \(Z=-7\), and lightest grey at the highest, \(Z=+7\), in 15 even steps (§3.1). Neither end is pure black or white. Hue is left to the unit symbols and to the grid lines inside zones of control (§18.5), so coloured symbols stand out on any ground, and their dark outlines keep them readable on light ground.
 
 Water is crystal clear, like spring water over limestone or sea over a white sand beach: the grey ground beneath shows through, and the water itself shows by surface shine, ripples, and flow (§18.6).
 
@@ -2457,7 +2467,7 @@ Black cells never show through in any setting.
 
 Consequence: a player can follow a tunnel raid and a surface fight on one screen. An enemy tunnel shows through only once the player has seen it.
 
-**Level views.** A level view cuts the world horizontally at one elevation and removes everything above the cut. The cut level is drawn sharp, with the grid of hexagonal cells shown in lines thinner than the outlines of the unit symbols (§18.2) and in a colour that differs from theirs. The player picks the cut with the number keys:
+**Level views.** A level view cuts the world horizontally at one elevation and removes everything above the cut. The cut level is drawn sharp, with the grid of hexagonal cells shown in lines thinner than the outlines of the unit symbols (§18.2), in the colours that the paragraph "Grid colour" below states. The player picks the cut with the number keys:
 
 - **1 to 7** cut at level −1 to −7.
 - **Holding U with 1 to 7** cuts at level +1 to +7.
@@ -2472,6 +2482,10 @@ The player switches between three styles of level view:
 | Cut with faded depth (default) | The cut level sharp; levels below it faded, deeper ones darker. Surface units and buildings show as outlines. |
 | Cut level only | The cut level and nothing else. |
 | All levels | Every open underground cell at once, with no cut. Ground colour (§18.4) tells the depths apart. Overlapping tunnels at different depths cover each other. |
+
+**Grid in views of several levels.** A view of several levels draws the grid at the top of the highest level it shows. On every other underground level it shows, and in the style All levels, it draws the grid in the cells where the player sees activity, and in the cells up to 2 steps around them. Activity is a unit, a building under construction, a prism being dug or filled, or moving water.
+
+**Grid colour.** Inside a player's zone of control (§5.8) the grid lines take that player's colour; elsewhere they are white.
 
 A level view above ground cuts through towers and other structures. Inside its own structures the player sees the units on each level. An enemy structure shows only its outside, because units inside structures are hidden (§10.6), except where a spy inside sees them (§12.2).
 
@@ -2900,7 +2914,7 @@ The following details need to be settled before the specification becomes a fina
 - Wall hit points per level (930) and repair time (2× the breach time) (§5.7).
 - Support ring (1 cell), roof thickness (the structure's height), tower sinking damage (1/7 per level), and the limits between structural states (§6.5).
 - Pump flow rate, and whether it depends on the lift height (§7.9).
-- Yield of a standard farm on fresh land, \(Y_{\max}\), and farm size (§8.2).
+- Yield of one cell of a standard farm on fresh land, \(Y_{\max}\); the rebuild amount, the rebuild cost and the building cost of a farm cell; the hill yields of standard and intensive farms (§8.2).
 - Timber a permaculture farm yields every 15 minutes (§8.2).
 - Most timber one cell can hold, \(B_{\max}\) (§8.4).
 - Surface deposit size \(S_0\) (10 prisms), and the ratio of 2 per level of depth (§8.5).
@@ -3083,8 +3097,13 @@ Every number the rules use, in one place. Status: **settled** means decided by d
 | Farm yield factor | standard 1, intensive 2, permaculture 0.6 capped at 2 | settled | §8.2 |
 | Fertility change | standard −1%, intensive −2%, permaculture +2% per minute | settled | §8.2 |
 | Barren fertility | 0.1 | settled | §8.2 |
-| Farm | a rhombus of 9 cells, worked by 1 worker | provisional | §8.2 |
-| Yield of a standard farm on fresh land \(Y_{\max}\) | — | open | §8.2 |
+| Farm | 7 cells, worked by 1 worker; the last farm of a granary can have fewer | settled | §8.2 |
+| Yield of one standard farm cell on fresh land \(Y_{\max}\) | — | open | §8.2 |
+| Hill farm yield | standard 50%, intensive 25% of the yield on flat ground | provisional | §8.2 |
+| Farm rebuild amount | — | open | §8.2 |
+| Farm rebuild cost | — | open | §8.2 |
+| Farm building cost per cell | — | open | §8.2 |
+| Granary footprint | 7 cells: a cell and its neighbours | settled | §8.3 |
 | Permaculture timber interval | every 15 minutes | settled | §8.2 |
 | Permaculture timber amount | — | open | §8.2 |
 | Agricultural research effects | irrigated fields +30% yield, improved seed +20% yield | provisional | §8.3 |
