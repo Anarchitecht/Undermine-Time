@@ -1,0 +1,29 @@
+[
+ {
+  "id": "HX31-RANGE",
+  "t": "Unit ranges in whole cells, and the head start of a larger unit",
+  "src": "HX2-CELLS (approved 2026-12-12); §10.2, §10.6",
+  "gh": "What you said, and what it breaks",
+  "gdd": [
+   "You approved: \"Every distance, range and radius counts cells … A range of R reaches every cell at most R steps away.\"",
+   "§10.2 gives a unit a range of 5 cells plus 0.4 cells for each soldier beyond the first: 5, 5.4, 5.8, 6.2, 6.6 and 7 cells for 1 to 6 soldiers. Counted in whole steps these become 5, 5, 5, 6, 6 and 7, so units of 1, 2 and 3 soldiers reach equally far.",
+   "§10.2, Range head start: a larger unit strikes first when a smaller one walks up to it, earlier by 0.2 s per soldier of difference on flat ground. The step of 0.4 cells was chosen so that this head start changes none of the 195 fights a smaller unit wins against a larger one; a step of 0.5 cells already turns 3 of them."
+  ],
+  "why": "Decides the range ring each unit shows and which unit strikes first when two units meet.",
+  "o": [
+   [
+    "Whole-cell ranges rounded down; the head start becomes a fixed time",
+    "Proposed wording for §10.2: \"A one-soldier unit has a range of 5 cells. Range is the whole number of cells in 5 + 0.4 × (soldiers − 1), rounded down: 5, 5, 5, 6, 6 and 7 cells for 1 to 6 soldiers. Sight is one cell more (§10.6). Range head start: when two units come into range of each other, the larger starts its first strike 0.2 s earlier for each soldier of difference.\" Range rings are whole hexagons, and all 195 fights keep their winner, as now on flat ground. On hills the head start stays 0.2 s per soldier instead of changing with the approach speed."
+   ],
+   [
+    "One more cell of range for each soldier: 5 to 10 cells",
+    "Larger units reach much farther (a 6-soldier unit 10 cells against 5). The head start grows to about 0.5 s per soldier, and more of the 195 fights that smaller units win change winner than the 3 that a step of 0.5 cells already changes."
+   ],
+   [
+    "Whole-cell ranges rounded down, no head start",
+    "Units of 1 to 3 soldiers, and of 4 and 5, meet with no head start; only a difference of whole cells gives one. Some fights that a smaller unit wins today change winner; the number is not computed."
+   ]
+  ],
+  "rw": "It keeps your rule that ranges count cells and keeps every fight result of §10.2, by stating the head start as the time it already is."
+ }
+]
