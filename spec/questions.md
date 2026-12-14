@@ -1878,7 +1878,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
 
 ### Q-W2-002: Does water leave the map at its edge?
 
-- Status: open
+- Status: answered
 - Asked: 2026-12-11, task PP3-03a
 - Rules: W-WATER.004
 - GDD says: §3.2: the map is a rectangle of cells whose width and height match setup chooses. §7.1: "Water must have finite volume." "Water never rises above the water level of its source by flowing: a spring, stream, pond or reservoir fills the cells connected to it only up to its own level." "Springs and streams add water at a fixed inflow per second that the map sets." The GDD does not say what lies beyond the edge of the map for water, and it names no place where water leaves the map. A line of task `PP3-01d` in `STATUS.md` asks this file to state it.
@@ -1887,7 +1887,7 @@ The question of this group was raised by the corrections of `spec/A1-automated-b
   2. The edge of the map is open: a prism of water that moves across the edge leaves the map. Effect: water that reaches the edge at any level drains away; a valley open to the edge holds no lake; a stream flows across the map for as long as its source adds water; the generator surrounds every lake with ground to keep it.
   3. The map generator marks outlets, cells at the edge through which water leaves the map, and the rest of the edge is closed. Effect: a stream flows from its source to its outlet and keeps flowing; diverting it toward its outlet or away from it is a matter of earthworks; the generator has one more feature to place and to balance between the shares of the players (§3.2).
 - Recommendation: Option 1. It follows the sentence that a source fills the cells connected to it only up to its own level, and it needs no rule for water that leaves the map. W-WATER.004 is written for it. Option 3 could follow later as a change of this file and of `W7-map-generation.md`.
-- Decision:
+- Decision: 2026-12-14, the owner answered with a design order in `docs/questions-form-rest.html`: natural water enters only at level −1, higher water comes only from pumps, and stored water is limited only by the room a player finds, digs, dams or builds, so no source floods the map (`docs/decisions/2026-12-14-rest-answers.md`, section 3). Task `HX-33` writes the water design, including what happens at the map edge, as GDD wording for the owner's approval.
 
 ### Q-W2-003: Where does the water of a full prism go when soil fills the prism?
 

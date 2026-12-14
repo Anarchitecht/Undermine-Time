@@ -1,6 +1,6 @@
 # Owner's answers to the 62 questions still unanswered (form of 2026-12-13)
 
-The owner answered `docs/questions-form-rest.html` on 2026-12-14. The form said that every card left unchanged counts as the owner's answer unless a note says where the owner stopped. No note says so, so every card counts. 61 questions are answered. `Q-W2-002` is open: the owner gave no option and asked for a new water design instead (section 3).
+The owner answered `docs/questions-form-rest.html` on 2026-12-14. The form said that every card left unchanged counts as the owner's answer unless a note says where the owner stopped. No note says so, so every card counts. All 62 questions are answered. For `Q-W2-002` the owner chose no option and gave a design order for the whole water system instead (section 3).
 
 ## 1. Recommended option, chosen by leaving the card unchanged
 
@@ -45,7 +45,7 @@ Each owner's text is quoted exactly. "Reading" states how the work reads it. Eac
    - The water a player stores is limited only by the room it finds, digs, dams or builds. Stored water released at once gives a flow greater than the springs give.
    - Map setup lets the players choose spring sizes from 1 to 217 cells.
 
-   `HX-33` writes this as GDD wording for approval and answers `Q-W2-002`.
+   This order is the owner's answer to `Q-W2-002`. `HX-33` writes it as GDD wording for approval, including what happens to water at the map edge.
 2. **`HX-34`, market formula.** The owner asked for research on how Uniswap sets prices. The primary source is the Uniswap v2 Core whitepaper (H. Adams, N. Zinsmeister, D. Robinson, March 2020; read 2026-12-14 from https://app.uniswap.org/whitepaper.pdf). It holds these facts:
    - A pool holds reserves of two assets. It allows a trade only if "the product of the reserves cannot decrease".
    - The price at a moment is one reserve divided by the other.

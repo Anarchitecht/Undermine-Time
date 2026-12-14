@@ -84,7 +84,6 @@ Origin: GDD §7.1
 The face neighbours of the prism of a cell at the level z are the prism of that cell at the level z plus 1, the prism of that cell at the level z minus 1, and the prisms at the level z of the neighbouring cells of that cell (W-TERRAIN.021), each only if the terrain holds that prism (W-TERRAIN.007, W-TERRAIN.019). A cell outside the map, and a level below param:terrain.level.min or above param:terrain.level.max, hold no prism, so no water passes the edge of the map, the lowest level or the highest level, and no water leaves the map by a move of W-WATER.014. No result of a rule of this file depends on an order of the face neighbours or of the neighbouring cells.
 
 Origin: GDD §7.1
-Question: Q-W2-002
 
 ### W-WATER.005
 
@@ -633,7 +632,7 @@ A probe, a test parameter file, a test build and a raw value in a name are those
 ## 10. Questions for the owner
 
 - Q-W2-001
-- Q-W2-002 (written for the recommended option)
+- Q-W2-002
 - Q-W2-003
 - Q-W2-004
 - Q-GEN-076
