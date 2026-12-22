@@ -1,0 +1,1569 @@
+# One match on the screen: takes in what the server sends, keeps figures and structures up to
+# date, and turns the player's clicks into commands.
+extends Node3D
+
+const R := preload("res://scripts/rules.gd")
+const Art := preload("res://scripts/art.gd")
+const Terrain := preload("res://scripts/terrain.gd")
+const Cam := preload("res://scripts/camera.gd")
+const Sound := preload("res://scripts/sound.gd")
+const LH := Art.LH
+
+signal ended
+signal saved(bytes: PackedByteArray)
+
+var bridge: Object
+var hud: Node
+var cam: Cam
+var land: Terrain
+var sound: Sound
+var player := 0
+var tick := 0
+var work_ms := 0.0      # time that this script needs for one picture
+var number := 0
+var started := false
+var units := {}         # id -> {v, node, from, to, t, pos, face}
+var blds := {}          # id -> {v, node, key}
+var own := {}           # id -> ints
+var items := {}         # kind -> {id -> ints}
+var things := {}        # "kind:id" -> Node3D
+var me := PackedInt32Array()
+var status := PackedInt32Array([-1, 0, -1, -1, 0, 10, 0])
+var techs: Array = []
+var kinds: Array = []
+var selection: Array[int] = []
+var chosen := 0         # the selected structure, or 0
+var chosen_more: Array[int] = []
+var groups := {}
+var hover := PackedInt32Array()
+var hover_unit := 0
+var hover_bld := 0
+var see := 0
+var view_style := 1     # the style of level views: 1 cut, 2 the level alone, 3 all
+var last_level := -2
+var formation := 0
+var last_alarm := Vector3.ZERO
+var rally_mark: MeshInstance3D
+var ghosts: MultiMeshInstance3D
+var marks: MultiMeshInstance3D
+var rings: MultiMeshInstance3D
+var crowd := {}
+var shots: Array = []
+var bits: Array = []
+var drag_from := Vector2.INF
+var dragging := false
+var press_time := 0.0
+var answers := {}
+var query_id := 0
+var tool := {}
+var held_digits := {}
+var frame_time := 0.1
+var since_frame := 0.0
+var card_dirty := true
+var fallen: Array = []
+var picture_at := 0.0
+var sun: DirectionalLight3D
+var mouse_override := Vector2.INF
+
+
+func setup(b: Object, h: Node) -> void:
+	bridge = b
+	hud = h
+	techs = bridge.techs()
+	kinds = bridge.kinds()
+
+
+func _ready() -> void:
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.035, 0.04, 0.055)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.80, 0.86, 1.0)
+	e.ambient_light_energy = 0.42
+	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.environment = e
+	add_child(env)
+	sun = DirectionalLight3D.new()
+	sun.rotation = Vector3(deg_to_rad(-52), deg_to_rad(-35), 0)
+	sun.light_energy = 0.95
+	sun.light_color = Color(1.0, 0.97, 0.90)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 90.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	add_child(sun)
+	cam = Cam.new()
+	add_child(cam)
+	cam.make_current()
+	land = Terrain.new()
+	land.bridge = bridge
+	add_child(land)
+	sound = Sound.new()
+	add_child(sound)
+	ghosts = _cells_node()
+	marks = _cells_node()
+	rings = _crowd(Art.thing("ring"), false)
+	rings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rally_mark = MeshInstance3D.new()
+	rally_mark.mesh = Art.thing("ring")
+	rally_mark.material_override = Art.material()
+	rally_mark.visible = false
+	rally_mark.scale = Vector3(0.4, 1, 0.4)
+	add_child(rally_mark)
+
+
+func _cells_node() -> MultiMeshInstance3D:
+	var m := MultiMeshInstance3D.new()
+	m.multimesh = MultiMesh.new()
+	m.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	m.multimesh.use_colors = true
+	m.multimesh.mesh = Art.thing("hex")
+	var s := ShaderMaterial.new()
+	s.shader = load("res://shaders/ghost.gdshader")
+	m.material_override = s
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	return m
+
+
+# ---- what arrives ----
+
+func _process(delta: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_step(delta)
+	work_ms = lerpf(work_ms, (Time.get_ticks_usec() - t0) / 1000.0, 0.1)
+
+
+func _step(delta: float) -> void:
+	var m: Dictionary = bridge.poll()
+	if m.has("lobby"):
+		hud.lobby(m.lobby)
+	if m.has("refused"):
+		hud.stop("There is no free seat in this match.")
+	if m.has("lost"):
+		hud.stop("The connection to the server ended.")
+	if m.has("saved"):
+		saved.emit(m.saved)
+	if m.has("welcome"):
+		player = m.welcome
+		number = m.number
+		started = true
+		hud.begin()
+	if not started:
+		return
+	since_frame += delta
+	if m.frames > 0:
+		frame_time = clampf(lerpf(frame_time, since_frame, 0.2), 0.05, 0.25)
+		since_frame = 0.0
+		take(m)
+	for a: Array in m.answers:
+		if answers.has(a[0]):
+			(answers[a[0]] as Callable).call(a[1], a[2])
+			answers.erase(a[0])
+	for e: Array in m.events:
+		event(e[0], e[1])
+	move_units(delta)
+	effects(delta)
+	land.refresh(cam.target)
+	look_under_mouse()
+	digits(delta)
+	draw_tool()
+	draw_marks()
+	picture_at -= delta
+	if picture_at <= 0.0:
+		picture_at = 0.6
+		hud.minimap(bridge.picture(PackedColorArray(Art.COLOURS)), bridge.size())
+	hud.refresh(delta)
+
+
+func take(m: Dictionary) -> void:
+	tick = m.tick
+	if m.whole:
+		for u: int in units:
+			units[u].node.queue_free()
+		for b: int in blds:
+			blds[b].node.queue_free()
+		for t: String in things:
+			things[t].queue_free()
+		units.clear()
+		blds.clear()
+		own.clear()
+		items.clear()
+		things.clear()
+		player = m.player
+		var s: Vector2i = bridge.size()
+		cam.limit = Vector2(s.x, s.y * 0.866)
+		land.reset()
+	var first := units.is_empty()
+	for g: Array in m.gone:
+		gone(g[0], g[1])
+	for c: Array in m.changed:
+		changed(c[0], c[1], c[2])
+	if m.whole and first:
+		for id: int in units:
+			if units[id].v[0] == player:
+				cam.jump(units[id].to)
+				break
+	selection = selection.filter(func(i: int) -> bool: return units.has(i) and units[i].v[0] == player)
+	if chosen != 0 and not blds.has(chosen):
+		chosen = 0
+	chosen_more = chosen_more.filter(func(i: int) -> bool: return blds.has(i))
+	card_dirty = true
+
+
+func table(kind: int) -> Dictionary:
+	if not items.has(kind):
+		items[kind] = {}
+	return items[kind]
+
+
+func changed(kind: int, id: int, v: PackedInt32Array) -> void:
+	match kind:
+		R.It.ME:
+			var before := me
+			me = v
+			if before.size() > 14 and (before[13] != v[13] or before[14] != v[14]):
+				hud.techs_changed()
+		R.It.UNIT:
+			unit(id, v)
+		R.It.BUILDING:
+			building(id, v)
+		R.It.OWN:
+			own[id] = v
+			if blds.has(id):
+				building(id, blds[id].v)
+		R.It.STATUS:
+			status = v
+			land.mat.set_shader_parameter("tear", 1.0 if v[2] >= 0 else 0.0)
+		_:
+			table(kind)[id] = v
+			thing(kind, id, v)
+
+
+func gone(kind: int, id: int) -> void:
+	match kind:
+		R.It.UNIT:
+			if units.has(id):
+				units[id].node.queue_free()
+				units.erase(id)
+		R.It.BUILDING:
+			if blds.has(id):
+				blds[id].node.queue_free()
+				blds.erase(id)
+		R.It.OWN:
+			own.erase(id)
+		_:
+			table(kind).erase(id)
+			var key := "%d:%d" % [kind, id]
+			if things.has(key):
+				things[key].queue_free()
+				things.erase(key)
+
+
+func has(t: int) -> bool:
+	if me.size() < 15:
+		return false
+	return (me[13] >> t & 1) == 1 if t < 32 else (me[14] >> (t - 32) & 1) == 1
+
+
+func stock() -> PackedInt32Array:
+	return me.slice(0, 5) if me.size() > 5 else PackedInt32Array([0, 0, 0, 0, 0])
+
+
+# ---- units ----
+
+func place(cell: int, f: int) -> Vector3:
+	return bridge.place(cell, f)
+
+
+func unit(id: int, v: PackedInt32Array) -> void:
+	var fl := v[12]
+	var to: Vector3
+	if fl & R.FLIES:
+		to = Vector3(v[14] / 1000.0, v[16] * LH, v[15] / 1000.0 * 0.866 + 0.14)
+	else:
+		to = place(v[6], v[7])
+		if v[8] >= 0:
+			to = to.lerp(place(v[8], v[9]), v[10] / 1000.0)
+		elif fl & R.CLIMBS:
+			to.y += v[10] / 100.0 * 1.6
+		elif v[7] != 16:
+			# Units that share a cell stand side by side.
+			to += Vector3(((id * 37) % 11 - 5) * 0.045, 0, ((id * 53) % 11 - 5) * 0.045)
+	var n := [v[2], v[3], v[4]]
+	var key := "%d|%s|%d|%d" % [v[1], n, v[0], v[18] if fl & R.CARRIES else -1]
+	if not units.has(id):
+		var node := Node3D.new()
+		add_child(node)
+		node.position = to
+		units[id] = {v = v, node = node, from = to, to = to, t = 0.0, face = 0.0, key = "", fly = null, pose = Color.BLACK}
+	var u: Dictionary = units[id]
+	if u.key != key:
+		u.key = key
+		if not crowd.has(key):
+			crowd[key] = _crowd(Art.figure(v[1], n, v[0], v[18] if fl & R.CARRIES else -1), true)
+	if u.to.distance_to(to) > 6.0:
+		u.node.position = to
+	u.from = u.node.position
+	u.to = to
+	u.t = 0.0
+	u.v = v
+	if fl & R.FLIES and u.fly == null:
+		u.fly = MeshInstance3D.new()
+		u.fly.mesh = Art.glider(v[0], maxi(1, v[2] + v[3] + v[4]))
+		u.fly.material_override = Art.material()
+		u.node.add_child(u.fly)
+		u.fly.position.y = 0.9 + 0.2 * (v[2] + v[3] + v[4])
+	elif not (fl & R.FLIES) and u.fly != null:
+		u.fly.queue_free()
+		u.fly = null
+	var way: Vector3 = to - u.from
+	if fl & R.FLIES:
+		u.face = [PI * 0.5, 0.0, -PI * 0.5, PI][v[17]]
+		if u.fly != null:
+			u.fly.rotation.y = -PI * 0.5
+	elif Vector2(way.x, way.z).length() > 0.02:
+		u.face = atan2(way.x, way.z)
+	elif v[13] != 0:
+		var p := where(v[13])
+		if p != Vector3.INF:
+			u.face = atan2(p.x - to.x, p.z - to.z)
+	var act := 0
+	if fl & R.CLIMBS or fl & R.LADDER:
+		act = 4
+	elif fl & R.FIGHTS:
+		act = 2
+	elif fl & R.WORKS:
+		act = 1
+	elif fl & R.CARRIES:
+		act = 3
+	var walk := 0.55 if v[8] >= 0 else 0.0
+	if fl & R.FLIES:
+		act = 4
+	var solid := 0.35 if fl & R.CLOAKED else 1.0
+	u.pose = Color(fmod(id * 1.7, 100.0), walk, act + (10 if fl & R.FROZEN else 0), solid)
+
+
+# Draws every figure with the same mesh in one step.
+func _crowd(mesh: Mesh, moves: bool) -> MultiMeshInstance3D:
+	var m := MultiMeshInstance3D.new()
+	m.multimesh = MultiMesh.new()
+	m.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	m.multimesh.use_custom_data = moves
+	m.multimesh.mesh = mesh
+	m.multimesh.custom_aabb = AABB(Vector3(-50, -20, -50), Vector3(400, 60, 400))
+	m.material_override = Art.figure_material() if moves else Art.material()
+	add_child(m)
+	return m
+
+
+func where(id: int) -> Vector3:
+	if units.has(id):
+		return units[id].node.position
+	if blds.has(id):
+		return blds[id].node.position
+	return Vector3.INF
+
+
+func shown(u: Dictionary) -> bool:
+	var v: PackedInt32Array = u.v
+	if v[12] & R.HIDDEN:
+		return false
+	if land.style == 0:
+		return true
+	var y: float = u.node.position.y
+	var top := (land.high() + 1) * LH
+	if land.style == 3:
+		return true
+	if y > top + 0.1:
+		return false
+	return land.style == 1 or land.mask >> clampi(int(y / LH + 0.1), 0, 14) & 1 == 1
+
+
+func move_units(delta: float) -> void:
+	var lists := {}
+	var spots := []
+	for id: int in units:
+		var u: Dictionary = units[id]
+		u.t += delta / frame_time
+		var node: Node3D = u.node
+		node.position = (u.from as Vector3).lerp(u.to, minf(u.t, 1.15))
+		node.rotation.y = lerp_angle(node.rotation.y, u.face, 1.0 - exp(-14.0 * delta))
+		node.visible = shown(u)
+		if not node.visible:
+			continue
+		if not lists.has(u.key):
+			lists[u.key] = []
+		lists[u.key].append(u)
+		if selection.has(id):
+			var s: float = 0.38 + 0.045 * (u.v[2] + u.v[3] + u.v[4])
+			spots.append(Transform3D(Basis.IDENTITY.scaled(Vector3(s, 1, s)), node.position + Vector3(0, 0.05, 0)))
+	for key: String in crowd:
+		var mm: MultiMesh = crowd[key].multimesh
+		var list: Array = lists.get(key, [])
+		_room(mm, list.size())
+		for i in list.size():
+			mm.set_instance_transform(i, list[i].node.transform)
+			mm.set_instance_custom_data(i, list[i].pose)
+	_room(rings.multimesh, spots.size())
+	for i in spots.size():
+		rings.multimesh.set_instance_transform(i, spots[i])
+
+
+func _room(mm: MultiMesh, n: int) -> void:
+	if mm.instance_count < n:
+		mm.instance_count = n + 8
+	mm.visible_instance_count = n
+
+
+# ---- structures ----
+
+func middle(cells: PackedInt32Array, base: int) -> Vector3:
+	var p := Vector3.ZERO
+	for c in cells:
+		p += place(c, 0)
+	p /= maxf(1.0, cells.size())
+	p.y = base * LH
+	return p
+
+
+func fort(c: int, seen: Dictionary) -> bool:
+	var b: int = bridge.on(c) if c >= 0 else 0
+	return b != 0 and seen.has(b) and seen[b].v[0] in [R.K.TOWER, R.K.WALL, R.K.GATE, R.K.SLUICE]
+
+
+func building(id: int, v: PackedInt32Array) -> void:
+	var fresh := not blds.has(id)
+	if fresh:
+		var n := MeshInstance3D.new()
+		n.material_override = Art.material()
+		add_child(n)
+		blds[id] = {v = v, node = n, key = "", tube = null}
+	var b: Dictionary = blds[id]
+	b.v = v
+	var cells := v.slice(20)
+	b.node.position = middle(cells, v[3])
+	var part := 1.0
+	var solid := 1.0
+	if v[8] == 0:
+		solid = 0.55
+		part = 0.25
+		if own.has(id):
+			part = clampf(0.15 + own[id][1] * 0.0085, 0.15, 1.0)
+	var links := 0
+	if v[0] in [R.K.WALL, R.K.GATE, R.K.SLUICE]:
+		for d in 6:
+			if fort(bridge.neighbour(v[2], d), blds):
+				links |= 1 << d
+		if fresh:
+			# The neighbours join on to the new piece.
+			for d in 6:
+				var o: int = bridge.on(maxi(0, bridge.neighbour(v[2], d)))
+				if o != id and blds.has(o) and blds[o].v[0] in [R.K.WALL, R.K.GATE, R.K.SLUICE]:
+					_mesh(o)
+	b.links = links
+	_mesh(id)
+	b.node.material_override = Art.material(solid, clampf(1.0 - float(v[6]) / maxf(1.0, v[7]), 0.0, 1.0) if v[8] == 1 else 0.0, part)
+	if v[16] != 0 and b.tube == null and blds.has(v[16]):
+		var t := MeshInstance3D.new()
+		t.mesh = Art.thing("tube")
+		t.material_override = Art.material()
+		add_child(t)
+		b.node.tree_exited.connect(t.queue_free)
+		var a: Vector3 = b.node.position + Vector3(0, 0.35, 0)
+		var c: Vector3 = blds[v[16]].node.position + Vector3(0, 0.35, 0)
+		t.position = a
+		if a.distance_to(c) > 0.1:
+			t.look_at_from_position(a, c, Vector3.UP, true)
+			t.scale = Vector3(1, 1, a.distance_to(c))
+		b.tube = t
+
+
+func _mesh(id: int) -> void:
+	var b: Dictionary = blds[id]
+	var v: PackedInt32Array = b.v
+	var links := 0
+	if v[0] in [R.K.WALL, R.K.GATE, R.K.SLUICE]:
+		for d in 6:
+			if fort(bridge.neighbour(v[2], d), blds):
+				links |= 1 << d
+	var key := "%d|%d|%d|%d|%d|%d|%d|%d" % [v[0], v[1], v[4], links, v[9] / 12, v[13], v[14], v[15]]
+	if key != b.key:
+		b.key = key
+		b.node.mesh = Art.structure(v[0], v[1], maxi(1, v[4]), links, (v[9] / 12) / 5.0, v[13] == 1, v[15] == 1, v[14] == 1)
+
+
+# ---- things that lie on the map ----
+
+func thing(kind: int, id: int, v: PackedInt32Array) -> void:
+	var key := "%d:%d" % [kind, id]
+	var name := ""
+	var at := Vector3.ZERO
+	match kind:
+		R.It.DROP:
+			var best := 0
+			for i in 5:
+				if v[i] > v[best]:
+					best = i
+			name = ["food", "timber", "stone", "metal", "crystal"][best]
+			at = place(id, bridge.cell(id)[1])
+		R.It.RUIN:
+			name = "ruin"
+			at = place(v[6], bridge.cell(v[6])[1])
+		R.It.CHARGE:
+			if v[1] == 1:
+				name = "charge"
+				at = place(v[4], bridge.cell(v[4])[1])
+		R.It.PORTAL:
+			name = "portal"
+			at = place(id, bridge.cell(id)[1])
+		R.It.WORM:
+			name = "worm"
+			at = place(v[0], bridge.cell(v[0])[1])
+		R.It.SCRAP:
+			name = "glider"
+			at = place(id, 16 if bridge.on(id) != 0 else bridge.cell(id)[1]) + Vector3(0, 0.15, 0)
+	if name == "":
+		return
+	if not things.has(key):
+		var n := MeshInstance3D.new()
+		n.mesh = Art.glider(255, v[0]) if name == "glider" else Art.thing(name)
+		n.material_override = Art.material()
+		n.position = at
+		if kind == R.It.PORTAL:
+			n.scale = Vector3(1.4, 1.4, 1.4)
+		add_child(n)
+		things[key] = n
+	elif kind == R.It.WORM:
+		var old: Vector3 = things[key].position
+		if old.distance_to(at) > 0.05:
+			things[key].rotation.y = atan2(at.x - old.x, at.z - old.z)
+		create_tween().tween_property(things[key], "position", at, 0.25)
+	else:
+		things[key].position = at
+	if kind == R.It.RUIN:
+		things[key].scale = Vector3.ONE * (1.8 if v.size() > 9 else 1.0)
+
+
+# ---- events ----
+
+func event(v: PackedInt32Array, text: String) -> void:
+	match v[0]:
+		0:
+			hud.note(text)
+			if "complete" in text:
+				sound.play("done")
+		1:
+			last_alarm = place(v[1], bridge.cell(v[1])[1])
+			hud.alarm(v[1])
+			sound.play("alarm")
+		2:
+			shot(v)
+		3:
+			var p := place(v[1], mini(15, v[2]) if v[2] < 200 else bridge.cell(v[1])[1])
+			burst(p, 46, Color(0.55, 0.5, 0.45), 5.0 + v[3] * 0.02, 0.32)
+			burst(p, 20, Color(1.0, 0.7, 0.25, 0.5), 4.0, 0.22)
+			cam.shake = clampf(1.4 - p.distance_to(cam.target) * 0.03, 0.0, 1.0)
+			sound.at("blast", p, cam)
+		4:
+			var p := place(v[1], bridge.cell(v[1])[1])
+			burst(p, 40, Color(0.62, 0.6, 0.56), 3.2, 0.36)
+			cam.shake = maxf(cam.shake, clampf(0.7 - p.distance_to(cam.target) * 0.03, 0.0, 0.6))
+			sound.at("fall", p, cam)
+		5:
+			var p := place(v[1], bridge.cell(v[1])[1])
+			burst(p + Vector3(0, 0.4, 0), 8, Color(0.7, 0.12, 0.12), 1.6, 0.09)
+			sound.at("death", p, cam)
+		6:
+			var p := place(v[1], bridge.cell(v[1])[1])
+			burst(p, 30, Color(0.5, 0.9, 1.0, 0.5), 4.0, 0.2)
+			sound.at("rewind", p, cam)
+		7:
+			hud.rewinding(v[1], v[2])
+			sound.play("rewind")
+		8:
+			hud.chat(v[1], v[2] == 1, text)
+		9:
+			hud.over()
+
+
+func shot(v: PackedInt32Array) -> void:
+	var a := where(v[1])
+	var b := where(v[2]) if v[2] != 0 else Vector3.INF
+	if a == Vector3.INF:
+		a = place(v[3], bridge.cell(v[3])[1])
+	if b == Vector3.INF:
+		b = place(v[4], bridge.cell(v[4])[1])
+	a += Vector3(0, 0.8, 0)
+	b += Vector3(0, 0.6, 0)
+	var n := MeshInstance3D.new()
+	n.mesh = Art.thing("shot%d" % clampi(v[5], 0, 2))
+	n.material_override = Art.material()
+	n.position = a
+	add_child(n)
+	if Vector2(a.x - b.x, a.z - b.z).length() > 0.1:
+		n.look_at(b, Vector3.UP, true)
+	shots.append({node = n, a = a, b = b, t = 0.0, span = maxf(0.08, v[6] * 0.05), arc = 0.12 * a.distance_to(b) if v[5] == 2 else 0.0})
+	sound.at(["whip", "spell", "arrow"][clampi(v[5], 0, 2)], a, cam)
+
+
+func burst(p: Vector3, n: int, col: Color, speed: float, size: float) -> void:
+	if bits.size() > 500:
+		return
+	for i in n:
+		var m := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3.ONE * size * randf_range(0.4, 1.2)
+		m.mesh = b
+		var s := StandardMaterial3D.new()
+		s.albedo_color = Color(col.r, col.g, col.b).lightened(randf() * 0.2)
+		s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if col.a < 0.9 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		m.material_override = s
+		m.position = p + Vector3(randf() - 0.5, randf() * 0.4, randf() - 0.5) * 0.8
+		add_child(m)
+		bits.append({node = m, v = Vector3(randf_range(-1, 1), randf_range(0.5, 1.9), randf_range(-1, 1)) * speed * 0.6, t = randf_range(0.6, 1.4)})
+
+
+func effects(delta: float) -> void:
+	for s: Dictionary in shots:
+		s.t += delta / s.span
+		var p: Vector3 = (s.a as Vector3).lerp(s.b, minf(s.t, 1.0))
+		p.y += sin(PI * minf(s.t, 1.0)) * s.arc
+		s.node.position = p
+		if s.t >= 1.0:
+			s.node.queue_free()
+	shots = shots.filter(func(s: Dictionary) -> bool: return s.t < 1.0)
+	for b: Dictionary in bits:
+		b.t -= delta
+		b.v.y -= 9.0 * delta
+		b.node.position += b.v * delta
+		b.node.rotate_x(delta * 5.0)
+		b.node.scale = Vector3.ONE * clampf(b.t * 2.0, 0.01, 1.0)
+		if b.t <= 0.0:
+			b.node.queue_free()
+	bits = bits.filter(func(b: Dictionary) -> bool: return b.t > 0.0)
+
+
+# ---- what lies under the mouse ----
+
+func mouse() -> Vector2:
+	return get_viewport().get_mouse_position() if mouse_override == Vector2.INF else mouse_override
+
+
+func ray_at(m: Vector2) -> PackedInt32Array:
+	return bridge.pick(cam.project_ray_origin(m), cam.project_ray_normal(m), land.style, land.mask)
+
+
+func look_under_mouse() -> void:
+	var m := mouse()
+	hover = ray_at(m)
+	hover_unit = unit_at(m)
+	hover_bld = 0
+	if hover.size() == 3:
+		hover_bld = bridge.on(hover[0])
+		if hover_bld == 0:
+			hover_bld = tall_at(m)
+		if hover_bld != 0 and blds.has(hover_bld) and land.style == 1 and blds[hover_bld].v[3] > land.high():
+			hover_bld = 0
+
+
+# A tower or building hides the ground behind it: the nearest one that the ray meets counts.
+func tall_at(m: Vector2) -> int:
+	var o := cam.project_ray_origin(m)
+	var d := cam.project_ray_normal(m)
+	var best := 0
+	var near := 1e9
+	for id: int in blds:
+		var v: PackedInt32Array = blds[id].v
+		var p: Vector3 = blds[id].node.position
+		var r := 1.15 if v[19] > 4 else (0.9 if v[19] > 1 else 0.5)
+		var h := maxf(1, v[4]) * LH + (0.9 if v[15] == 1 else 0.0)
+		# The point of the ray that is nearest to the axis of the structure.
+		var a := Vector2(d.x, d.z)
+		var w := Vector2(p.x - o.x, p.z - o.z)
+		if a.length_squared() < 1e-6:
+			continue
+		var t := w.dot(a) / a.length_squared()
+		if t < near and t > 0 and (w - a * t).length() < r:
+			var y := o.y + d.y * t
+			if y > p.y and y < p.y + h:
+				near = t
+				best = id
+	return best
+
+
+func unit_at(m: Vector2) -> int:
+	var best := 0
+	var near := 1e9
+	for id: int in units:
+		var u: Dictionary = units[id]
+		if not u.node.visible or cam.is_position_behind(u.node.position):
+			continue
+		var men: int = clampi(u.v[2] + u.v[3] + u.v[4], 1, 6)
+		var h: float = Art.HEIGHTS[men if u.v[1] == 1 else 1] * LH * (2.0 if u.v[1] == 3 else 1.0)
+		var a := cam.unproject_position(u.node.position)
+		var b := cam.unproject_position(u.node.position + Vector3(0, h, 0))
+		var d := Geometry2D.get_closest_point_to_segment(m, a, b).distance_to(m)
+		if d < maxf(9.0, a.distance_to(b) * 0.30) and d < near:
+			near = d
+			best = id
+	return best
+
+
+# ---- level views (§18.5) ----
+
+func digits(delta: float) -> void:
+	if held_digits.is_empty():
+		return
+	for k: int in held_digits:
+		held_digits[k] += delta
+	if held_digits.size() > 1 and held_digits.values().min() > 1.0:
+		var mask := 0
+		for k: int in held_digits:
+			mask |= 1 << _level_index(k)
+		land.show_levels(2, mask)
+
+
+func _level_index(digit: int) -> int:
+	return 7 + digit if Input.is_physical_key_pressed(KEY_U) else 7 - digit
+
+
+func show_level(level: int) -> void:
+	# `level` runs from −7 to +7; the surface view is 99.
+	if level == 99:
+		land.show_levels(0, 0x7FFF)
+	else:
+		last_level = level
+		land.show_levels(view_style, 1 << (level + 7))
+	sound.play("click")
+
+
+func level() -> int:
+	return 99 if land.style == 0 else land.high() - 7
+
+
+# ---- commands ----
+
+func act(op: int, a: Array, text := "") -> void:
+	bridge.act(op, PackedInt32Array(a), text)
+
+
+func order(what: int, p1 := 0, p2 := 0, ids: Array[int] = selection) -> void:
+	if ids.is_empty():
+		return
+	var flags := (1 if Input.is_key_pressed(KEY_SHIFT) else 0) | formation << 1
+	act(R.Op.ORDER, [what, flags, p1, p2] + ids)
+
+
+func ask(what: int, a: Array, then: Callable) -> void:
+	query_id += 1
+	answers[query_id] = then
+	bridge.query(query_id, what, PackedInt32Array(a))
+
+
+func picked(test: Callable) -> Array[int]:
+	var out: Array[int] = []
+	for id in selection:
+		if test.call(units[id].v):
+			out.append(id)
+	return out
+
+
+func workers() -> Array[int]:
+	return picked(func(v: PackedInt32Array) -> bool: return v[1] == 0)
+
+
+func soldiers() -> Array[int]:
+	return picked(func(v: PackedInt32Array) -> bool: return v[1] == 1)
+
+
+func spies() -> Array[int]:
+	return picked(func(v: PackedInt32Array) -> bool: return v[1] == 2)
+
+
+func hostile(p: int) -> bool:
+	if p == player:
+		return false
+	var q: PackedInt32Array = table(R.It.PLAYER).get(p, PackedInt32Array())
+	return p > 7 or q.size() < 5 or q[4] == 0
+
+
+# The order that a right click means.
+func smart() -> void:
+	if chosen != 0 and selection.is_empty():
+		if hover.size() == 3 and own.has(chosen):
+			var c := bridge.cell(hover[0]) as PackedInt32Array
+			var source := c[5] > 0 or c[6] > 0 or (c[1] > 0 and c[10 + c[1]] in [2, 3, 4])
+			for b in [chosen] + chosen_more:
+				act(R.Op.RALLY, [b, hover[0] * 17 + hover[1], 1 if source else 0])
+			mark(place(hover[0], hover[1]), Color(0.5, 1, 0.6))
+		return
+	if selection.is_empty():
+		return
+	sound.play("order")
+	var ws := workers()
+	if hover_unit != 0 and units.has(hover_unit) and units[hover_unit].v[0] != player:
+		var v: PackedInt32Array = units[hover_unit].v
+		if hostile(v[0]) or v[1] >= 3 or v[12] & R.CAUGHT:
+			order(R.Do.ATTACK_UNIT, hover_unit)
+			mark(units[hover_unit].node.position, Color(1, 0.3, 0.2))
+			return
+	if hover_bld != 0 and blds.has(hover_bld):
+		var v: PackedInt32Array = blds[hover_bld].v
+		var p: Vector3 = blds[hover_bld].node.position
+		if v[1] != player and hostile(v[1]):
+			order(R.Do.ATTACK_BLD, hover_bld)
+			mark(p, Color(1, 0.3, 0.2))
+			return
+		var rest: Array[int] = selection.duplicate()
+		if not ws.is_empty():
+			var o: PackedInt32Array = own.get(hover_bld, PackedInt32Array())
+			var site := v[8] == 0 or (o.size() > 4 and (o[2] > v[4] or o[3] > v[5] or o[4] != 0))
+			var todo := -1
+			if site:
+				todo = R.Do.BUILD
+			elif v[6] < v[7]:
+				todo = R.Do.REPAIR
+			elif v[0] == R.K.GRANARY:
+				todo = R.Do.FARM
+			elif v[0] == R.K.PUMP:
+				todo = R.Do.CRANK
+			if todo >= 0:
+				order(todo, hover_bld, 0, ws)
+				rest = rest.filter(func(i: int) -> bool: return not ws.has(i))
+				mark(p, Color(0.5, 1, 0.6))
+		if rest.is_empty():
+			return
+		if v[8] == 1 and v[0] in [R.K.TOWER, R.K.HOSPITAL]:
+			order(R.Do.ENTER, hover_bld, 0, rest)
+			mark(p, Color(0.5, 1, 0.6))
+			return
+		if v[0] in [R.K.WALL, R.K.GATE, R.K.TOWER]:
+			order(R.Do.MOVE, v[2] * 17 + 16, 0, rest)
+			mark(p, Color(0.5, 1, 0.6))
+			return
+	if hover.size() != 3:
+		return
+	var cell := hover[0]
+	var c := bridge.cell(cell) as PackedInt32Array
+	var spot := place(cell, hover[1])
+	if not ws.is_empty():
+		var rest: Array[int] = selection.filter(func(i: int) -> bool: return not ws.has(i))
+		var done := true
+		if table(R.It.DROP).has(cell):
+			order(R.Do.PICK, cell, 0, ws)
+		elif _ruin_on(cell) != 0:
+			order(R.Do.RUIN, _ruin_on(cell), 0, ws)
+		elif _job_on(cell) != 0:
+			order(R.Do.JOB, _job_on(cell), 0, ws)
+		elif land.style == 0 and (c[5] > 0 or c[6] > 0 or (c[1] > 0 and c[10 + c[1]] in [2, 3, 4])):
+			order(R.Do.GATHER, cell, -1, ws)
+		elif land.style == 1 and c[11 + land.high()] in [2, 3, 4]:
+			order(R.Do.GATHER, cell, land.high(), ws)
+		elif c[10 + maxi(1, c[1])] == 7 and land.style == 0:
+			order(R.Do.RECYCLE, cell, 0, ws)
+		else:
+			done = false
+		if done:
+			mark(spot, Color(1, 0.9, 0.4))
+			if not rest.is_empty():
+				order(R.Do.MOVE, cell * 17 + hover[1], 0, rest)
+			return
+	order(R.Do.MOVE, cell * 17 + hover[1])
+	mark(spot, Color(0.5, 1, 0.6))
+
+
+func _ruin_on(c: int) -> int:
+	for id: int in table(R.It.RUIN):
+		if (table(R.It.RUIN)[id] as PackedInt32Array).slice(6).has(c):
+			return id
+	return 0
+
+
+func _job_on(c: int) -> int:
+	for id: int in table(R.It.JOB):
+		var v: PackedInt32Array = table(R.It.JOB)[id]
+		for i in range(4, v.size(), 2):
+			if v[i] == c:
+				return id
+	return 0
+
+
+func mark(p: Vector3, col: Color) -> void:
+	var n := MeshInstance3D.new()
+	n.mesh = Art.thing("ring")
+	var s := StandardMaterial3D.new()
+	s.albedo_color = col
+	s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	s.cull_mode = BaseMaterial3D.CULL_DISABLED
+	n.material_override = s
+	n.position = p + Vector3(0, 0.08, 0)
+	n.scale = Vector3(0.9, 1, 0.9)
+	add_child(n)
+	var t := create_tween()
+	t.tween_property(n, "scale", Vector3(0.15, 1, 0.15), 0.35)
+	t.tween_callback(n.queue_free)
+
+
+# ---- selection ----
+
+func choose(ids: Array[int], add := false) -> void:
+	if not add:
+		selection.clear()
+	for i in ids:
+		if not selection.has(i):
+			selection.append(i)
+	if not selection.is_empty():
+		chosen = 0
+		chosen_more.clear()
+		sound.play("select")
+	card_dirty = true
+
+
+func click_at(m: Vector2, twice: bool) -> void:
+	var add := Input.is_key_pressed(KEY_SHIFT)
+	look_under_mouse()
+	if hover_unit != 0 and units[hover_unit].v[0] == player:
+		if twice:
+			var v: PackedInt32Array = units[hover_unit].v
+			var same: Array[int] = []
+			for id: int in units:
+				var w: PackedInt32Array = units[id].v
+				if units[id].node.visible and w.slice(0, 5) == v.slice(0, 5) and _on_screen(units[id].node.position):
+					same.append(id)
+			choose(same, add)
+		elif add and selection.has(hover_unit):
+			selection.erase(hover_unit)
+		else:
+			choose([hover_unit], add)
+		return
+	if not add:
+		selection.clear()
+	hud.inspect(hover_unit)
+	if hover_unit != 0:
+		chosen = 0
+	elif hover_bld != 0 and blds.has(hover_bld):
+		if add and chosen != 0 and blds[hover_bld].v[0] == blds[chosen].v[0]:
+			chosen_more.append(hover_bld)
+		else:
+			chosen = hover_bld
+			chosen_more.clear()
+			if twice and own.has(chosen):
+				for id: int in own:
+					if id != chosen and blds.has(id) and blds[id].v[0] == blds[chosen].v[0] and _on_screen(blds[id].node.position):
+						chosen_more.append(id)
+		sound.play("select")
+	else:
+		chosen = 0
+		chosen_more.clear()
+	card_dirty = true
+
+
+func _on_screen(p: Vector3) -> bool:
+	return not cam.is_position_behind(p) and get_viewport().get_visible_rect().has_point(cam.unproject_position(p))
+
+
+func box(r: Rect2) -> void:
+	var men: Array[int] = []
+	var others: Array[int] = []
+	for id: int in units:
+		var u: Dictionary = units[id]
+		if u.v[0] != player or not u.node.visible or cam.is_position_behind(u.node.position):
+			continue
+		if r.has_point(cam.unproject_position(u.node.position + Vector3(0, 0.4, 0))):
+			if u.v[1] == 1:
+				men.append(id)
+			else:
+				others.append(id)
+	# Soldiers go before workers, so that a box over a battle selects no workers.
+	choose(men if not men.is_empty() else others, Input.is_key_pressed(KEY_SHIFT))
+	if men.is_empty() and others.is_empty() and not Input.is_key_pressed(KEY_SHIFT):
+		chosen = 0
+		chosen_more.clear()
+
+
+func group_key(i: int, assign: bool) -> void:
+	if assign:
+		groups[i] = {units = selection.duplicate(), bld = chosen}
+		hud.note("Group %d is set." % (i + 1))
+	elif groups.has(i):
+		var g: Dictionary = groups[i]
+		var ids: Array[int] = []
+		ids.assign((g.units as Array).filter(func(u: int) -> bool: return units.has(u)))
+		var same := ids == selection and not ids.is_empty()
+		choose(ids)
+		if ids.is_empty() and blds.has(g.bld):
+			chosen = g.bld
+			same = true
+		if same:
+			var p := where(ids[0] if not ids.is_empty() else chosen)
+			if p != Vector3.INF:
+				cam.goal = p
+
+
+# ---- tools (§18.9) ----
+
+func start_tool(t: Dictionary) -> void:
+	tool = t
+	tool.points = []
+	tool.asked = -1
+	tool.text = ""
+	tool.good = true
+	if not tool.has("turn"):
+		tool.turn = 0
+	card_dirty = true
+
+
+func end_tool() -> void:
+	tool = {}
+	ghosts.multimesh.instance_count = 0
+	card_dirty = true
+
+
+func show_cells(node: MultiMeshInstance3D, list: Array) -> void:
+	# Each entry: cell, level index of the lowest prism, height in levels, colour.
+	var mm := node.multimesh
+	if mm.instance_count != list.size():
+		mm.instance_count = list.size()
+	for i in list.size():
+		var e: Array = list[i]
+		var p := place(e[0], 0)
+		p.y = e[1] * LH + 0.02
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3(0.98, maxf(0.06, e[2] * LH), 0.98)), p))
+		mm.set_instance_color(i, e[3])
+
+
+func prisms_cells(prisms: Dictionary, col: Color, out: Array) -> void:
+	for c: int in prisms:
+		var m: int = prisms[c]
+		var l := 0
+		while l < 15:
+			if m >> l & 1:
+				var a := l
+				while l < 15 and m >> l & 1:
+					l += 1
+				out.append([c, a, l - a, col])
+			else:
+				l += 1
+
+
+func count(prisms: Dictionary) -> int:
+	var n := 0
+	for c: int in prisms:
+		var m: int = prisms[c]
+		while m:
+			n += m & 1
+			m >>= 1
+	return n
+
+
+func draw_marks() -> void:
+	var list := []
+	for id: int in table(R.It.JOB):
+		var v: PackedInt32Array = table(R.It.JOB)[id]
+		var col := Color(0.35, 0.65, 1.0, 0.45) if v[0] == 1 else Color(1.0, 0.85, 0.25, 0.45)
+		var d := {}
+		for i in range(4, v.size() - 1, 2):
+			d[v[i]] = v[i + 1]
+		prisms_cells(d, col, list)
+	for id: int in table(R.It.CHARGE):
+		var v: PackedInt32Array = table(R.It.CHARGE)[id]
+		var d := {}
+		for i in range(6, v.size() - 1, 2):
+			d[v[i]] = v[i + 1]
+		prisms_cells(d, Color(1.0, 0.25, 0.2, 0.7 if v[1] == 1 else 0.4), list)
+	if list.size() > 1500:
+		list = list.slice(0, 1500)
+	show_cells(marks, list)
+	rally_mark.visible = false
+	if chosen != 0 and own.has(chosen) and own[chosen][6] >= 0:
+		var n: int = own[chosen][6]
+		rally_mark.position = place(n / 17, n % 17) + Vector3(0, 0.1, 0)
+		rally_mark.visible = true
+
+
+func draw_tool() -> void:
+	if tool.is_empty():
+		return
+	var list := []
+	var good := Color(0.4, 1.0, 0.5, 0.8)
+	var bad := Color(1.0, 0.25, 0.2, 0.8)
+	var on := hover.size() == 3
+	match tool.kind:
+		"place":
+			if on:
+				var f := -1
+				if land.style == 1 and hover[1] <= land.high():
+					f = hover[1]
+				var key: int = hover[0] * 6 + tool.turn + 1000000 * (f + 1)
+				if tool.asked != key:
+					tool.asked = key
+					ask(0, [tool.what, hover[0], tool.turn, f], func(v: PackedInt32Array, t: String) -> void:
+						if not tool.is_empty() and tool.kind == "place":
+							tool.good = t == ""
+							tool.text = t
+							tool.base = v[0] if v.size() > 0 else -1)
+				tool.level = f
+				var h: int = tool.h if tool.what in [R.K.TOWER, R.K.GATE] else kinds[tool.what][3]
+				for c: int in bridge.footprint(tool.what, hover[0], tool.turn):
+					var b: int = f if f >= 0 else bridge.cell(c)[1]
+					list.append([c, b, h, good if tool.good else bad])
+		"wall":
+			var pts: Array = tool.points.duplicate()
+			if on:
+				pts.append([hover[0], 1])
+			var cost := [0, 0, 0, 0]
+			var seen := {}
+			for i in pts.size():
+				if pts[i][1] > 0 and bridge.on(pts[i][0]) == 0:
+					var gate: bool = pts[i][1] == 2 or (i == pts.size() - 1 and on and Input.is_physical_key_pressed(KEY_G))
+					var h: int = tool.h if gate else tool.th
+					var cells: PackedInt32Array = bridge.footprint(R.K.GATE if gate else R.K.TOWER, pts[i][0], 0)
+					for c in cells:
+						seen[c] = true
+						list.append([c, bridge.cell(c)[1], h, Color(1.0, 0.8, 0.3, 0.8) if gate else good])
+					var k: PackedInt32Array = bridge.tower_cost(h)
+					for r in 4:
+						cost[r] += k[r]
+			for i in range(1, pts.size()):
+				for c: int in bridge.line(pts[i - 1][0], pts[i][0]):
+					if seen.has(c) or bridge.on(c) != 0:
+						continue
+					seen[c] = true
+					var t: int = bridge.cell(c)[1]
+					list.append([c, t - tool.depth, tool.h + tool.depth, Color(0.75, 0.9, 1.0, 0.7)])
+					var k: PackedInt32Array = bridge.wall_cost(tool.h, tool.depth)
+					for r in 4:
+						cost[r] += k[r]
+			tool.text = "Wall height %d, depth %d, towers %d. Cost: %s" % [tool.h, tool.depth, tool.th, R.cost_text(cost)]
+		"tunnel":
+			if on:
+				var p := tunnel(tool.points + [[hover[0], tunnel_level()]])
+				tool.good = p.ok
+				prisms_cells(p.prisms, Color(1.0, 0.85, 0.3, 0.7) if p.ok else bad, list)
+				tool.text = "Tunnel %d wide, %d high, next point at level %d: %d prisms.%s" % [tool.w, tool.h, tunnel_level() - 7, count(p.prisms), "" if p.ok else " The slope is too steep."]
+		"dig", "fill":
+			var d := volume()
+			prisms_cells(d, Color(1.0, 0.85, 0.3, 0.7) if tool.kind == "dig" else Color(0.4, 0.7, 1.0, 0.7), list)
+			var word := "deep" if tool.kind == "dig" else "high"
+			tool.text = "%d cells, %d levels %s: %d prisms. The wheel changes the levels." % [d.size(), tool.deep, word, count(d)]
+		"charge":
+			if on:
+				var d := charge_prisms(hover[0], charge_base())
+				var n := count(d)
+				var full: bool = n <= tool.room
+				prisms_cells(d, Color(1.0, 0.35, 0.25, 0.8) if full else Color(0.6, 0.1, 0.1, 0.8), list)
+				tool.text = "\"%s\": %d of %d prisms of explosive. R turns it, the wheel moves it up or down." % [tool.name, n, tool.room]
+		"target":
+			if on:
+				var r: int = tool.get("radius", 0)
+				for c: int in bridge.disc(hover[0], r):
+					list.append([c, bridge.cell(c)[1] if land.style == 0 else hover[1], 0.1, tool.get("col", Color(0.6, 1.0, 1.0, 0.9))])
+	if list.size() > 1500:
+		list = list.slice(0, 1500)
+	show_cells(ghosts, list)
+
+
+func tunnel_level() -> int:
+	# The floor of the next point: the cut level, or the surface for the first point.
+	if land.style != 0:
+		return land.high()
+	if tool.points.is_empty():
+		return bridge.cell(hover[0])[1]
+	return clampi(tool.floor, 0, 14)
+
+
+func tunnel(points: Array) -> Dictionary:
+	var out := {}
+	var ok := true
+	for i in range(1, points.size()):
+		var a: Array = points[i - 1]
+		var b: Array = points[i]
+		var cells: PackedInt32Array = bridge.line(a[0], b[0])
+		var n := cells.size() - 1
+		if n < absi(b[1] - a[1]):
+			ok = false
+		for j in cells.size():
+			var f := int(round(lerpf(a[1], b[1], float(j) / maxf(1.0, n))))
+			var g := int(round(lerpf(a[1], b[1], float(mini(n, j + 1)) / maxf(1.0, n))))
+			var h: int = tool.h + absi(f - g)
+			f = mini(f, g)
+			for c: int in _broad(cells, j, tool.w):
+				var x := bridge.cell(c) as PackedInt32Array
+				var m := 0
+				for l in range(maxi(0, f), mini(15, f + h)):
+					if l < x[1]:
+						m |= 1 << l
+				if m:
+					out[c] = out.get(c, 0) | m
+	return {prisms = out, ok = ok}
+
+
+func _broad(cells: PackedInt32Array, j: int, w: int) -> Array:
+	var out := [cells[j]]
+	if w >= 3:
+		return Array(bridge.disc(cells[j], w / 2))
+	if w == 2:
+		var next := cells[mini(j + 1, cells.size() - 1)]
+		if next == cells[j] and j > 0:
+			next = cells[j - 1]
+		for d in 6:
+			if bridge.neighbour(cells[j], d) == next:
+				var s: int = bridge.neighbour(cells[j], d + 2)
+				if s >= 0:
+					out.append(s)
+	return out
+
+
+func volume() -> Dictionary:
+	var out := {}
+	if hover.size() != 3 and tool.points.size() < 2:
+		return out
+	var a: int = tool.points[0] if tool.points.size() > 0 else hover[2]
+	var b: int = tool.points[1] if tool.points.size() > 1 else hover[2]
+	var p := place(a, 0)
+	var q := place(b, 0)
+	var r := Rect2(Vector2(p.x, p.z), Vector2.ZERO).expand(Vector2(q.x, q.z)).grow(0.05)
+	var s: Vector2i = bridge.size()
+	var start: int = bridge.cell(a)[1]
+	for y in range(int(r.position.y / 0.866) - 1, int(r.end.y / 0.866) + 2):
+		for x in range(int(r.position.x) - 1, int(r.end.x) + 2):
+			if x < 0 or y < 0 or x >= s.x or y >= s.y:
+				continue
+			var c := y * s.x + x
+			var m := place(c, 0)
+			if not r.has_point(Vector2(m.x, m.z)):
+				continue
+			var k := bridge.cell(c) as PackedInt32Array
+			var bits_ := 0
+			if tool.kind == "dig":
+				var top: int = start if land.style == 0 else land.high() + 1
+				var low := maxi(0, top - tool.deep)
+				var high := 15 if land.style == 0 else top
+				for l in range(low, high):
+					if k[11 + l] != 0:
+						bits_ |= 1 << l
+			else:
+				var low: int = start if land.style == 0 else maxi(0, land.high() + 1 - tool.deep)
+				var high := mini(15, low + tool.deep) if land.style == 0 else land.high() + 1
+				for l in range(low if land.style != 0 else mini(low, k[1]), high):
+					if k[11 + l] == 0:
+						bits_ |= 1 << l
+			if bits_:
+				out[c] = bits_
+			if out.size() > 600:
+				return out
+	return out
+
+
+func charge_base() -> int:
+	# The level index at which level 0 of the design lies: the highest solid prism, or the cut.
+	return (hover[1] - 1 if land.style == 0 else land.high()) + tool.up
+
+
+func charge_prisms(cell: int, base: int) -> Dictionary:
+	var out := {}
+	var o: Vector2i = bridge.axial(cell)
+	for p: Array in tool.shape:
+		var t: Vector2i = bridge.turned(Vector2i(p[0], p[1]), tool.turn)
+		var c: int = bridge.of_axial(o + t)
+		var l: int = base + p[2]
+		if c >= 0 and l >= 0 and l < 15:
+			out[c] = out.get(c, 0) | 1 << l
+	return out
+
+
+func flat_prisms(d: Dictionary) -> Array:
+	var out := []
+	for c: int in d:
+		out.append(c)
+		out.append(d[c])
+	return out
+
+
+# A left click while a tool is in the hand.
+func use_tool(twice: bool) -> void:
+	if hover.size() != 3 and tool.kind not in ["dig", "fill"]:
+		return
+	var keep := Input.is_key_pressed(KEY_SHIFT)
+	match tool.kind:
+		"place":
+			if not tool.good:
+				hud.note(tool.text)
+				sound.play("no")
+				return
+			act(R.Op.PLACE, [tool.what, hover[0], tool.turn, tool.level, tool.h] + workers())
+			sound.play("place")
+			tool.asked = -1
+			if not keep:
+				end_tool()
+		"wall":
+			var gate := Input.is_physical_key_pressed(KEY_G)
+			if tool.points.size() > 2 and hover[0] == tool.points[0][0]:
+				finish_wall(true)
+				return
+			if not twice:
+				var kind := 2 if gate else (0 if Input.is_key_pressed(KEY_CTRL) else 1)
+				tool.points.append([hover[0], kind])
+				sound.play("click")
+			else:
+				finish_wall(false)
+		"tunnel":
+			if twice:
+				finish_tunnel()
+			else:
+				tool.points.append([hover[0], tunnel_level()])
+				sound.play("click")
+		"dig", "fill":
+			if tool.points.size() == 2:
+				var d := volume()
+				if not d.is_empty():
+					act(R.Op.JOB, [1 if tool.kind == "fill" else 0, 1 if tool.mine else 0, -1, d.size()] + flat_prisms(d) + workers())
+					sound.play("place")
+				var deep: int = tool.deep
+				var mine: bool = tool.mine
+				if keep:
+					start_tool({kind = tool.kind, deep = deep, mine = mine})
+				else:
+					end_tool()
+		"charge":
+			var d := charge_prisms(hover[0], charge_base())
+			if count(d) > tool.room:
+				hud.note("The charge holds more prisms than the spy has explosive for.")
+				sound.play("no")
+				return
+			if tool.warp and not tool.has("spot"):
+				tool.spot = flat_prisms(d)
+				var t := tool
+				hud.note("Choose where the soil of the warp explosion falls.")
+				start_tool({kind = "target", col = Color(0.8, 0.5, 1.0, 0.9), radius = 2, text = "", then = func() -> void:
+					act(R.Op.CHARGE, [t.spy, t.mode, t.secs, hover[0], 0, t.spot.size() / 2] + t.spot)})
+				return
+			act(R.Op.CHARGE, [tool.spy, tool.mode, tool.secs, -1, 1 if keep else 0, d.size()] + flat_prisms(d))
+			sound.play("place")
+			if keep:
+				tool.room -= count(d)
+			else:
+				end_tool()
+		"target":
+			var then: Callable = tool.then
+			var again: bool = tool.get("again", false) and keep
+			if not again:
+				end_tool()
+			then.call()
+			sound.play("order")
+
+
+func finish_wall(closed: bool) -> void:
+	if tool.points.size() < 1:
+		end_tool()
+		return
+	var a := [tool.h, tool.depth, tool.th, 1 if closed else 0, tool.points.size()]
+	for p: Array in tool.points:
+		a.append_array(p)
+	act(R.Op.WALL, a + workers())
+	sound.play("place")
+	end_tool()
+
+
+func finish_tunnel() -> void:
+	if tool.points.size() > 1:
+		var p := tunnel(tool.points)
+		if p.ok and not p.prisms.is_empty():
+			act(R.Op.JOB, [0, 1 if tool.mine else 0, -1, p.prisms.size()] + flat_prisms(p.prisms) + workers())
+			sound.play("place")
+		else:
+			hud.note("The tunnel climbs more than 1 level in a cell.")
+	end_tool()
+
+
+func wheel(steps: int) -> void:
+	var t: String = tool.get("kind", "")
+	if t == "wall":
+		if Input.is_key_pressed(KEY_CTRL):
+			tool.depth = clampi(tool.depth + steps, 0, 7)
+		elif Input.is_key_pressed(KEY_SHIFT):
+			tool.th = clampi(tool.th + steps, 1, 40)
+		else:
+			tool.h = clampi(tool.h + steps, 1, 20)
+	elif t == "place" and tool.what in [R.K.TOWER, R.K.GATE]:
+		tool.h = clampi(tool.h + steps, 1, 40 if tool.what == R.K.TOWER else 3)
+	elif t == "tunnel" and land.style == 0:
+		tool.floor = clampi(tool.floor + steps, 0, 14)
+	elif t in ["dig", "fill"]:
+		tool.deep = clampi(tool.deep + steps, 1, 14)
+	elif t == "charge":
+		tool.up = clampi(tool.up + steps, -14, 14)
+	else:
+		cam.zoom(steps)
+	card_dirty = true
+
+
+# ---- keys and mouse ----
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not started:
+		return
+	if e is InputEventMouseButton:
+		button(e)
+	elif e is InputEventMouseMotion:
+		if e.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+			if Input.is_key_pressed(KEY_CTRL):
+				cam.pan(-e.relative * cam.goal_dist * 0.0014)
+			else:
+				cam.drag(e.relative)
+		if drag_from != Vector2.INF and drag_from.distance_to(e.position) > 6.0:
+			dragging = true
+		hud.rubber(Rect2(drag_from, e.position - drag_from).abs() if dragging and tool.is_empty() else Rect2())
+	elif e is InputEventKey:
+		if e.pressed and not e.echo:
+			key(e)
+		elif not e.pressed:
+			var d: int = e.physical_keycode - KEY_0
+			held_digits.erase(d)
+
+
+func button(e: InputEventMouseButton) -> void:
+	match e.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			if e.pressed:
+				wheel(1)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			if e.pressed:
+				wheel(-1)
+		MOUSE_BUTTON_RIGHT:
+			if not e.pressed:
+				return
+			if not tool.is_empty():
+				if tool.kind == "wall" and tool.points.size() > 1:
+					finish_wall(false)
+				elif tool.kind == "tunnel" and tool.points.size() > 1:
+					finish_tunnel()
+				else:
+					end_tool()
+				return
+			look_under_mouse()
+			smart()
+		MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				drag_from = e.position
+				dragging = false
+				if not tool.is_empty():
+					look_under_mouse()
+					if tool.kind in ["dig", "fill"] and tool.points.size() < 2:
+						if hover.size() == 3:
+							tool.points = [hover[2]]
+					else:
+						use_tool(e.double_click)
+				elif e.double_click:
+					click_at(e.position, true)
+					drag_from = Vector2.INF
+			else:
+				if not tool.is_empty():
+					if tool.kind in ["dig", "fill"] and tool.points.size() == 1 and hover.size() == 3:
+						tool.points.append(hover[2])
+						tool.fixed = true
+				elif drag_from != Vector2.INF:
+					if dragging:
+						box(Rect2(drag_from, e.position - drag_from).abs())
+					else:
+						click_at(e.position, false)
+				drag_from = Vector2.INF
+				dragging = false
+				hud.rubber(Rect2())
+
+
+func key(e: InputEventKey) -> void:
+	var k := e.physical_keycode
+	if k >= KEY_1 and k <= KEY_7:
+		held_digits[k - KEY_0] = 0.0
+		show_level(_level_index(k - KEY_0) - 7)
+		return
+	if k == KEY_0:
+		show_level(99)
+		return
+	if k >= KEY_F1 and k <= KEY_F8:
+		group_key(k - KEY_F1, e.ctrl_pressed)
+		return
+	if not tool.is_empty():
+		match k:
+			KEY_ESCAPE:
+				end_tool()
+				return
+			KEY_ENTER, KEY_KP_ENTER:
+				if tool.kind == "wall":
+					finish_wall(false)
+				elif tool.kind == "tunnel":
+					finish_tunnel()
+				return
+			KEY_BACKSPACE:
+				tool.points.pop_back()
+				return
+			KEY_R:
+				tool.turn = (tool.turn + 1) % 6
+				tool.asked = -1
+				return
+			KEY_BRACKETLEFT, KEY_BRACKETRIGHT:
+				if tool.kind == "tunnel":
+					tool.h = clampi(tool.h + (1 if k == KEY_BRACKETRIGHT else -1), 1, 4)
+				return
+			KEY_COMMA, KEY_PERIOD:
+				if tool.kind == "tunnel":
+					tool.w = clampi(tool.w + (1 if k == KEY_PERIOD else -1), 1, 5)
+				return
+			KEY_N:
+				if tool.has("mine"):
+					tool.mine = not tool.mine
+					card_dirty = true
+				return
+	if hud.key(k):
+		return
+	match k:
+		KEY_ESCAPE:
+			if not selection.is_empty() or chosen != 0:
+				selection.clear()
+				chosen = 0
+				card_dirty = true
+			else:
+				hud.pause_menu()
+		KEY_SPACE:
+			if last_alarm != Vector3.ZERO:
+				cam.goal = last_alarm
+		KEY_HOME:
+			go_home()
+		KEY_TAB:
+			see = (see + 1) % 3
+			land.mat.set_shader_parameter("see", see)
+			hud.note("See-through ground: %s." % ["above everything known", "only in sight", "off"][see])
+		KEY_QUOTELEFT:
+			view_style = view_style % 3 + 1
+			if land.style != 0:
+				land.show_levels(view_style, land.mask)
+			hud.note("Level views show %s." % ["", "the cut and what lies below", "the level alone", "every open level"][view_style])
+		KEY_PAGEUP:
+			var l := level()
+			show_level(99 if l == 99 or l >= 7 else l + 1)
+		KEY_PAGEDOWN:
+			var l := level()
+			show_level(-1 if l == 99 else maxi(-7, l - 1))
+
+
+func go_home() -> void:
+	for id: int in blds:
+		if blds[id].v[0] == R.K.CENTER and blds[id].v[1] == player:
+			cam.goal = blds[id].node.position
+			return
+	for id: int in units:
+		if units[id].v[0] == player:
+			cam.goal = units[id].node.position
+			return
+
+
+func idle_worker() -> void:
+	for id: int in units:
+		var v: PackedInt32Array = units[id].v
+		if v[0] == player and v[1] == 0 and v.size() > 19 and v[19] == 0:
+			choose([id])
+			cam.goal = units[id].node.position
+			return
+	hud.note("Every worker has work.")

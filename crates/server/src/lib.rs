@@ -407,7 +407,7 @@ impl Server {
             ask::QUERY => self.query(i, &mut r),
             ask::PACE if self.clients[i].id == 1 => {
                 let people = self.rec.setup.seats.iter().filter(|s| s.ai == 0).count();
-                self.pace = if people <= 1 { r.int().clamp(1, 8) as u32 } else { 1 };
+                self.pace = if people <= 1 { r.int().clamp(1, 64) as u32 } else { 1 };
             }
             ask::SAVE if self.clients[i].id == 1 && self.m.is_some() => {
                 let mut o = Out::new(tell::SAVED);

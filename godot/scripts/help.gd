@@ -1,0 +1,63 @@
+# The short manual, and one line about every structure.
+extends RefCounted
+
+const KINDS := {
+	0: "Makes workers, houses 15 people, stores a little of everything. Your first one decides where you settle.",
+	1: "Soldiers inside shoot further with every level of height. Houses people. Walls join towers.",
+	2: "Stops units. With depth it stops tunnels too.",
+	3: "Lets your own and allied units through. Its height sets how large the units may be.",
+	4: "Makes Melee soldiers, which beat Magic.",
+	5: "Makes Magic soldiers, which beat Ranged.",
+	6: "Makes Ranged soldiers, which beat Melee.",
+	7: "Joins soldiers into units of 2 to 6. Every other structure needs its research first. Carries the university.",
+	8: "Makes spies and researches.",
+	9: "Stores food; farms grow around it.",
+	10: "Stores metal. Miners bring ore here.",
+	11: "Stores stone.",
+	12: "Stores timber; with research its workers plant trees.",
+	13: "Heals the units inside.",
+	14: "Swaps resources at changing prices, and trades with players.",
+	15: "Lifts water from one cell to another.",
+	16: "Opens and closes a channel.",
+	17: "Stores time crystals and allows rewinds. It falls into a ruin that keeps crystals.",
+	18: "Builds and launches gliders from a tower.",
+}
+
+const TEXT := """[b][color=#ffd16b]The aim[/color][/b]
+Destroy what the other teams own. A player without a city center, or without time to build one, is out.
+
+[b][color=#ffd16b]The first ten minutes[/color][/b]
+1. You start with 3 workers. Choose a place with trees, berries and stone near it, click [b]City center[/b] and place it.
+2. Select the city center and order workers. Workers find work by themselves: the window [b]Workers (O)[/b] sets what comes first.
+3. Open [b]Research (N)[/b]: the combining center first, then granary, lumber mill, quarry, mine and one barracks.
+4. Build the combining center within 8 cells of the barracks: a tube joins them by itself, and soldiers can be combined.
+5. Stone and metal come out of the ground. Right click grey or brown outcroppings with a worker, or dig tunnels.
+
+[b][color=#ffd16b]Soldiers[/color][/b]
+Ranged (cyan triangle) beats Melee, Melee (yellow diamond) beats Magic, Magic (magenta circle) beats Ranged. Units of 2 to 6 soldiers mix the types; colour and shape on the chest show the mix. A unit with all three types is a siege brute, which breaks towers.
+
+[b][color=#ffd16b]Under the ground[/color][/b]
+Keys [b]1[/b] to [b]7[/b] cut the ground at level −1 to −7, with [b]U[/b] held at +1 to +7, [b]0[/b] returns to the surface. [b]Page Up[/b] and [b]Page Down[/b] move by one level. The key left of 1 changes the style, [b]Tab[/b] sets where the ground is see-through.
+A structure falls when more than 90 % of the ground under it is gone: dig under a tower, or blow the ground away.
+
+[b][color=#ffd16b]Spies and charges[/color][/b]
+A combining center with a university makes spies; each needs 1 to 4 time crystals. The enemy sees a spy as its own worker. [b]Charges (I)[/b] opens the workshop: draw a shape in three dimensions, level by level, and save it under a name. With a spy selected, choose a design and click the place. Blocks need no research; every other shape needs [b]Shaped charges[/b].
+
+[b][color=#ffd16b]Time[/color][/b]
+A time tower and crystals let you turn the whole match back, 1 crystal for each second.
+
+[b][color=#ffd16b]Mouse and keys[/color][/b]
+Left click or box selects, double click selects all of the same kind, right click gives the natural order, [b]Shift[/b] adds orders.
+Arrow keys, the screen edge or [b]Ctrl[/b] with the middle button move the view, the wheel zooms, the middle button turns it.
+[b]Ctrl[/b] with [b]F1[/b]–[b]F8[/b] sets a group, [b]F1[/b]–[b]F8[/b] selects it, twice jumps there. [b].[/b] finds an idle worker, [b]Space[/b] goes to the last alarm, [b]Home[/b] to your city, [b]Enter[/b] writes a message, [b]F10[/b] pauses.
+The letters on the card at the lower right press its buttons."""
+
+
+static func page() -> Control:
+	var t := RichTextLabel.new()
+	t.bbcode_enabled = true
+	t.text = TEXT
+	t.custom_minimum_size = Vector2(860, 560)
+	t.add_theme_font_size_override("normal_font_size", 15)
+	t.add_theme_font_size_override("bold_font_size", 15)
+	return t

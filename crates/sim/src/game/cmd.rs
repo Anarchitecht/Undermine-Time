@@ -58,6 +58,8 @@ pub mod op {
     pub const BLACK: u8 = 37;
     pub const MODE: u8 = 38;
     pub const FEED: u8 = 39;
+    /// The computer plays the seat (strength 1 to 3), or the person does again (0).
+    pub const AUTO: u8 = 40;
 }
 
 /// The orders of the act `ORDER`.
@@ -682,6 +684,7 @@ impl World {
                     }
                 }
             }
+            op::AUTO => self.players[p as usize].ai = a(0).clamp(0, 3) as u8,
             op::FEED => {
                 if let Some(b) = self.blds.get_mut(&(a(0) as u32)).filter(|b| b.owner == p) {
                     b.feed = a(1) == 1;
