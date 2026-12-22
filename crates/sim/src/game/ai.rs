@@ -218,7 +218,6 @@ impl Mind<'_> {
     /// Places a building at the nearest fitting place around a cell.
     fn place(&mut self, k: BK, at: u32, lo: i32, hi: i32, h: i32) -> bool {
         let w = self.w;
-        let r = if k.is_fort() { 1 } else { 1 };
         for d in lo..=hi {
             let mut ring = Vec::new();
             w.grid.ring(at, d, &mut ring);
@@ -229,14 +228,14 @@ impl Mind<'_> {
                     continue;
                 }
                 // A free way of one cell stays open around every building, and sources stay free.
-                let clear = w.grid.disc(c, r + 1).iter().all(|q| {
+                let clear = w.grid.disc(c, 2).iter().all(|q| {
                     let x = w.map.get(*q);
                     x.bld == 0 && x.forage == 0 && (x.top() == 0 || x.kind(x.top() - 1) < STONE)
                 });
                 let lode = w.lodes.iter().any(|l| {
                     w.grid.dist(l.0, c) < 6 && w.players[self.p as usize].mem.get(l.0).known >> 15 & 1 == 1
                 });
-                let trees = w.grid.disc(c, r).iter().filter(|q| w.map.get(**q).tree > 0).count();
+                let trees = w.grid.disc(c, 1).iter().filter(|q| w.map.get(**q).tree > 0).count();
                 if clear && trees == 0 && (!lode || k == BK::TimeTower) {
                     self.out.push(cmd(op::PLACE, alloc::vec![k as i32, c as i32, 0, -1, h]));
                     return true;
@@ -323,17 +322,19 @@ impl Mind<'_> {
         if self.done(BK::Center).is_none() {
             return;
         }
-        // Farms as large as the workers allow.
+        // Farms as large as the workers allow: one worker farms 7 cells.
+        let hands = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count();
+        let fields = if hands >= 22 && me.stock[FOOD] < 400 { 49 } else { 28 };
         let farms = w
             .blds
             .values()
-            .filter(|b| b.owner == p && b.kind == BK::Granary && b.done && b.farm_want < 28)
+            .filter(|b| b.owner == p && b.kind == BK::Granary && b.done && b.farm_want < fields)
             .map(|b| b.id)
             .next();
         if let Some(g) = farms
             && self.has(Tech::Standard)
         {
-            self.out.push(cmd(op::FARM, alloc::vec![g as i32, 28, 0]));
+            self.out.push(cmd(op::FARM, alloc::vec![g as i32, fields, 0]));
         }
         if w.blds.values().filter(|b| b.owner == p && b.pending()).count() >= 2 {
             return;
@@ -360,7 +361,7 @@ impl Mind<'_> {
         plan.push((BK::Granary, 2));
         plan.push(one(BK::Market));
         if me.ai >= 2 {
-            plan.extend([(BK::MeleeB, 2), (BK::MagicB, 2), (BK::RangedB, 2), one(BK::Hospital)]);
+            plan.extend([(BK::MeleeB, 2), (BK::MagicB, 2), (BK::RangedB, 2), (BK::Granary, 3), one(BK::Hospital)]);
         }
         for (k, n) in plan {
             if self.count(k) >= n {

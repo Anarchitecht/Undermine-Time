@@ -91,3 +91,217 @@ func run_watch() -> void:
 			await wait(0.8)
 			await shot("level%d" % i)
 			g.show_level(99)
+
+
+# A quick look at a settled city.
+func run_look() -> void:
+	await begin(3, 96)
+	main.bridge.pace(60)
+	await wait(8.0)
+	main.bridge.pace(1)
+	main.game.go_home()
+	main.game.cam.goal_dist = 14
+	await wait(1.0)
+	print(R.clock(main.game.status[6]))
+	await shot("look")
+
+
+# ---- a person plays: every tool and order is used through the same functions as with a mouse ----
+
+func point(cell: int, f := -1) -> void:
+	var g: Node = main.game
+	g.cam.jump(g.place(cell, g.bridge.cell(cell)[1]))
+	await wait(0.3)
+	g.mouse_override = g.cam.unproject_position(g.place(cell, f if f >= 0 else g.bridge.cell(cell)[1]))
+	g.look_under_mouse()
+
+
+func click(cell: int, f := -1) -> void:
+	await point(cell, f)
+	main.game.draw_tool()
+	await wait(0.4)
+	if main.game.tool.is_empty():
+		main.game.click_at(main.game.mouse(), false)
+	else:
+		main.game.use_tool(false)
+
+
+func press(slot: int) -> void:
+	main.game.card_dirty = false
+	main.hud._card()
+	main.hud._press(slot)
+
+
+func mine(kind: int) -> Array:
+	var g: Node = main.game
+	return g.blds.keys().filter(func(b: int) -> bool: return g.blds[b].v[0] == kind and g.blds[b].v[1] == g.player)
+
+
+func men(kind: int) -> Array[int]:
+	var g: Node = main.game
+	var out: Array[int] = []
+	for u: int in g.units:
+		if g.units[u].v[0] == g.player and g.units[u].v[1] == kind:
+			out.append(u)
+	return out
+
+
+# The computer builds a city for the person, then the person takes over.
+func run_play() -> void:
+	await begin(3, 80, 2)
+	var g: Node = main.game
+	var h: Node = main.hud
+	main.bridge.pace(64)
+	for i in 25:
+		await wait(1.0)
+		if mine(R.K.TIME_TOWER).size() > 0 and g.blds[mine(R.K.TIME_TOWER)[0]].v[8] == 1:
+			break
+	main.bridge.pace(1)
+	g.act(R.Op.AUTO, [0])
+	await wait(0.6)
+	print(R.clock(g.status[6]), " ", g.stock())
+	g.go_home()
+	var home: int = g.blds[mine(R.K.CENTER)[0]].v[2]
+	# Select workers with a box around everything on the screen.
+	var ws := men(0)
+	g.choose(ws.slice(0, 3))
+	await wait(0.3)
+	await shot("play_workers")
+	check(h.slots[0].text.begins_with("Build"), "the card of workers is shown")
+	# A tower through the build page.
+	press(0)
+	press(6)
+	check(g.tool.get("kind", "") == "place", "the tool for a tower starts")
+	var spot := -1
+	for c: int in g.bridge.disc(home, 13):
+		if g.bridge.dist(c, home) > 5 and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0):
+			spot = c
+			break
+	check(spot >= 0, "a free place exists")
+	await point(spot)
+	check(g.hover.size() == 3 and g.hover[0] == spot, "the ray meets the cell under the mouse")
+	await wait(0.5)
+	await shot("play_tower")
+	var n := mine(R.K.TOWER).size()
+	await click(spot)
+	await wait(0.6)
+	check(mine(R.K.TOWER).size() == n + 1, "the site of the tower stands: " + str(g.tool.get("text", "")))
+	# Dig a tunnel from the surface.
+	g.choose(ws.slice(0, 3))
+	g.start_tool({kind = "tunnel", w = 1, h = 2, floor = 7, mine = true})
+	var far: int = g.bridge.disc(spot, 6)[-1]
+	await click(spot)
+	g.tool.floor = clampi(g.bridge.cell(spot)[1] - 4, 0, 14)
+	await point(far)
+	await wait(0.3)
+	await shot("play_tunnel")
+	await click(far)
+	g.finish_tunnel()
+	await wait(0.6)
+	check(g.table(R.It.JOB).size() > 0, "the tunnel is ordered")
+	h.open("research")
+	await wait(0.4)
+	await shot("play_research")
+	h.open("trade")
+	await wait(0.6)
+	await shot("play_trade")
+	h.open("players")
+	await wait(0.3)
+	h.open("workers")
+	await wait(0.3)
+	await shot("play_windows")
+	h.open("rewind")
+	await wait(0.3)
+	h.close()
+	main.bridge.save()
+	await wait(0.6)
+	check(DirAccess.get_files_at(main.SAVES).size() > 0, "the match is saved")
+	var before: int = g.tick
+	g.act(R.Op.REWIND, [20])
+	await wait(1.5)
+	await shot("play_rewind")
+	check(g.tick < before - 200, "the match went back: update %d, then %d" % [before, g.tick])
+
+
+# Spies, a charge drawn in three dimensions, walls, level views.
+func run_spy() -> void:
+	await begin(3, 80, 2)
+	var g: Node = main.game
+	var h: Node = main.hud
+	main.bridge.pace(64)
+	for i in 40:
+		await wait(1.0)
+		if mine(R.K.COMBINING).size() > 0:
+			g.act(R.Op.UPGRADE, [mine(R.K.COMBINING)[0]])
+			g.act(R.Op.RESEARCH, [R.T.SHAPED])
+			var k: int = mine(R.K.COMBINING)[0]
+			if g.blds[k].v[15] == 1 and men(2).is_empty() and g.own[k][31] == 0:
+				g.act(R.Op.PRODUCE, [k, 2, 1, 0, 0, 1])
+		if not men(2).is_empty() and g.has(R.T.SHAPED):
+			break
+	main.bridge.pace(1)
+	g.act(R.Op.AUTO, [0])
+	await wait(0.6)
+	print(R.clock(g.status[6]), " ", g.stock())
+	check(not men(2).is_empty(), "a spy was made")
+	if men(2).is_empty():
+		return
+	g.go_home()
+	g.choose([men(2)[0]] as Array[int])
+	await wait(0.3)
+	h.open_designer(men(2)[0])
+	await wait(0.3)
+	# Draw a shape: a hook over three levels, and save it.
+	var d: Node = h.designer
+	d.clear()
+	for l in 3:
+		d.level = -l
+		d.painting = 1
+		d.brush = 1
+		d._dab(Vector2i(l * 2, -l))
+	d.painting = 0
+	d.name_box.text = "Hook"
+	d.save()
+	await wait(0.4)
+	await shot("spy_designer")
+	check(FileAccess.get_file_as_string("user://charges.json").contains("Hook"), "the design is saved")
+	d._use()
+	await wait(0.3)
+	check(g.tool.get("kind", "") == "charge", "the charge is in the hand")
+	var home: int = g.blds[mine(R.K.CENTER)[0]].v[2]
+	var spot := -1
+	for c: int in g.bridge.disc(home, 16):
+		if g.bridge.dist(c, home) > 6 and Array(g.bridge.disc(c, 5)).all(func(q: int) -> bool: return g.bridge.on(q) == 0):
+			spot = c
+	check(spot >= 0, "a free place exists")
+	var top: int = g.bridge.cell(spot)[1]
+	await point(spot)
+	await wait(0.3)
+	await shot("spy_place")
+	await click(spot)
+	await wait(0.5)
+	check(g.table(R.It.CHARGE).size() == 1, "the charge is ordered")
+	main.bridge.pace(4)
+	for i in 40:
+		await wait(0.5)
+		if g.bridge.cell(spot)[1] < top:
+			break
+	main.bridge.pace(1)
+	await shot("spy_blast")
+	check(g.bridge.cell(spot)[1] < top, "the ground is gone: level %d, then %d" % [top, g.bridge.cell(spot)[1]])
+	# A ring of walls around the hole.
+	g.choose([] as Array[int])
+	g.start_tool({kind = "wall", h = 2, th = 4, depth = 1})
+	var ring := [spot + 6, spot + 6 + 80 * 6, spot - 80 * 4]
+	for c: int in ring:
+		await click(c)
+	await point(ring[0])
+	g.draw_tool()
+	await shot("spy_wall")
+	g.finish_wall(true)
+	await wait(0.6)
+	print(mine(R.K.WALL).size(), " wall sites")
+	g.show_level(-1)
+	await wait(1.0)
+	await shot("spy_level")
+	g.show_level(99)

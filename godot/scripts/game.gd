@@ -350,6 +350,7 @@ func _crowd(mesh: Mesh, moves: bool) -> MultiMeshInstance3D:
 	m.multimesh = MultiMesh.new()
 	m.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	m.multimesh.use_custom_data = moves
+	m.multimesh.use_colors = moves
 	m.multimesh.mesh = mesh
 	m.multimesh.custom_aabb = AABB(Vector3(-50, -20, -50), Vector3(400, 60, 400))
 	m.material_override = Art.figure_material() if moves else Art.material()
@@ -413,6 +414,9 @@ func move_units(delta: float) -> void:
 func _room(mm: MultiMesh, n: int) -> void:
 	if mm.instance_count < n:
 		mm.instance_count = n + 8
+		if mm.use_colors:
+			for i in n + 8:
+				mm.set_instance_color(i, Color.WHITE)
 	mm.visible_instance_count = n
 
 
@@ -908,6 +912,7 @@ func mark(p: Vector3, col: Color) -> void:
 # ---- selection ----
 
 func choose(ids: Array[int], add := false) -> void:
+	hud.page = "main"
 	if not add:
 		selection.clear()
 	for i in ids:

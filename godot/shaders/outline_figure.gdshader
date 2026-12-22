@@ -12,7 +12,7 @@ void vertex() {
 	seem = vec3(pose.w, 0.0, pose.z > 9.5 ? 0.55 : 0.0);
 #else
 	vec4 pose = vec4(0.0);
-	seem = seem.xyz;
+	seem = look.xyz;
 #endif
 	bend(p, n, int(UV2.x + 0.5), UV.x, pose, TIME);
 	float far = length((MODELVIEW_MATRIX * vec4(p, 1.0)).xyz);

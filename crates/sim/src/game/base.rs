@@ -228,6 +228,10 @@ impl World {
                 }
             }
         }
+        // A wreck in the way is cleared with the site.
+        for c in &b.cells {
+            self.scrap.remove(c);
+        }
         self.blds.insert(id, b);
         Ok(id)
     }

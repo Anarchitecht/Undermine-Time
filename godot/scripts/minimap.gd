@@ -16,7 +16,7 @@ func _ready() -> void:
 
 
 func show_map(bytes: PackedByteArray, s: Vector2i) -> void:
-	if s.x * s.y * 3 != bytes.size():
+	if s.x == 0 or s.x * s.y * 3 != bytes.size():
 		return
 	size_cells = s
 	var img := Image.create_from_data(s.x, s.y, false, Image.FORMAT_RGB8, bytes)
