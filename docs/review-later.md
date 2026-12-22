@@ -1,0 +1,64 @@
+# Questions the session answered, for the owner's review
+
+This file holds every question that was open on 2026-12-22 or came up after it, with the answer that the session chose and that the game follows (`docs/decisions/2026-12-22-playable-game-first.md`). The owner reviews it when the game is playable. An answer is changed by one line to a session: the identifier and the new answer.
+
+## 1. The 45 cards of the approval form
+
+The answer to each card is its first option. The full wording is in `docs/approval-form.html`.
+
+| Question | Answer that the game follows | Options not taken |
+|---|---|---|
+| `Q-GEN-083` | A soldier attacks the enemy whose death saves it the most damage, counted type against type, and never wastes strikes on an enemy already doomed. | none |
+| `HX31a-FLAT` | A cell counts as flat for a farm when a neighbouring cell lies at its own level. | none |
+| `Q-GEN-079` | Digging tools: hexagons, lines for tunnels, and a column template for each building. | The template covers the footprint only |
+| `Q-GEN-065` | A charge takes any shape the digging tools draw, in prisms. | none |
+| `Q-GEN-041` | Each hit flies to its target: a strike time, then a flight time that grows with every cell of distance. | none |
+| `Q-GEN-067` | Warp explosion: the soil falls from a portal above a centre the player picks in their own zone. | none |
+| `Q-GEN-070` | A spy is made with 1 to 4 crystals from the time tower, and that number is its level for life. | Only up to the abilities researched |
+| `Q-U2-003` | Hill speeds: 119 % downhill, 66.1 % uphill, so up and down together average 85 %; the same in water. | none |
+| `Q-U2-007` | Ground never rises: soil is only put on top, and a unit stands on the new top. | none |
+| `Q-U2-008` | Formations: a move order carries a formation the player picks, and every unit gets its own goal cell. | none |
+| `Q-E1-001` | A city center stores enough of each resource to pay for the start of a settlement. | Sum of the start |
+| `Q-E1-004` | Gathering a load of wild food or wild timber takes as long as mining one prism of stone. | none |
+| `Q-E1-007` | One store per resource: all buildings that store it share one pool, and workers drop at the nearest. | none |
+| `Q-E1-009` | A destroyed storing building keeps its share; a third of its food and timber is lost, the rest can be carried off by anyone. | none |
+| `Q-GEN-049` | Automatic assignment: no idle workers, and no worker is taken off work it is doing. | none |
+| `HX31-RANGE` | Unit ranges in whole cells, and the head start of a larger unit. | One more cell of range for each soldier: 5 to 10 cells; Whole-cell ranges rounded down, no head start |
+| `Q-GEN-047` | After a breach, the zone of control pulls back from the hole in a rounded area, and walls inside the ring stop it. | Deeper lobe for a wider breach |
+| `HX31-EDGE` | No building except walls, towers and gates on the outermost ring of map cells; ground beyond the edge counts as dug out. | none |
+| `Q-GEN-042` | Rubble keeps the stone and metal it holds until a worker mines it, wherever it is moved. | Record lost on mining and digging |
+| `HX31-RUINS` | Ruins of a time tower: who may build on them, how long mining them takes, and no other building on them while a crystal is left. | Same limit for the former owner |
+| `HX31-WATERTOWER` | Towers under water: the units inside get out of the water by themselves, and a time tower under water takes no damage but stops working. | none |
+| `Q-W1-001` | Stone and metal outcroppings are 7 cells one level high; a time crystal outcropping is 1 cell one level high. | none |
+| `HX31-COOP` | Three cooperation levels: ally, neutral, enemy; a lowering takes effect after 60 s; allies may build everything in each other's zone. | none |
+| `HX31-PAUSE` | A player with no other person left to play against pauses without limit, as in a match against the computer. | none |
+| `Q-F2-005` | Every rewind shows the 10 s of play before the moment it returns to, then control returns. | none |
+| `Q-N1-004` | After a match ends, the world stops and every player can look at the whole map. | none |
+| `Q-V2-002` | Each of the 15 ground greys stays visibly different from the next, also with its surface pattern. | Keep the stronger pattern |
+| `Q-V2-005` | Water is clear blue-green: the grey ground shows through it, tinted. | none |
+| `HX33-SPRING` | Springs are pools of 1 to 217 cells whose water stands at level −1, and the inflow grows with the size. | Size is area only |
+| `HX33-LEVEL` | No water stands above level −1 unless a pump lifts it; channels, moats and farms beside water still work. | none |
+| `Q-W2-002` | The map edge holds water in, and water is never lost by standing. | The edge drains water above level −1 |
+| `HX33-PUMP` | A pump lifts water only while workers crank it, and a higher lift costs more work. | Same cost at every height |
+| `HX33-FUEL` | A research item lets a pump burn timber instead of being cranked. | A worker feeds the fire |
+| `HX33-STORE` | Water is stored in any room that holds it and released at once for a flood greater than any spring. | none |
+| `HX33-SETUP` | Match setup offers one spring size from 1 to 217 cells, 19 by default. | A smallest and a largest size |
+| `HX34-FORMULA` | The nonplayer market sets its prices by the constant-product rule of Uniswap, in whole numbers. | Keep the exponential formula of §8.8 |
+| `HX34-RESERVES` | The market starts with 2,500 units of each ordinary resource for each player, and its prices never drift back. | The same reserves of 5,000 units in every match |
+| `HX34-EMBARGO` | A destroyed carrier brings a trade embargo by itself, and the embargo with its lock lasts 5 minutes. | The lock lasts 5 minutes, the price factors keep their 10 minutes |
+| `HX34-DISCOUNT` | The raided player buys at half price for 5 minutes, but goods bought at half price sell back only at half. | Half price on purchases, and every sale at the full price |
+| `HX34-INCREASE` | The destroyer and its allies pay 1.5 times per embargo, multiplied, until an ally leaves the alliance. | An ally that leaves the alliance never pays that embargo again |
+| `HX32-MAP36` | Symmetric maps for 3 and 6 players: a hexagon cut into 3 rhombi or 6 triangles. | Keep only the balanced map for 3 and 6 players |
+| `HX32-MAP5` | Symmetric map for 5 players: 5 equal triangles joined in a ring around a rock centre cell. | Flat: 5 of the 6 triangles of a hexagon |
+| `HX32-MAP7` | Symmetric map for 7 players: 7 equal triangles joined in a ring around a rock centre cell. | Flat: 7 equal rectangles in a row |
+| `HX32-MAP8` | Symmetric map for 8 players: 8 equal triangles joined in a ring around a rock centre cell. | Flat: 8 equal rectangles in a row |
+| `HX31-SHAPED` | Shaped charges: a spy research item that lets you draw any charge shape. | Presets also joinable without research; the research adds only cell-by-cell drawing and different heights per part |
+
+## 2. The open questions of `spec/questions.md`
+
+| Question | Answer |
+|---|---|
+| `Q-F1-006` A shift of the random generator below 0 | The build fails (option 1). |
+| `Q-F1-007` Two commands of one player with the same stamp and arrival number | They are applied in the order in which the server received them (option 1). |
+| `Q-F1-008` What a parallel job may write | Only values of the cell that it is going through (option 1). The playable game computes each tick on one thread. |
+| `Q-A1-002` The speed requirement of the server | The server stays at least 20 times faster than real time (option 1). |
