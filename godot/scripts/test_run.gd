@@ -182,7 +182,7 @@ func run_play() -> void:
 	press(6)
 	check(g.tool.get("kind", "") == "place", "the tool for a tower starts")
 	var spot := -1
-	for c: int in g.bridge.disc(home, 13):
+	for c: int in g.bridge.disc(home, 26):
 		if g.bridge.dist(c, home) > 5 and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0):
 			spot = c
 			break
@@ -279,9 +279,10 @@ func run_spy() -> void:
 	check(g.tool.get("kind", "") == "charge", "the charge is in the hand")
 	var home: int = g.blds[mine(R.K.CENTER)[0]].v[2]
 	var spot := -1
-	for c: int in g.bridge.disc(home, 16):
-		if g.bridge.dist(c, home) > 6 and Array(g.bridge.disc(c, 5)).all(func(q: int) -> bool: return g.bridge.on(q) == 0):
+	for c: int in g.bridge.disc(home, 26):
+		if g.bridge.dist(c, home) > 6 and g.bridge.cell(c)[1] > 3 and Array(g.bridge.disc(c, 5)).all(func(q: int) -> bool: return g.bridge.on(q) == 0):
 			spot = c
+			break
 	check(spot >= 0, "a free place exists")
 	var top: int = g.bridge.cell(spot)[1]
 	await point(spot)
@@ -296,6 +297,7 @@ func run_spy() -> void:
 		if g.bridge.cell(spot)[1] < top:
 			break
 	main.bridge.pace(1)
+	print("spy ", g.units[men(2)[0]].v if not men(2).is_empty() else "is dead", "  charges ", g.table(R.It.CHARGE))
 	await shot("spy_blast")
 	check(g.bridge.cell(spot)[1] < top, "the ground is gone: level %d, then %d" % [top, g.bridge.cell(spot)[1]])
 	# A ring of walls around the hole.
@@ -403,6 +405,7 @@ func run_guide() -> void:
 	await wait(1.5)
 	check(g.me[16] == 1 and men(0).size() == 3, "E lands, and 3 workers stand there")
 	check(h.guide_text.text.begins_with("Place a city center"), "the next step is the city center")
+	check(h.slots[0].get_theme_color("font_color") != load("res://scripts/look.gd").BAD, "the first city center is shown as free")
 	await shot("guide_landed")
 	var seen := {}
 	g.act(R.Op.AUTO, [2])

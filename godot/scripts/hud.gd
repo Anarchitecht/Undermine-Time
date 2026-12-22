@@ -523,6 +523,8 @@ func _build_card() -> void:
 		var ok: bool = need < 0 or game.has(need)
 		var h := 5 if k == R.K.TOWER else 1
 		var cost: PackedInt32Array = game.bridge.tower_cost(h) if k in [R.K.TOWER, R.K.GATE] else d[1]
+		if k == R.K.CENTER and not game.blds.values().any(func(b: Dictionary) -> bool: return b.v[0] == R.K.CENTER and b.v[1] == game.player):
+			cost = PackedInt32Array([0, 0, 0, 0])  # Without a city center the next one is free.
 		var tip := "%s\n%s\nCost: %s%s" % [d[0].capitalize(), Help.KINDS[k], R.cost_text(cost), " at height %d" % h if k in [R.K.TOWER, R.K.GATE] else ""]
 		if not ok:
 			tip += "\nNeeds the research item %s." % game.techs[need][0]

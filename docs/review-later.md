@@ -95,4 +95,8 @@ The GDD and the specification leave these points open, or the playable game depa
 | Network | The connection is not encrypted. |
 | Rewind | Crystals that were spent on the rewind but did not exist in the earlier world are not charged. |
 | Ground views | A view of a level shows structures above the cut as outlines. |
-| Computer players | Three strengths. They farm more cells once they have 22 workers. |
+| Computer players | Three strengths. Easy decides something every 4 s and does not attack before minute 15. Medium and hard train spies and blow up structures with block-shaped charges; only hard attacks city centers and time towers with them. Hard also farms intensively. A new match starts against easy. |
+| Waiting items | An item in the queue of a structure that has to wait for housing, soldiers or crystals lets the next item that can start go first. |
+| Eliminated players | The workers and spies of an eliminated player stand still until somebody converts them. |
+| First flight | The view follows the first glider until it lands. W, A, S and D set its direction, E lands. |
+| Next step | A box at the upper right states the next step for a new player. The match menu switches it off. |
