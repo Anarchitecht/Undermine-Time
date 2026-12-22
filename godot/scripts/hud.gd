@@ -144,8 +144,8 @@ func _bottom() -> void:
 	level_label = Look.label("Surface", 14)
 	level_label.tooltip_text = "Keys 1 to 7 cut the ground at level −1 to −7, with U held at +1 to +7; 0 shows the surface."
 	level_label.mouse_filter = Control.MOUSE_FILTER_STOP
-	var down := Look.button("▼", func() -> void: _step(-1), "One level lower (Page Down)", 13)
-	var up := Look.button("▲", func() -> void: _step(1), "One level higher (Page Up)", 13)
+	var down := Look.button("−", func() -> void: _step(-1), "One level lower (Page Down)", 13)
+	var up := Look.button("+", func() -> void: _step(1), "One level higher (Page Up)", 13)
 	var surf := Look.button("Surface", func() -> void: game.show_level(99), "Key 0", 13)
 	var idle := Look.button("Idle worker", func() -> void: game.idle_worker(), "Selects a worker without work (.)", 13)
 	var p := PanelContainer.new()
@@ -636,10 +636,10 @@ func _structure_card() -> void:
 				_put(0, "Farm +7 cells", func() -> void: game.act(R.Op.FARM, [id, o[15] + 7, o[16]]), "2 timber for each cell.", game.has(R.T.STANDARD))
 				_put(1, "Farm −7 cells", func() -> void: game.act(R.Op.FARM, [id, maxi(0, o[15] - 7), o[16]]), "", o[15] > 0)
 				for m in 3:
-					_put(5 + m, (["Standard", "Intensive", "Permaculture"][m]) + (" ✓" if o[16] == m else ""), func() -> void: game.act(R.Op.FARM, [id, o[15], m]), game.techs[R.T.STANDARD + m][1], game.has(R.T.STANDARD + m))
+					_put(5 + m, (["Standard", "Intensive", "Permaculture"][m]) + (" √" if o[16] == m else ""), func() -> void: game.act(R.Op.FARM, [id, o[15], m]), game.techs[R.T.STANDARD + m][1], game.has(R.T.STANDARD + m))
 			R.K.GATE, R.K.SLUICE:
 				for m in 3:
-					_put(m, ["Closed", "Open", "Automatic"][m] + (" ✓" if o[5] == m else ""), func() -> void: game.act(R.Op.GATE, [m] + all), ["", "", "Opens for your own and allied units."][m], k == R.K.GATE or m < 2)
+					_put(m, ["Closed", "Open", "Automatic"][m] + (" √" if o[5] == m else ""), func() -> void: game.act(R.Op.GATE, [m] + all), ["", "", "Opens for your own and allied units."][m], k == R.K.GATE or m < 2)
 			R.K.PUMP:
 				_put(0, "Pump from …", func() -> void: _target("Click the water to pump away.", func() -> void:
 					var from: int = game.hover[0]
@@ -979,7 +979,7 @@ func _mark_techs() -> void:
 		var col := Look.INK
 		if game.has(i):
 			col = Look.GOOD
-			b.text += " ✓"
+			b.text += " √"
 		elif s.now.has(i):
 			col = Look.GOLD
 			b.text += "  %d %%" % s.now[i]
@@ -1102,13 +1102,13 @@ func _workers() -> void:
 		on.toggled.connect(func(_x: bool) -> void:
 			game.act(R.Op.OFF, [off ^ 1 << w])
 			_again("workers"))
-		var up := Look.button("▲", func() -> void:
+		var up := Look.button("Up", func() -> void:
 			if i > 0:
 				order[i] = order[i - 1]
 				order[i - 1] = w
 				game.act(R.Op.PRIORITY, order)
 				_again("workers"))
-		var down := Look.button("▼", func() -> void:
+		var down := Look.button("Down", func() -> void:
 			if i < 6:
 				order[i] = order[i + 1]
 				order[i + 1] = w

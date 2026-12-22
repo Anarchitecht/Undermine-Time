@@ -305,3 +305,64 @@ func run_spy() -> void:
 	await wait(1.0)
 	await shot("spy_level")
 	g.show_level(99)
+
+
+# Two programs in one match: run_host opens it, run_guest joins it over TCP.
+func run_host() -> void:
+	main.hosting = true
+	check(main.bridge.host("Hostess", 1, 72, 10, PackedInt32Array([0, 0, 0, 0]), 24710), "the match is open")
+	main.lobby_page()
+	for i in 40:
+		await wait(0.5)
+		if main.lobby_box.get_child_count() == 2 and main.lobby_box.get_child(1).text.contains("Guest"):
+			break
+	check(main.lobby_box.get_child(1).text.contains("Guest"), "the guest appears on the waiting page")
+	main.bridge.begin()
+	await _online()
+
+
+func run_guest() -> void:
+	main.hosting = false
+	var ok := false
+	for i in 20:
+		await wait(0.5)
+		if main.bridge.join("Guest", "127.0.0.1:24710"):
+			ok = true
+			break
+	check(ok, "the connection stands")
+	main.lobby_page()
+	await _online()
+
+
+func _online() -> void:
+	for i in 40:
+		await wait(0.5)
+		if main.game != null and main.game.status.size() > 6 and main.game.tick > 20:
+			break
+	check(main.game != null and main.game.tick > 20, "the match runs")
+	if main.game == null:
+		return
+	var g: Node = main.game
+	print("seat ", g.player)
+	g.act(R.Op.CHAT, [-1], "hello from %d" % g.player)
+	g.act(R.Op.AUTO, [2])
+	await wait(12.0)
+	print("update ", g.tick, "  units ", men(0).size())
+	check(men(0).size() > 0, "own workers are there")
+	await shot("online_%d" % g.player)
+
+
+# Opens the newest saved match and goes on with it.
+func run_restore() -> void:
+	var files := Array(DirAccess.get_files_at(main.SAVES)).filter(func(f: String) -> bool: return f.ends_with(".match"))
+	files.sort()
+	check(not files.is_empty(), "a saved match exists")
+	main.hosting = true
+	check(main.bridge.restore("Tester", FileAccess.get_file_as_bytes(main.SAVES + "/" + files[-1]), 0), "the match opens: " + str(main.bridge.error))
+	main.play()
+	await wait(4.0)
+	var t: int = main.game.tick
+	await wait(2.0)
+	check(t > 2000 and main.game.tick > t, "it goes on from update %d to %d" % [t, main.game.tick])
+	check(main.game.blds.size() > 5, "%d structures stand" % main.game.blds.size())
+	await shot("restored")

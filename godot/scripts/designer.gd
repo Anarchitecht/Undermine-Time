@@ -60,8 +60,8 @@ func _ready() -> void:
 	level_label = Look.label("", 17)
 	level_label.custom_minimum_size.x = 210
 	var mid := Look.column([
-		Look.row([Look.button("▲ Level up", func() -> void: go(1), "Draws one level higher (wheel up)."),
-			Look.button("▼ Level down", func() -> void: go(-1), "Draws one level lower (wheel down)."), level_label]),
+		Look.row([Look.button("+ Level up", func() -> void: go(1), "Draws one level higher (wheel up)."),
+			Look.button("− Level down", func() -> void: go(-1), "Draws one level lower (wheel down)."), level_label]),
 		board,
 		Look.label("Left button adds prisms, right button removes them. The wheel changes the level.\nThe frame marks the prism you will click on the map. Faint cells belong to the level below.", 13, Look.DIM)])
 	view = SubViewport.new()

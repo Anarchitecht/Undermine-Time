@@ -62,3 +62,37 @@ The answer to each card is its first option. The full wording is in `docs/approv
 | `Q-F1-007` Two commands of one player with the same stamp and arrival number | They are applied in the order in which the server received them (option 1). |
 | `Q-F1-008` What a parallel job may write | Only values of the cell that it is going through (option 1). The playable game computes each tick on one thread. |
 | `Q-A1-002` The speed requirement of the server | The server stays at least 20 times faster than real time (option 1). |
+
+## 3. Choices made while building the game
+
+The GDD and the specification leave these points open, or the playable game departs from them. Each line states what the game does now.
+
+| Topic | What the game does |
+|---|---|
+| Charge shapes | A charge takes any set of prisms on any levels, connected or not. The player draws it level by level and saves it under a name in `user://charges.json`. Ten ready-made shapes are included. |
+| Research for shapes | Block shapes need no research. Every other shape needs the research item Shaped charges. |
+| Balance numbers | Every number in `crates/sim/src/game/tune.rs` that the GDD does not give was chosen for the first playable game. |
+| Gates | A new gate opens and closes by itself (mode Automatic). |
+| Enclosed area | Walls enclose an area only if it covers at most 40 % of the map. |
+| Wall cost | A wall is paid for by the cell. |
+| Mining | A worker carries 30 units of stone or metal in one load, and digs down to known deposits without an order. |
+| Full stores | The part of a load that does not fit is lost. |
+| Barracks tubes | A barracks within 8 cells of a combining center is linked to it without an order. |
+| Captured towers | The tower changes its owner. The former owner can take it back. |
+| Cave-ins | A unit under a cave-in loses half of its hit points. Columns that carry another structure do not sink. Walls stop slides. |
+| Research places | City centers do the research until the first university stands. |
+| Maps | Maps for 3 and for 5 to 8 players are balanced rectangles, not the symmetric maps of section 1. The map for 4 players is mirrored only approximately in odd rows. Sizes run from 40 to 200 cells. |
+| Cooperation levels | Lowering a level takes effect after 60 s. |
+| Sight under the ground | A unit sees the open prisms within its sight radius, counted in steps. |
+| Gliders | A glider turns back at the map edge. A landed glider can only be recycled, or launched again from the top of a tower. |
+| Charge damage | A blast takes 70 % of the hit points of units, and from a structure twice the share of its prisms that was blasted. |
+| Merging in the field | Units merge only within 3 cells of each other. |
+| Pumps | A pump reaches 4 cells. |
+| Intelligence | Facts about other players are recorded from the start and shown after the research. |
+| Embargo | A destroyed carrier brings the embargo without an order. |
+| Saved matches | A saved match holds the setup and every command. Loading computes the match again up to that moment, so a match saved by another version may not load. |
+| Seats | A seat without a person at the start goes to the computer. A seat whose player lost the connection does nothing until that player joins again under the same name. A player can hand the seat to the computer and take it back. |
+| Network | The connection is not encrypted. |
+| Rewind | Crystals that were spent on the rewind but did not exist in the earlier world are not charged. |
+| Ground views | A view of a level shows structures above the cut as outlines. |
+| Computer players | Three strengths. They farm more cells once they have 22 workers. |

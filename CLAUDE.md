@@ -2,6 +2,10 @@
 
 Repository for the video game Undermine Time. `GDD.md` holds the game design document. `PLAN.md` holds the master plan. `STATUS.md` holds the state of every task.
 
+## Current procedure: the playable game comes first
+
+This section replaces the task procedure below until the owner has reviewed the playable game (`docs/decisions/2026-12-22-playable-game-first.md`). A session builds and corrects the game directly, needs no task code and no claim, and does not ask the owner about rules: it takes the best option and records question and answer in `docs/review-later.md`. The rules on Git, writing, numbers 3, 6 and 10 of "Rules of work", and secrets stay in force. `docs/tests-client.md` lists the checks of the client, `tools/export-game.sh` packs the game.
+
 ## Git workflow
 
 - Never open pull requests in this repository.

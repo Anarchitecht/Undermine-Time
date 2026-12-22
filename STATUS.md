@@ -9,6 +9,18 @@ A specification file has five tasks: a writes it, b reviews it against the GDD, 
 A defect found outside a task is added under "Defects outside tasks" and is not corrected by the session that found it.
 
 
+## State of the playable game, 2026-12-22
+
+The game runs from menu to victory against computer players and over the network. The task lines below are suspended, including those "in work" (`docs/decisions/2026-12-22-playable-game-first.md`).
+
+| Part | Where | State |
+|---|---|---|
+| Rules of the match, computer players | `crates/sim/src/game/` | built; 5 tests pass |
+| Match host, network, saved matches | `crates/server/`, `crates/protocol/` | built; 2 tests pass |
+| Program of the player | `godot/`, `crates/godot-bridge/` | built; runs of `docs/tests-client.md` pass |
+| Packed game | `tools/export-game.sh` | Windows and Linux |
+| Not checked | | speed on a graphics card, sound, a match over the internet, balance against people |
+
 ## `PP0` — The repository is ready for task sessions
 
 | Task | Work | State | Commit | Sessions |
