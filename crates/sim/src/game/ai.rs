@@ -53,6 +53,10 @@ impl Mind<'_> {
             self.fly(u);
             return;
         }
+        // Strength 1 decides something only every few seconds, as a person who learns the game does.
+        if me.ai == 1 && !(w.tick / TPS as u32).is_multiple_of(AI_SLOW) {
+            return;
+        }
         let home = w
             .blds
             .values()
@@ -84,6 +88,7 @@ impl Mind<'_> {
         self.research();
         self.build(at);
         self.army(at);
+        self.spies(at);
         self.claim_ruins();
         self.trade();
         self.widen(at);
@@ -250,17 +255,26 @@ impl Mind<'_> {
         let me = &w.players[p as usize];
         let workers = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count() as i32;
         let want = 14 + i32::from(me.ai) * 8;
+        // Soldiers who wait for a merge cost housing and do not fight: the food goes to the merge.
+        let waiting: [i32; 3] = w
+            .blds
+            .values()
+            .filter(|b| b.owner == p && b.kind == BK::Combining)
+            .fold([0; 3], |s, b| core::array::from_fn(|i| s[i] + b.held[i]));
         for b in w.blds.values().filter(|b| b.owner == p && b.works()) {
             match b.kind {
                 BK::Center if b.queue.is_empty() && workers < want && me.pop < me.cap => {
                     self.out.push(cmd(op::PRODUCE, alloc::vec![b.id as i32, 0, 0, 0, 0, 1]));
                 }
                 BK::MeleeB | BK::MagicB | BK::RangedB
-                    if b.queue.is_empty() && workers >= 12 && me.pop < me.cap =>
+                    if b.queue.is_empty()
+                        && workers >= 12
+                        && me.pop < me.cap
+                        && b.kind.barracks().is_none_or(|t| waiting[t] < AI_WAITING) =>
                 {
                     self.out.push(cmd(op::PRODUCE, alloc::vec![b.id as i32, 1, 0, 0, 0, 1]));
                 }
-                BK::Combining if b.queue.is_empty() => {
+                BK::Combining if !b.queue.iter().any(|q| matches!(q, Prod::Forge(_))) => {
                     let h = b.held;
                     let sets = h.iter().copied().min().unwrap_or(0);
                     let sum: i32 = h.iter().sum();
@@ -341,6 +355,10 @@ impl Mind<'_> {
         }
         let one = |k: BK| (k, 1usize);
         let mut plan = alloc::vec![one(BK::Combining), one(BK::Granary), one(BK::Mill), one(BK::Quarry)];
+        // A city that starts again after a defeat needs food before all else.
+        if me.stock[FOOD] < 50 {
+            plan.swap(0, 1);
+        }
         // Housing: a tower whenever the population comes near the cap.
         let tower_h = 4 + i32::from(me.ai);
         let most = 60 + 40 * i32::from(me.ai);
@@ -363,6 +381,18 @@ impl Mind<'_> {
         if me.ai >= 2 {
             plan.extend([(BK::MeleeB, 2), (BK::MagicB, 2), (BK::RangedB, 2), (BK::Granary, 3), one(BK::Hospital)]);
         }
+        // The combining center becomes a university, which trains spies (§12).
+        let ready = self.count(BK::MagicB) > 0 && self.count(BK::RangedB) > 0 && self.count(BK::Market) > 0;
+        if me.ai >= 2
+            && ready
+            && let Some(b) = self.done(BK::Combining).filter(|b| !b.uni && b.up == 0)
+        {
+            let id = b.id as i32;
+            if self.afford(&BK::University.data().0, 0) {
+                self.out.push(cmd(op::UPGRADE, alloc::vec![id]));
+            }
+            return;
+        }
         for (k, n) in plan {
             if self.count(k) >= n {
                 continue;
@@ -376,8 +406,9 @@ impl Mind<'_> {
                     None => at,
                 };
                 let hi = if k.barracks().is_some() { TUBE_MAX } else { 14 };
-                if !self.place(k, near, 3, hi, 1) {
-                    self.place(k, at, 4, 20, 1);
+                if !self.place(k, near, 3, hi, 1) && !self.place(k, at, 4, 20, 1) {
+                    // There is no room for it: the next item of the plan has its turn.
+                    continue;
                 }
             }
             return;
@@ -420,7 +451,10 @@ impl Mind<'_> {
         }
         // Attack with enough soldiers; a wave grows with the length of the match.
         let minutes = (w.tick / (60 * TPS as u32)) as i32;
-        let need = (8 + minutes).min(15 + 8 * i32::from(me.ai));
+        if me.ai == 1 && minutes < AI_PEACE {
+            return;
+        }
+        let need = (8 + minutes).min(AI_WAVE);
         let free: Vec<&Unit> = men.iter().copied().filter(|u| u.order == Order::None).collect();
         let free_power: i32 = free.iter().map(|u| u.soldiers()).sum();
         let away: Vec<&Unit> =
@@ -430,6 +464,19 @@ impl Mind<'_> {
             a.extend(ids(v));
             cmd(op::ORDER, a)
         };
+        // Nobody is left in sight: every unit searches another part of the map.
+        let lost = !me.seen.values().any(|b| w.enemies(p, b.owner) && b.kind != BK::Wall);
+        if lost && minutes >= 15 {
+            let n = w.grid.len() as u32;
+            for u in &free {
+                let c = (w.tick / 20 * 31 + u.id * 7919) % n;
+                if !w.grid.is_edge(c) {
+                    let c = go(&[*u], w.surface(c));
+                    self.out.push(c);
+                }
+            }
+            return;
+        }
         let goal = self.goal(away.first().map_or(at, |u| u.cell));
         if !away.is_empty() {
             // Units already on the attack go on to the next goal.
@@ -480,6 +527,71 @@ impl Mind<'_> {
                 let k = w.tick / 200 * 7919 % n;
                 Some(w.surface(k))
             })
+    }
+
+    /// Trains spies and lets each one blow up what stands in the way (§12.4). A spy without
+    /// explosive looks for enemy spies at home (§12.2).
+    fn spies(&mut self, at: u32) {
+        let (w, p) = (self.w, self.p);
+        let me = &w.players[p as usize];
+        if me.ai < 2 {
+            return;
+        }
+        let mine: Vec<&Unit> = w.units.values().filter(|u| u.owner == p && u.kind == UK::Spy).collect();
+        let armed = mine.iter().filter(|u| u.boom >= SPY_BLOCK).count();
+        if armed + 1 < me.ai as usize
+            && mine.len() < me.ai as usize + 1
+            && me.pop < me.cap
+            && let Some(b) = self.done(BK::Combining).filter(|b| b.uni && b.up == 0)
+            && !b.queue.iter().any(|q| matches!(q, Prod::Spy(_)))
+        {
+            self.out.push(cmd(op::PRODUCE, alloc::vec![b.id as i32, 2, 1, 0, 0, 1]));
+        }
+        for u in mine.iter().filter(|u| u.order == Order::None && u.queue.is_empty()) {
+            // Away from the own charge before it explodes.
+            if w.charges.values().any(|c| c.owner == p && c.armed && w.grid.dist(c.cell, u.cell) <= 6) {
+                self.out.push(cmd(op::ORDER, alloc::vec![order::MOVE, 0, w.surface(at) as i32, 0, u.id as i32]));
+                continue;
+            }
+            if u.boom < SPY_BLOCK {
+                if (w.tick / 20 + u.id).is_multiple_of(60) {
+                    self.out.push(cmd(op::ORDER, alloc::vec![order::INSPECT, 0, 0, 0, u.id as i32]));
+                }
+                continue;
+            }
+            // Strength 2 attacks towers and production; strength 3 also what decides the match.
+            let goal = me
+                .seen
+                .values()
+                .filter(|b| w.enemies(p, b.owner) && b.done && !matches!(b.kind, BK::Wall | BK::Gate))
+                .filter(|b| me.ai >= 3 || !matches!(b.kind, BK::Center | BK::TimeTower))
+                .filter(|b| !w.charges.values().any(|c| c.owner == p && w.grid.dist(c.cell, b.cell) <= 1))
+                .min_by_key(|b| {
+                    let first = match b.kind {
+                        BK::Tower => 0,
+                        BK::TimeTower | BK::Combining => 6,
+                        BK::Center => 10,
+                        _ => 12,
+                    };
+                    (w.grid.dist(b.cell, u.cell) + first, b.cell)
+                });
+            let Some(b) = goal else { continue };
+            let (x, y) = w.grid.xy(b.cell);
+            let top = (b.base + b.h.max(1)).min(b.base + SPY_BLOCK / 9).min(LEVELS as i32);
+            let mask = (b.base..top).fold(0, |m, l| m | 1 << l);
+            let block: Vec<u32> = (y - 1..=y + 1)
+                .flat_map(|j| (x - 1..=x + 1).map(move |i| (i, j)))
+                .filter_map(|(i, j)| w.grid.at(i, j))
+                .collect();
+            if mask == 0 || block.len() < 9 {
+                continue;
+            }
+            let mut a = alloc::vec![u.id as i32, 1, SPY_FUSE, -1, 0, 9];
+            for c in block {
+                a.extend([c as i32, mask]);
+            }
+            self.out.push(cmd(op::CHARGE, a));
+        }
     }
 
     /// Builds a time tower on the ruins of an enemy's time tower (§5.8).

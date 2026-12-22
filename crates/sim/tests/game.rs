@@ -171,3 +171,55 @@ fn a_match_ends() {
     }
     panic!("no winner after 90 minutes");
 }
+
+/// `Q-GEN-083`: the damage of a strike that never lands does not count against its victim. Two
+/// armies stood face to face without a strike as long as it did.
+#[test]
+fn a_strike_that_ends_early_leaves_no_damage_on_its_way() {
+    let mut m = Match::new(&setup(1, 2, 0, 96));
+    let w = &mut m.world;
+    let c = (0..w.grid.len() as u32)
+        .find(|c| {
+            let f = w.map.get(*c).top();
+            !w.grid.is_edge(*c) && w.grid.disc(*c, 2).iter().all(|q| w.map.get(*q).top() == f && !w.map.get(*q).wet(f))
+        })
+        .expect("flat ground");
+    let f = w.map.get(c).top() as u8;
+    let near = w.grid.disc(c, 1).into_iter().find(|q| *q != c).unwrap();
+    let a = w.new_unit(0, UK::Soldier, [1, 0, 0], c, f);
+    let b = w.new_unit(1, UK::Soldier, [6, 0, 0], near, f);
+    let mut struck = false;
+    for _ in 0..200 {
+        m.update();
+        if m.world.units[&a].strike != 0 && m.world.units[&b].doomed > 0 {
+            struck = true;
+            break;
+        }
+    }
+    assert!(struck, "the soldier strikes the enemy beside it");
+    m.world.units.remove(&a);
+    m.world.shots.clear();
+    m.update();
+    assert_eq!(m.world.units[&b].doomed, 0);
+}
+
+/// §5.8: the match goes on after a player with loaded workers is eliminated. Such a worker brought
+/// its load to the store of a player that does not exist.
+#[test]
+fn an_eliminated_player_leaves_no_worker_at_work() {
+    let mut m = Match::new(&setup(3, 3, 2, 96));
+    run(&mut m, 5 * 60);
+    let p = 1u8;
+    let loaded = |m: &Match, p: u8| m.world.units.values().filter(|u| u.owner == p && u.carry.is_some()).count();
+    for _ in 0..600 {
+        if loaded(&m, p) > 0 {
+            break;
+        }
+        m.update();
+    }
+    assert!(loaded(&m, p) > 0, "a worker carries a load");
+    m.push(p, Command { op: op::SURRENDER, ..Command::default() });
+    run(&mut m, 60);
+    assert!(!m.world.players[p as usize].alive);
+    assert_eq!(loaded(&m, NOBODY), 0);
+}

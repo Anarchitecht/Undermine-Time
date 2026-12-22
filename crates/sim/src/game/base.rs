@@ -513,33 +513,35 @@ impl World {
         }
     }
 
+    /// True if an item of a queue has its place in the population, its soldiers and its crystals.
+    fn can_start(&self, b: &Building, item: &Prod) -> bool {
+        let pl = &self.players[b.owner as usize];
+        match item {
+            Prod::Forge(n) => (0..3).all(|i| b.held[i] >= i32::from(n[i])),
+            Prod::Spy(k) => {
+                pl.pop < pl.cap && pl.spies < SPY_MAX && pl.stock[CRYSTALS] >= i32::from(*k)
+            }
+            _ => pl.pop < pl.cap,
+        }
+    }
+
     fn produce(&mut self, id: u32) {
         let b = &self.blds[&id];
         let p = b.owner;
+        if b.prog == 0 {
+            // An item that has to wait lets the next one that can start go first.
+            let Some(i) = b.queue.iter().position(|q| self.can_start(b, q)) else { return };
+            if i > 0 {
+                let b = self.blds.get_mut(&id).unwrap();
+                let q = b.queue.remove(i);
+                b.queue.insert(0, q);
+            }
+        }
+        let b = &self.blds[&id];
         let item = b.queue[0].clone();
         let (cost, time) = self.prod_cost(&item);
-        let pl = &self.players[p as usize];
         if b.prog == 0 {
-            // The item starts when it can be paid and housed.
-            let pop = match item {
-                Prod::Forge(_) => 0,
-                _ => 1,
-            };
-            if pl.pop + pop > pl.cap && pop > 0 {
-                return;
-            }
-            match item {
-                Prod::Forge(n) => {
-                    if (0..3).any(|i| b.held[i] < i32::from(n[i])) {
-                        return;
-                    }
-                }
-                Prod::Spy(k)
-                    if (pl.spies >= SPY_MAX || pl.stock[CRYSTALS] < i32::from(k)) => {
-                        return;
-                    }
-                _ => {}
-            }
+            let pop = i32::from(!matches!(item, Prod::Forge(_)));
             if !self.pay(p, &cost) {
                 return;
             }

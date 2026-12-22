@@ -3,6 +3,7 @@
 use super::path::{Go, Goal, Scratch};
 use super::tune::*;
 use super::world::*;
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 /// Damage of one hit of a unit of soldiers `n` on soldiers `d`, by types (§10.2).
@@ -415,8 +416,31 @@ impl World {
         u.part = false;
     }
 
+    /// Counts the damage on its way to each unit from the strikes and shots that exist now
+    /// (`Q-GEN-083`). A strike that ends early, because its unit died or got another order, no
+    /// longer counts, so its victim can be attacked again.
+    fn count_doomed(&mut self) {
+        let mut sum: BTreeMap<u32, i32> = BTreeMap::new();
+        for s in &self.shots {
+            if let Target::Unit(v) = s.target {
+                *sum.entry(v).or_insert(0) += s.doomed;
+            }
+        }
+        for u in self.units.values().filter(|u| u.strike != 0 && u.hp > 0) {
+            if let Some(Target::Unit(v)) = u.target
+                && let Some(v) = self.units.get(&v)
+            {
+                *sum.entry(v.id).or_insert(0) += self.damage(u, v, u.inside != 0);
+            }
+        }
+        for u in self.units.values_mut() {
+            u.doomed = sum.get(&u.id).copied().unwrap_or(0);
+        }
+    }
+
     /// One tick of every unit.
     pub fn units_tick(&mut self, s: &mut Scratch) {
+        self.count_doomed();
         let ids: Vec<u32> = self.units.keys().copied().collect();
         // The first unit changes with every tick, so that no player is served first always.
         let k = if ids.is_empty() { 0 } else { self.tick as usize * 7 % ids.len() };
@@ -434,6 +458,18 @@ impl World {
                 continue;
             }
             self.breathe(id);
+            let u = &self.units[&id];
+            if u.owner == NOBODY && matches!(u.kind, UK::Worker | UK::Spy | UK::Carrier) {
+                // The people of an eliminated player stand still until somebody converts them (§5.8).
+                if u.next.is_some() {
+                    self.advance(s, id);
+                } else if u.order != Order::None || u.carry.is_some() || !u.queue.is_empty() {
+                    let u = self.units.get_mut(&id).unwrap();
+                    (u.order, u.carry) = (Order::None, None);
+                    u.queue.clear();
+                }
+                continue;
+            }
             match self.units[&id].kind {
                 UK::Mutant => self.mutant(s, id),
                 UK::Carrier => self.carrier(s, id),

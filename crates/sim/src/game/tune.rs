@@ -163,6 +163,16 @@ pub const SPY_BUILDING_T: i32 = 40 * TPS;
 pub const NEUTRAL_FACTOR: i32 = 3;
 pub const EXPLOSIVE: i32 = 343;
 pub const PROXIMITY: i32 = 2;
+/// Computer players: strength 1 decides every so many seconds and does not attack before this
+/// minute; a wave holds at most this many soldiers before it goes.
+pub const AI_SLOW: u32 = 4;
+pub const AI_PEACE: i32 = 15;
+pub const AI_WAVE: i32 = 24;
+/// Soldiers of one type who wait for a merge before the barracks of a computer player pause.
+pub const AI_WAITING: i32 = 4;
+/// The charge of a computer player: greatest number of prisms, and seconds until it explodes.
+pub const SPY_BLOCK: i32 = 81;
+pub const SPY_FUSE: i32 = 8;
 pub const SEEN_T: u32 = 30 * TPS as u32;
 pub const INSPECT_T: i32 = 2 * TPS;
 /// e^(n−1) in thousandths for 1 to 3 spies.
