@@ -1,7 +1,7 @@
 //! Structures: placing, building, production, research, farms, forests, gates, pumps, zones,
 //! elimination (§3.3, §5, §8, §11).
 
-use super::grid::DIRS;
+use super::grid::{DIRS, Grid};
 use super::tune::*;
 use super::world::*;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -11,25 +11,28 @@ use alloc::vec::Vec;
 /// A farm cell's distance limit from its granary.
 const FARM_R: i32 = 7;
 
-impl World {
-    /// The cells that a structure takes. `turn` chooses the orientation of a tower's rhombus.
-    pub fn footprint(&self, k: BK, c: u32, turn: u8) -> Option<Vec<u32>> {
-        let g = self.grid;
-        match k {
-            BK::Tower => {
-                let d = turn as usize % 3;
-                let a = g.nb(c, d)?;
-                let b = g.nb(c, d + 1)?;
-                let e = g.nb(a, d + 1)?;
-                Some(alloc::vec![c, a, b, e])
-            }
-            BK::Wall | BK::Gate | BK::Pump | BK::Sluice => Some(alloc::vec![c]),
-            BK::University | BK::Launchpad => None,
-            _ => {
-                let v = g.disc(c, 1);
-                (v.len() == DIRS + 1).then_some(v)
-            }
+/// The cells that a structure takes. `turn` chooses the orientation of a tower's rhombus.
+pub fn footprint(g: Grid, k: BK, c: u32, turn: u8) -> Option<Vec<u32>> {
+    match k {
+        BK::Tower => {
+            let d = turn as usize % 3;
+            let a = g.nb(c, d)?;
+            let b = g.nb(c, d + 1)?;
+            let e = g.nb(a, d + 1)?;
+            Some(alloc::vec![c, a, b, e])
         }
+        BK::Wall | BK::Gate | BK::Pump | BK::Sluice => Some(alloc::vec![c]),
+        BK::University | BK::Launchpad => None,
+        _ => {
+            let v = g.disc(c, 1);
+            (v.len() == DIRS + 1).then_some(v)
+        }
+    }
+}
+
+impl World {
+    pub fn footprint(&self, k: BK, c: u32, turn: u8) -> Option<Vec<u32>> {
+        footprint(self.grid, k, c, turn)
     }
 
     /// Checks a place for a structure (§3.3, §5.8): its cells and its floor, or the reason

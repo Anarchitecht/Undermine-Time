@@ -1,12 +1,507 @@
 //! The bridge between the Godot project and a match server (GDD §19.3, §19.6): the library that
 //! Godot loads through godot-rust. Godot finds it through the file
 //! `godot/undermine_time.gdextension` and calls the entry function that `#[gdextension]`
-//! defines. The classes `MatchBridge` and `MatchView` (N-BRIDGE.001) are built by task PP1-14.
+//! defines. The class `Bridge` holds the connection to a server and what the player knows.
 
+mod view;
+
+use godot::classes::mesh::ArrayType;
 use godot::prelude::*;
+use server::sim::game::view::Reader;
+use server::sim::game::world::{KINDS, TECHS, Tech, tech_of, tower_cost, wall_cost};
+use server::sim::game::{base, grid, tune};
+use server::{Host, Link, ask, tell, wire};
+use view::{Cut, Known, LEVEL, Mesh};
 
 /// The extension library that Godot loads.
 struct UndermineTime;
 
 #[gdextension]
 unsafe impl ExtensionLibrary for UndermineTime {}
+
+#[derive(GodotClass)]
+#[class(base=RefCounted, init)]
+struct Bridge {
+    host: Option<Host>,
+    link: Option<Link>,
+    known: Known,
+    /// What the last use of a function reported as an error.
+    #[var]
+    error: GString,
+    base: Base<RefCounted>,
+}
+
+fn ints(v: &[i32]) -> PackedInt32Array {
+    PackedInt32Array::from(v)
+}
+
+fn arrays(m: &Mesh) -> VarArray {
+    let mut a = VarArray::new();
+    if m.v.is_empty() {
+        return a;
+    }
+    a.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+    let v3 = |x: &[[f32; 3]]| -> PackedVector3Array {
+        x.iter().map(|p| Vector3::new(p[0], p[1], p[2])).collect()
+    };
+    let v2 = |x: &[[f32; 2]]| -> PackedVector2Array { x.iter().map(|p| Vector2::new(p[0], p[1])).collect() };
+    a.set(ArrayType::VERTEX.ord() as usize, &v3(&m.v).to_variant());
+    a.set(ArrayType::NORMAL.ord() as usize, &v3(&m.n).to_variant());
+    a.set(ArrayType::TEX_UV.ord() as usize, &v2(&m.cell).to_variant());
+    a.set(ArrayType::TEX_UV2.ord() as usize, &v2(&m.code).to_variant());
+    a
+}
+
+fn cut(style: i32, mask: i32) -> Cut {
+    Cut { style, mask: (mask & 0x7FFF).max(1) as u16 }
+}
+
+#[godot_api]
+impl Bridge {
+    /// Starts a match on this computer and joins it. `seats` holds the strength of the computer
+    /// player (0 for a person) and the team of each seat; `port` is 0 without network players.
+    #[func]
+    fn host(&mut self, name: GString, number: i32, size: i32, speed: i32, seats: PackedInt32Array, port: i32) -> bool {
+        let s: Vec<(u8, u8)> = seats.as_slice().chunks_exact(2).map(|x| (x[0] as u8, x[1] as u8)).collect();
+        let setup = server::against(&name.to_string(), number as u32, size, speed, &s);
+        self.open(Host::start(setup, (port > 0).then_some(port as u16), None), &name)
+    }
+
+    /// Goes on with a saved match.
+    #[func]
+    fn restore(&mut self, name: GString, saved: PackedByteArray, port: i32) -> bool {
+        let Some(rec) = wire::record(saved.as_slice()) else {
+            self.error = "This file is not a saved match of this version.".into();
+            return false;
+        };
+        let setup = rec.setup.clone();
+        self.open(Host::start(setup, (port > 0).then_some(port as u16), Some(rec)), &name)
+    }
+
+    fn open(&mut self, h: std::io::Result<Host>, name: &GString) -> bool {
+        self.leave();
+        match h {
+            Ok(h) => {
+                self.link = Some(h.join());
+                self.host = Some(h);
+                self.hello(name);
+                true
+            }
+            Err(e) => {
+                self.error = GString::from(&e.to_string());
+                false
+            }
+        }
+    }
+
+    /// Joins a match on another computer, given as address and port.
+    #[func]
+    fn join(&mut self, name: GString, address: GString) -> bool {
+        self.leave();
+        match server::connect(&address.to_string()) {
+            Ok(l) => {
+                self.link = Some(l);
+                self.hello(&name);
+                true
+            }
+            Err(e) => {
+                self.error = GString::from(&e.to_string());
+                false
+            }
+        }
+    }
+
+    fn hello(&self, name: &GString) {
+        let mut o = wire::Out::new(ask::HELLO);
+        o.text(&name.to_string());
+        self.say(o.0);
+    }
+
+    fn say(&self, m: Vec<u8>) {
+        if let Some(l) = &self.link {
+            l.send(m);
+        }
+    }
+
+    #[func]
+    fn leave(&mut self) {
+        self.link = None;
+        self.host = None;
+        self.known = Known::default();
+    }
+
+    #[func]
+    fn begin(&self) {
+        self.say(vec![ask::START]);
+    }
+
+    #[func]
+    fn save(&self) {
+        self.say(vec![ask::SAVE]);
+    }
+
+    #[func]
+    fn pace(&self, n: i32) {
+        let mut o = wire::Out::new(ask::PACE);
+        o.int(n);
+        self.say(o.0);
+    }
+
+    /// Sends a command: the number of the act (`sim::game::cmd::op`), numbers, text.
+    #[func]
+    fn act(&self, op: i32, a: PackedInt32Array, text: GString) {
+        let mut o = wire::Out::new(ask::COMMAND);
+        o.int(op);
+        o.list(a.as_slice());
+        o.text(&text.to_string());
+        self.say(o.0);
+    }
+
+    /// Asks the server about a rule; the answer comes with `poll` under the same number.
+    #[func]
+    fn query(&self, id: i32, what: i32, a: PackedInt32Array) {
+        let mut o = wire::Out::new(ask::QUERY);
+        o.int(id);
+        o.int(what);
+        o.list(a.as_slice());
+        self.say(o.0);
+    }
+
+    /// Takes in every message that has arrived, and returns what changed.
+    #[func]
+    fn poll(&mut self) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let mut events = VarArray::new();
+        let mut answers = VarArray::new();
+        let mut frames = 0;
+        self.known.changed.clear();
+        self.known.gone.clear();
+        self.known.whole = false;
+        let mut msgs = Vec::new();
+        let mut lost = false;
+        if let Some(l) = &self.link {
+            loop {
+                match l.from.try_recv() {
+                    Ok(m) => msgs.push(m),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        lost = true;
+                        break;
+                    }
+                }
+            }
+        }
+        for m in msgs {
+            let mut r = Reader { b: &m, i: 0 };
+            match r.byte() {
+                tell::LOBBY => {
+                    let mut seats = VarArray::new();
+                    for _ in 0..r.int().clamp(0, 8) {
+                        let v = [r.int(), r.int(), r.int()];
+                        let name = wire::text(&mut r);
+                        seats.push(&varray![&ints(&v), &GString::from(&name)].to_variant());
+                    }
+                    out.set("lobby", &seats);
+                }
+                tell::FRAME => {
+                    let n = r.int().max(0) as usize;
+                    let end = (r.i + n).min(m.len());
+                    self.known.frame(&m[r.i..end]);
+                    r.i = end;
+                    frames += 1;
+                    for _ in 0..r.int().clamp(0, 1 << 16) {
+                        let v = wire::list(&mut r);
+                        let t = wire::text(&mut r);
+                        events.push(&varray![&ints(&v), &GString::from(&t)].to_variant());
+                    }
+                }
+                tell::ANSWER => {
+                    let id = r.int();
+                    let v = wire::list(&mut r);
+                    let t = wire::text(&mut r);
+                    answers.push(&varray![id, &ints(&v), &GString::from(&t)].to_variant());
+                }
+                tell::WELCOME => {
+                    out.set("welcome", r.int());
+                    out.set("number", r.int());
+                }
+                tell::SAVED => {
+                    out.set("saved", &PackedByteArray::from(&m[1..]));
+                }
+                tell::REFUSED => {
+                    out.set("refused", true);
+                }
+                _ => {}
+            }
+        }
+        if lost {
+            self.link = None;
+            out.set("lost", true);
+        }
+        let k = &self.known;
+        let mut changed = VarArray::new();
+        let mut last = std::collections::BTreeSet::new();
+        for key in &k.changed {
+            if last.insert(*key)
+                && let Some(v) = k.items.get(key)
+            {
+                changed.push(&varray![i32::from(key.0), key.1 as i32, &ints(v)].to_variant());
+            }
+        }
+        let mut gone = VarArray::new();
+        for key in &k.gone {
+            if !k.items.contains_key(key) {
+                gone.push(&varray![i32::from(key.0), key.1 as i32].to_variant());
+            }
+        }
+        out.set("frames", frames);
+        out.set("whole", k.whole);
+        out.set("tick", k.tick);
+        out.set("player", k.player);
+        out.set("changed", &changed);
+        out.set("gone", &gone);
+        out.set("events", &events);
+        out.set("answers", &answers);
+        out
+    }
+
+    // ---- the map ----
+
+    #[func]
+    fn size(&self) -> Vector2i {
+        Vector2i::new(self.known.grid.w, self.known.grid.h)
+    }
+
+    /// Chunks across and down.
+    #[func]
+    fn chunks(&self) -> Vector2i {
+        Vector2i::new(self.known.cols(), self.known.rows())
+    }
+
+    /// The chunks whose mesh is out of date; asking clears the list.
+    #[func]
+    fn dirty(&mut self) -> PackedInt32Array {
+        let d: Vec<i32> =
+            self.known.dirty.iter().enumerate().filter(|x| *x.1).map(|x| x.0 as i32).collect();
+        self.known.dirty.fill(false);
+        ints(&d)
+    }
+
+    /// The arrays of the ground and of the water of a chunk.
+    #[func]
+    fn mesh(&self, chunk: i32, style: i32, mask: i32) -> VarArray {
+        let (g, w) = self.known.mesh(chunk, cut(style, mask));
+        varray![&arrays(&g), &arrays(&w)]
+    }
+
+    /// The bytes of the two textures of sight, or nothing if they have not changed.
+    #[func]
+    fn sight(&mut self) -> VarArray {
+        if !self.known.sight_changed {
+            return VarArray::new();
+        }
+        self.known.sight_changed = false;
+        let (a, b) = self.known.sight();
+        varray![&PackedByteArray::from(a), &PackedByteArray::from(b)]
+    }
+
+    /// True once after trees or bushes changed.
+    #[func]
+    fn plants_changed(&mut self) -> bool {
+        std::mem::take(&mut self.known.plants_changed)
+    }
+
+    /// Positions of trees and bushes, as x, y, z and size (0 a bush, 1 to 3 a tree).
+    #[func]
+    fn plants(&self) -> PackedFloat32Array {
+        let k = &self.known;
+        let mut v = Vec::new();
+        for (c, x) in k.cells.iter().enumerate() {
+            if x.seen() && (x.tree > 0 || x.forage > 0) {
+                let (px, pz) = k.middle(c as u32);
+                let s = if x.tree > 0 { f32::from(x.tree.clamp(1, 3)) } else { 0.0 };
+                v.extend([px, x.top() as f32 * LEVEL, pz, s, c as f32]);
+            }
+        }
+        PackedFloat32Array::from(v)
+    }
+
+    /// The middle of a cell at a floor: ground, water surface, or 16 for the top of a structure.
+    #[func]
+    fn place(&self, cell: i32, floor: i32) -> Vector3 {
+        let (x, z) = self.known.middle(cell.max(0) as u32);
+        Vector3::new(x, self.known.height(cell.max(0) as u32, floor), z)
+    }
+
+    #[func]
+    fn cell_at(&self, x: f32, z: f32) -> i32 {
+        self.known.cell_at(x, z).map_or(-1, |c| c as i32)
+    }
+
+    /// Cell, floor and cell of the cut plane under a ray, or an empty list.
+    #[func]
+    fn pick(&self, from: Vector3, dir: Vector3, style: i32, mask: i32) -> PackedInt32Array {
+        let v = |p: Vector3| [p.x, p.y, p.z];
+        match self.known.pick(v(from), v(dir), cut(style, mask)) {
+            Some((c, f, p)) => ints(&[c as i32, f, p as i32]),
+            None => ints(&[]),
+        }
+    }
+
+    /// What the player knows of a cell: known mask, top, water, masonry, fertility, tree, food,
+    /// mud, farm, zone, sight, then the 15 materials as they show (6 unknown).
+    #[func]
+    fn cell(&self, c: i32) -> PackedInt32Array {
+        let k = &self.known;
+        let Some(x) = k.cells.get(c as usize) else { return ints(&[]) };
+        let mut v = vec![
+            i32::from(x.known),
+            x.top(),
+            i32::from(x.water),
+            i32::from(x.uw),
+            i32::from(x.fert),
+            i32::from(x.tree),
+            i32::from(x.forage),
+            i32::from(x.mud),
+            x.farm as i32,
+            i32::from(k.zone[c as usize]),
+            i32::from(k.vis[c as usize]),
+        ];
+        v.extend((0..15).map(|l| i32::from(x.show(l))));
+        ints(&v)
+    }
+
+    /// The structure on a cell, or 0.
+    #[func]
+    fn on(&self, c: i32) -> i32 {
+        self.known.built.get(&(c as u32)).map_or(0, |b| b.0 as i32)
+    }
+
+    #[func]
+    fn item(&self, kind: i32, id: i32) -> PackedInt32Array {
+        self.known.items.get(&(kind as u8, id as u32)).map_or_else(PackedInt32Array::new, |v| ints(v))
+    }
+
+    /// Colours of a small picture of the map, 3 bytes for each cell.
+    #[func]
+    fn picture(&self, zones: PackedColorArray) -> PackedByteArray {
+        let k = &self.known;
+        let mut out = Vec::with_capacity(k.cells.len() * 3);
+        for (c, x) in k.cells.iter().enumerate() {
+            let t = x.top();
+            let g = 60 + t * 11;
+            let mut p = if !x.seen() {
+                [14, 14, 18]
+            } else if x.water >> t.min(14) & 1 == 1 {
+                [120, 170, 205]
+            } else if x.tree > 0 {
+                [g * 3 / 5, g * 4 / 5, g * 3 / 5]
+            } else {
+                match x.show(t - 1) {
+                    2 => [g + 40, g + 40, g + 45],
+                    3 => [g + 30, g, g - 30],
+                    4 => [90, 230, 240],
+                    _ => [g, g, g],
+                }
+            };
+            let z = k.zone[c];
+            let edge = z != 255 && k.grid.nbs(c as u32).any(|q| k.zone[q as usize] != z);
+            if let Some(o) = zones.get(z as usize).filter(|_| z != 255) {
+                let f = if k.built.contains_key(&(c as u32)) || edge { 0.85 } else { 0.18 };
+                for (q, v) in p.iter_mut().zip([o.r, o.g, o.b]) {
+                    *q = (*q as f32 * (1.0 - f) + v * 255.0 * f) as i32;
+                }
+            }
+            if k.vis[c] >> 15 == 0 {
+                p = p.map(|v| v * 3 / 5);
+            }
+            out.extend(p.map(|v| v.clamp(0, 255) as u8));
+        }
+        PackedByteArray::from(out)
+    }
+
+    // ---- shapes of cells ----
+
+    #[func]
+    fn dist(&self, a: i32, b: i32) -> i32 {
+        self.known.grid.dist(a as u32, b as u32)
+    }
+
+    #[func]
+    fn disc(&self, c: i32, r: i32) -> PackedInt32Array {
+        self.known.grid.disc(c as u32, r.clamp(0, 60)).iter().map(|c| *c as i32).collect()
+    }
+
+    #[func]
+    fn line(&self, a: i32, b: i32) -> PackedInt32Array {
+        self.known.grid.line(a as u32, b as u32).iter().map(|c| *c as i32).collect()
+    }
+
+    #[func]
+    fn neighbour(&self, c: i32, d: i32) -> i32 {
+        self.known.grid.nb(c as u32, d.rem_euclid(6) as usize).map_or(-1, |c| c as i32)
+    }
+
+    #[func]
+    fn axial(&self, c: i32) -> Vector2i {
+        let (q, r) = self.known.grid.axial(c as u32);
+        Vector2i::new(q, r)
+    }
+
+    #[func]
+    fn of_axial(&self, a: Vector2i) -> i32 {
+        self.known.grid.of_axial(a.x, a.y).map_or(-1, |c| c as i32)
+    }
+
+    /// An offset of cells turned by steps of 60 degrees clockwise.
+    #[func]
+    fn turned(&self, a: Vector2i, n: i32) -> Vector2i {
+        let (q, r) = grid::turn(a.x, a.y, n.rem_euclid(6) as usize);
+        Vector2i::new(q, r)
+    }
+
+    #[func]
+    fn footprint(&self, kind: i32, c: i32, turn: i32) -> PackedInt32Array {
+        let k = KINDS.get(kind as usize).copied();
+        let v = k.and_then(|k| base::footprint(self.known.grid, k, c as u32, turn.rem_euclid(6) as u8));
+        v.unwrap_or_default().iter().map(|c| *c as i32).collect()
+    }
+
+    // ---- tables of the rules ----
+
+    /// Research items: name, text, cost, seconds, branch, items needed before.
+    #[func]
+    fn techs(&self) -> VarArray {
+        TECHS
+            .iter()
+            .map(|t| {
+                let pre: Vec<i32> = t.4.iter().map(|x| *x as i32).collect();
+                varray![&GString::from(t.0), &GString::from(t.5), &ints(&t.1), t.2, i32::from(t.3), &ints(&pre)]
+                    .to_variant()
+            })
+            .collect()
+    }
+
+    /// Structures: name, cost, seconds of work, height, research item or −1.
+    #[func]
+    fn kinds(&self) -> VarArray {
+        KINDS
+            .iter()
+            .map(|k| {
+                let (c, t, h) = k.data();
+                let need = tech_of(*k).map_or(-1, |t: Tech| t as i32);
+                varray![&GString::from(&base::kind_name(*k)), &ints(&c), t, h, need].to_variant()
+            })
+            .collect()
+    }
+
+    #[func]
+    fn tower_cost(&self, h: i32) -> PackedInt32Array {
+        ints(&tower_cost(h.clamp(0, tune::TOWER_H_MAX)))
+    }
+
+    #[func]
+    fn wall_cost(&self, h: i32, d: i32) -> PackedInt32Array {
+        ints(&wall_cost(h.clamp(0, tune::TOWER_H_MAX), d.clamp(0, 15)))
+    }
+}
