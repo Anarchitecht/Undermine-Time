@@ -40,3 +40,7 @@ pub mod snapshot;
 // The probe files that a test build names (A-CI.006, A-CI.008). The build script writes this
 // file; it declares no module in every build that is no test build.
 include!(concat!(env!("OUT_DIR"), "/probes.rs"));
+
+/// The rules of the playable game
+/// (`docs/decisions/2026-12-22-playable-game-first.md`).
+pub mod game;
