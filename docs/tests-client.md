@@ -7,9 +7,12 @@
 | `pages` | Every page of the main menu |
 | `watch` | A match in which the computer also plays the seat of the person |
 | `look` | One picture of a grown city |
+| `guide` | The arrival by glider with keys and a right click, the landing, and the steps shown to a new player |
 | `play` | Selection, build card, placing a tower, a tunnel, all windows, saving, a rewind |
 | `spy` | Making a spy, drawing and saving a charge on three levels, placing it, the explosion, walls, a view below the surface |
 | `restore` | Opening the newest saved match (run `play` before it) |
 | `host` and `guest` | Two programs in one match over TCP, started at the same time |
 
 A machine without a screen runs them under `xvfb-run` with `--rendering-driver opengl3 --audio-driver Dummy`.
+
+The workflow `.github/workflows/game.yml` packs the game for Windows and Linux after every push to `main` and runs `guide`, `pages` and `look` with the Windows program on a Windows machine of GitHub. Its results, `UndermineTime-windows`, `UndermineTime-linux` and `pictures-windows`, are on the page of the run under "Artifacts" for 30 days.

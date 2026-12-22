@@ -116,6 +116,15 @@ func point(cell: int, f := -1) -> void:
 	g.look_under_mouse()
 
 
+func key(k: Key) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = k
+		e.physical_keycode = k
+		e.pressed = down
+		Input.parse_input_event(e)
+
+
 func click(cell: int, f := -1) -> void:
 	await point(cell, f)
 	main.game.draw_tool()
@@ -366,3 +375,44 @@ func run_restore() -> void:
 	check(t > 2000 and main.game.tick > t, "it goes on from update %d to %d" % [t, main.game.tick])
 	check(main.game.blds.size() > 5, "%d structures stand" % main.game.blds.size())
 	await shot("restored")
+
+
+# The first minutes of a new player: the guide leads from the city center onward.
+func run_guide() -> void:
+	await begin(0, 80, 2)
+	var g: Node = main.game
+	var h: Node = main.hud
+	await wait(1.5)
+	check(h.guide.visible and h.guide_text.text.begins_with("Look for trees"), "the first step is the landing")
+	check(g.pilots().size() == 1, "the glider is selected")
+	var a: Vector3 = g.units[g.pilots()[0]].node.position
+	check(Vector2(a.x - g.cam.target.x, a.z - g.cam.target.z).length() < 3.0, "the view follows the glider")
+	await shot("guide_start")
+	# South with the key, then east with a right click.
+	key(KEY_S)
+	await wait(2.0)
+	var b: Vector3 = g.units[g.pilots()[0]].node.position
+	check(b.z > a.z + 2.0 and absf(b.x - a.x) < 4.0, "S flies south: %s, %s" % [a, b])
+	g.mouse_override = g.cam.unproject_position(b + Vector3(9, 0, 1))
+	g.look_under_mouse()
+	g.smart()
+	await wait(2.0)
+	var c: Vector3 = g.units[g.pilots()[0]].node.position
+	check(c.x > b.x + 2.0, "a right click to the right flies east: %s, %s" % [b, c])
+	key(KEY_E)
+	await wait(1.5)
+	check(g.me[16] == 1 and men(0).size() == 3, "E lands, and 3 workers stand there")
+	check(h.guide_text.text.begins_with("Place a city center"), "the next step is the city center")
+	await shot("guide_landed")
+	var seen := {}
+	g.act(R.Op.AUTO, [2])
+	main.bridge.pace(32)
+	for i in 25:
+		await wait(1.0)
+		seen[h.guide_text.text] = R.clock(g.status[6])
+	for t: String in seen:
+		print(seen[t], "  ", t)
+	check(seen.size() >= 6, "%d steps were shown one after another" % seen.size())
+	h.pause_menu()
+	await wait(0.4)
+	await shot("guide_menu")

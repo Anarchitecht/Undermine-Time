@@ -27,7 +27,7 @@ const TEXT := """[b][color=#ffd16b]The aim[/color][/b]
 Destroy what the other teams own. A player without a city center, or without time to build one, is out.
 
 [b][color=#ffd16b]The first ten minutes[/color][/b]
-1. You start with 3 workers. Choose a place with trees, berries and stone near it, click [b]City center[/b] and place it.
+1. You arrive in a glider. Fly with [b]W A S D[/b] or a right click, and land with [b]E[/b] where trees, berries and stone lie close together. Then 3 workers get out: click [b]City center[/b] and place it.
 2. Select the city center and order workers. Workers find work by themselves: the window [b]Workers (O)[/b] sets what comes first.
 3. Open [b]Research (N)[/b]: the combining center first, then granary, lumber mill, quarry, mine and one barracks.
 4. Build the combining center within 8 cells of the barracks: a tube joins them by itself, and soldiers can be combined.

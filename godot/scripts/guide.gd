@@ -1,0 +1,70 @@
+# Says what to do next, from what the player already owns. Each step is a text and a test; the
+# first step whose test fails is shown.
+extends RefCounted
+
+const FILE := "user://guide.cfg"
+const R := preload("res://scripts/rules.gd")
+
+
+static func _done(g: Node, kind: int) -> int:
+	var n := 0
+	for b: int in g.blds:
+		var v: PackedInt32Array = g.blds[b].v
+		if v[0] == kind and v[1] == g.player and v[8] == 1:
+			n += 1
+	return n
+
+
+static func _people(g: Node, kind: int, size := 1) -> int:
+	var n := 0
+	for u: int in g.units:
+		var v: PackedInt32Array = g.units[u].v
+		if v[0] == g.player and v[1] == kind and (kind != 1 or v[2] + v[3] + v[4] >= size):
+			n += 1
+	return n
+
+
+# The text of the next step, or "" when every step is done.
+static func next(g: Node, designs: int) -> String:
+	if g.me.size() < 30 or g.me[17] == 0:
+		return ""
+	if g.me[16] == 0:
+		return "Look for trees, berries (red), stone (grey) and ore (brown) close together, and land there. The minimap shows them. Your first city stands where you land."
+	if _done(g, R.K.CENTER) == 0:
+		return "Place a city center near trees, berries and stone: button City Center at the lower right, then click the ground."
+	if _people(g, 0) < 8 and _done(g, R.K.COMBINING) == 0:
+		return "Click the city center and order workers until you have 8. They look for work by themselves."
+	if not g.has(R.T.COMBINING):
+		return "Open Research (N) and start Combining center. Every other structure depends on it."
+	if _done(g, R.K.COMBINING) == 0:
+		return "Build the combining center. Leave room beside it: barracks belong within 8 cells of it."
+	if not g.has(R.T.STANDARD):
+		return "Research Granary and Standard farming. Berries run out; farms do not."
+	if _done(g, R.K.GRANARY) == 0:
+		return "Build a granary on flat ground, click it, and set its farm cells."
+	if not g.has(R.T.TOWER) or not g.has(R.T.QUARRY):
+		return "Research Quarry and Tower."
+	if _done(g, R.K.TOWER) == 0:
+		return "Build a tower. It houses people, and soldiers on top shoot far."
+	if _done(g, R.K.MELEE) + _done(g, R.K.MAGIC) + _done(g, R.K.RANGED) < 3:
+		return "Research and build the three barracks within 8 cells of the combining center. Tubes join them by themselves."
+	if _people(g, 1, 3) == 0:
+		return "Order soldiers in the barracks, then click the combining center and combine them into a larger unit."
+	if _done(g, R.K.TIME_TOWER) == 0:
+		return "Bring time crystals (cyan) home, then research and build a time tower. It lets you turn the match back."
+	if g.me[12] == 0 and g.table(R.It.CHARGE).is_empty():
+		return "Click the combining center, add the university, and train a spy."
+	if designs == 0:
+		return "Open Charges (I), draw the shape of a charge level by level, and save it under a name."
+	return "Select the spy, choose a charge, and place it under an enemy tower."
+
+
+static func wanted() -> bool:
+	var c := ConfigFile.new()
+	return c.load(FILE) != OK or c.get_value("guide", "on", true)
+
+
+static func want(on: bool) -> void:
+	var c := ConfigFile.new()
+	c.set_value("guide", "on", on)
+	c.save(FILE)

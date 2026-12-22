@@ -22,6 +22,7 @@ var tick := 0
 var work_ms := 0.0      # time that this script needs for one picture
 var number := 0
 var started := false
+var arriving := false
 var units := {}         # id -> {v, node, from, to, t, pos, face}
 var blds := {}          # id -> {v, node, key}
 var own := {}           # id -> ints
@@ -163,6 +164,7 @@ func _step(delta: float) -> void:
 	for e: Array in m.events:
 		event(e[0], e[1])
 	move_units(delta)
+	arrive()
 	effects(delta)
 	land.refresh(cam.target)
 	look_under_mouse()
@@ -792,8 +794,50 @@ func hostile(p: int) -> bool:
 	return p > 7 or q.size() < 5 or q[4] == 0
 
 
+# The selected units that sit in gliders.
+func pilots() -> Array[int]:
+	var out: Array[int] = []
+	for i in selection:
+		if units[i].v[12] & R.FLIES:
+			out.append(i)
+	return out
+
+
+# Before the first landing the player's glider stays selected and the view follows it.
+func arrive() -> void:
+	if me.size() < 30 or me[17] == 0:
+		return
+	if me[16] == 0:
+		for id: int in units:
+			if units[id].v[0] == player and units[id].v[12] & R.FLIES:
+				if selection != [id]:
+					choose([id])
+				var p: Vector3 = units[id].node.position
+				cam.goal = Vector3(p.x, cam.goal.y, p.z)
+				if not arriving:
+					arriving = true
+					cam.goal_dist = 44.0
+				return
+	elif arriving:
+		arriving = false
+		cam.goal_dist = 26.0
+		choose([])
+		go_home()
+		card_dirty = true
+
+
 # The order that a right click means.
 func smart() -> void:
+	var up := pilots()
+	if not up.is_empty() and hover.size() == 3:
+		# The glider flies along the axis on which the clicked place lies farther away.
+		for i in up:
+			var d: Vector3 = place(hover[0], hover[1]) - units[i].node.position
+			var way := (0 if d.x > 0 else 2) if absf(d.x) > absf(d.z) else (1 if d.z > 0 else 3)
+			act(R.Op.STEER, [i, way])
+		sound.play("order")
+		mark(place(hover[0], hover[1]), Color(0.6, 0.9, 1.0))
+		return
 	if chosen != 0 and selection.is_empty():
 		if hover.size() == 3 and own.has(chosen):
 			var c := bridge.cell(hover[0]) as PackedInt32Array

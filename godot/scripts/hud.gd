@@ -9,6 +9,7 @@ const Designer := preload("res://scripts/designer.gd")
 const Designs := preload("res://scripts/designs.gd")
 const Mini := preload("res://scripts/minimap.gd")
 const Help := preload("res://scripts/help.gd")
+const Guide := preload("res://scripts/guide.gd")
 
 const KEYS := [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_T, KEY_A, KEY_S, KEY_D, KEY_F, KEY_G, KEY_Z, KEY_X, KEY_C, KEY_V, KEY_B, KEY_Y, KEY_H, KEY_J, KEY_K, KEY_L]
 const LETTERS := "QWERTASDFGZXCVBYHJKL"
@@ -58,6 +59,10 @@ var design := {}
 var charge_set := {mode = 0, secs = 30, warp = false}
 var last_window := 0.0
 var finished := false
+var guide := PanelContainer.new()
+var guide_text := Label.new()
+var guide_on := true
+var guide_t := 1.0
 
 
 func _ready() -> void:
@@ -97,6 +102,18 @@ func _ready() -> void:
 	banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(banner)
+	guide_on = Guide.wanted()
+	guide_text.custom_minimum_size.x = 380
+	guide_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	guide_text.add_theme_font_size_override("font_size", 15)
+	guide.add_child(Look.column([Look.label("Next step", 13, Look.GOLD), guide_text], 2))
+	guide.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
+	guide.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	guide.offset_top = 56
+	guide.offset_right = -8
+	guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	guide.visible = false
+	root.add_child(guide)
 
 
 func attach(g: Node) -> void:
@@ -302,6 +319,14 @@ func refresh(delta: float) -> void:
 	clock_label.text = R.clock(st[6])
 	rewind_button.text = "Rewind"
 	rewind_button.disabled = me[4] <= 0 or me[19] <= 0
+	guide_t += delta
+	if guide_t > 0.7:
+		guide_t = 0.0
+		var step := Guide.next(game, Designs.mine.size()) if guide_on and not finished else ""
+		if step != guide_text.text:
+			guide_text.text = step
+			guide.reset_size()
+		guide.visible = step != ""
 	var text := ""
 	if st[4] == 1 or (me[17] == 0 and me[16] == 1):
 		var won: bool = game.table(R.It.PLAYER).get(game.player, [0, 0, 0, 0, 0, 0])[5] == 1
@@ -313,6 +338,8 @@ func refresh(delta: float) -> void:
 		text = "Time runs back: %s watched again" % R.clock(st[2])
 	elif st[0] >= 0:
 		text = "%s paused the match (%d s left). F10 goes on." % [player_name(st[0]), st[1]]
+	elif me[16] == 0 and me[17] == 1:
+		text = "Fly: W A S D     Land: E"
 	elif me[15] >= 0:
 		text = "You have no city center. Build one within %s." % R.clock(me[15]) if me[16] == 1 else "Choose where to settle: a worker builds the first city center. %s left." % R.clock(me[15])
 	if not (finished and text == ""):
@@ -419,7 +446,9 @@ func _card() -> void:
 		elif game.chosen == 0:
 			_build_card()
 		return
-	if page == "build":
+	if game.pilots().size() == game.selection.size():
+		_flight_card()
+	elif page == "build":
 		_build_card()
 	elif not game.workers().is_empty():
 		_worker_card()
@@ -506,6 +535,17 @@ func _build_card() -> void:
 
 func _target(say: String, then: Callable, radius := 0) -> void:
 	game.start_tool({kind = "target", radius = radius, say = say, then = then})
+
+
+# The selected units sit in gliders: W, A, S and D set the direction, E lands.
+func _flight_card() -> void:
+	for x: Array in [[1, "North", 3], [5, "West", 2], [6, "South", 1], [7, "East", 0]]:
+		_put(x[0], "Fly " + x[1], func() -> void:
+			for i: int in game.pilots():
+				game.act(R.Op.STEER, [i, x[2]]), "A right click on the ground flies that way too. Each turn costs 1 level of height.")
+	_put(2, "Land here", func() -> void:
+		for i: int in game.pilots():
+			game.act(R.Op.LAND, [i]), "Comes down on the ground below. The first landing decides where you settle.", true, Look.GOLD)
 
 
 func _worker_card() -> void:
@@ -1221,13 +1261,21 @@ func pause_menu() -> void:
 	edge.button_pressed = game.cam.edge
 	edge.focus_mode = Control.FOCUS_NONE
 	edge.toggled.connect(func(x: bool) -> void: game.cam.edge = x)
+	var steps := CheckBox.new()
+	steps.text = "Show the next step"
+	steps.button_pressed = guide_on
+	steps.focus_mode = Control.FOCUS_NONE
+	steps.toggled.connect(func(x: bool) -> void:
+		guide_on = x
+		guide_t = 1.0
+		Guide.want(x))
 	_open("menu", "Menu", Look.column([
 		Look.button("Pause or go on (F10)", func() -> void: game.act(R.Op.RESUME if game.status[0] >= 0 else R.Op.PAUSE, [])),
 		Look.button("How to play (F1 in the main menu)", func() -> void: open("help")),
 		Look.button("Save the match", func() -> void: save_match.emit(); close()),
 		Look.row([Look.label("Speed without other people"), fast]),
 		Look.row([Look.label("My seat is played by"), Look.pick(["me", "the computer: easy", "the computer: medium", "the computer: hard"], game.table(R.It.PLAYER)[game.player][1], func(i: int) -> void: game.act(R.Op.AUTO, [i]))]),
-		Look.row([Look.label("Sound"), vol]), edge,
+		Look.row([Look.label("Sound"), vol]), edge, steps,
 		Look.button("Give up", func() -> void: _sure("Give up the match?", func() -> void: game.act(R.Op.SURRENDER, []))),
 		Look.button("Leave for the main menu", func() -> void: leave.emit())], 8))
 

@@ -309,6 +309,7 @@ impl Mind<'_> {
             Tech::Magic,
             Tech::Ranged,
             Tech::Mine,
+            Tech::Intensive,
             Tech::Planting,
             Tech::Market,
             Tech::TimeTower,
@@ -324,7 +325,7 @@ impl Mind<'_> {
         if me.research_queue.is_empty()
             && let Some(t) = PLAN
                 .iter()
-                .find(|t| !self.has(**t) && !me.research.iter().any(|r| r.0 == **t as u8))
+                .find(|t| (**t != Tech::Intensive || me.ai >= 3) && !self.has(**t) && !me.research.iter().any(|r| r.0 == **t as u8))
         {
             self.out.push(cmd(op::RESEARCH, alloc::vec![*t as i32]));
         }
@@ -339,16 +340,18 @@ impl Mind<'_> {
         // Farms as large as the workers allow: one worker farms 7 cells.
         let hands = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count();
         let fields = if hands >= 22 && me.stock[FOOD] < 400 { 49 } else { 28 };
+        // Double yield outweighs the faster wear of the land for the first 69 minutes.
+        let method = if me.ai >= 3 && self.has(Tech::Intensive) { Method::Intensive } else { Method::Standard };
         let farms = w
             .blds
             .values()
-            .filter(|b| b.owner == p && b.kind == BK::Granary && b.done && b.farm_want < fields)
+            .filter(|b| b.owner == p && b.kind == BK::Granary && b.done && (b.farm_want < fields || b.method != method))
             .map(|b| b.id)
             .next();
         if let Some(g) = farms
             && self.has(Tech::Standard)
         {
-            self.out.push(cmd(op::FARM, alloc::vec![g as i32, fields, 0]));
+            self.out.push(cmd(op::FARM, alloc::vec![g as i32, fields, method as i32]));
         }
         if w.blds.values().filter(|b| b.owner == p && b.pending()).count() >= 2 {
             return;
@@ -448,6 +451,35 @@ impl Mind<'_> {
                 self.out.push(cmd(op::ORDER, a));
             }
             return;
+        }
+        // Single soldiers at home merge before they go (§10.3).
+        if me.ai >= 2 {
+            let near = |u: &&Unit| {
+                u.soldiers() == 1
+                    && matches!(u.order, Order::None | Order::Move(_))
+                    && w.grid.dist(u.cell, at) <= 26
+            };
+            let mut n = [0; 3];
+            let mut group: Vec<&Unit> = Vec::new();
+            for u in men.iter().copied().filter(near) {
+                let t = (0..3).find(|t| u.n[*t] > 0).unwrap_or(0);
+                if n[t] < 2 {
+                    n[t] += 1;
+                    group.push(u);
+                }
+            }
+            let k = group.len() as i32;
+            if k >= 3 && self.afford(&[k * MERGE_COST, k * MERGE_COST + BRUTE_TIMBER, 0, k * MERGE_COST], 0) {
+                let c = group[0].cell;
+                if group.iter().all(|u| w.grid.dist(u.cell, c) <= 3 && u.order == Order::None) {
+                    self.out.push(cmd(op::MERGE, ids(&group)));
+                } else if group.iter().all(|u| u.order == Order::None) {
+                    let mut a = alloc::vec![order::MOVE, 0, group[0].node() as i32, 0];
+                    a.extend(ids(&group));
+                    self.out.push(cmd(op::ORDER, a));
+                }
+                men.retain(|u| !group.iter().any(|g| g.id == u.id));
+            }
         }
         // Attack with enough soldiers; a wave grows with the length of the match.
         let minutes = (w.tick / (60 * TPS as u32)) as i32;

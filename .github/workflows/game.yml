@@ -1,0 +1,95 @@
+# Packs the game for Windows and Linux after every push to `main`, then starts the Windows program
+# on a Windows machine and runs checks of `docs/tests-client.md`. The machine has no graphics card:
+# `opengl3_angle` draws through Direct3D 11, which Windows computes on the processor.
+name: game
+
+on:
+  push:
+    branches: [main]
+    paths: ["crates/**", "godot/**", "tools/export-game.sh", "Cargo.lock", ".github/workflows/game.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game
+  cancel-in-progress: true
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore Godot and the cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/godot
+            ~/.local/share/godot/export_templates
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: game-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'tools/setup.sh') }}
+
+      - name: Install Rust, Godot and the compiler for Windows
+        run: |
+          SKIP_PICTURE_PACKAGES=1 bash tools/setup.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          rustup target add x86_64-pc-windows-gnu
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gcc-mingw-w64-x86-64
+
+      - name: Pack the game
+        run: |
+          # The first import registers the library with Godot.
+          cargo build --locked --release -p godot-bridge
+          godot --headless --path godot --import
+          tools/export-game.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UndermineTime-windows
+          path: build/windows/UndermineTime
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UndermineTime-linux
+          path: build/linux/UndermineTime
+          retention-days: 30
+
+  windows:
+    needs: pack
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: UndermineTime-windows
+          path: game
+
+      - name: Start the game and run its checks
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pictures | Out-Null
+          $out = (Resolve-Path pictures).Path
+          $bad = 0
+          foreach ($run in "pages", "guide", "look") {
+            Write-Output "== $run"
+            $p = Start-Process game/UndermineTime.exe -PassThru -RedirectStandardOutput "$run.txt" -RedirectStandardError "$run-err.txt" -ArgumentList "--rendering-driver", "opengl3_angle", "--audio-driver", "Dummy", "--", "--test", $run, $out
+            if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Output "stopped after 4 minutes"; $bad++ }
+            elseif ($p.ExitCode -ne 0) { Write-Output "exit code $($p.ExitCode)"; $bad++ }
+            Get-Content "$run.txt", "$run-err.txt" | Select-Object -First 60
+            if (-not (Select-String -Path "$run.txt" -Pattern "^end" -Quiet)) { Write-Output "the run did not reach its end"; $bad++ }
+          }
+          exit $bad
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-windows
+          path: pictures
+          retention-days: 30

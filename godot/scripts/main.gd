@@ -14,7 +14,7 @@ var bridge: Object
 var ui: Control
 var game: Game
 var hud: Hud
-var set_up := {name = "Player", number = 1, size = 96, speed = 10, seats = [[2, 0]], online = false, address = ""}
+var set_up := {name = "Player", number = 1, size = 96, speed = 10, seats = [[1, 0]], online = false, address = ""}
 var status: Label
 var lobby_box: VBoxContainer
 var waiting := false
@@ -145,7 +145,7 @@ func match_page(online: bool) -> void:
 	if not online:
 		for s: Array in set_up.seats:
 			if s[0] == 0:
-				s[0] = 2
+				s[0] = 1
 	elif set_up.seats.all(func(s: Array) -> bool: return s[0] != 0):
 		set_up.seats[0][0] = 0
 	fill.call(fill)
