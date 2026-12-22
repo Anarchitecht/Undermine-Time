@@ -1,2 +1,4 @@
 # Build output of the Rust workspace (task PP1-06).
 /target/
+# Exported games (tools/export-game.sh).
+/build/
