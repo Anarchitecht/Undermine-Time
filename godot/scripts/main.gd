@@ -7,6 +7,7 @@ const Hud := preload("res://scripts/hud.gd")
 const Help := preload("res://scripts/help.gd")
 const Designer := preload("res://scripts/designer.gd")
 const Art := preload("res://scripts/art.gd")
+const Sound := preload("res://scripts/sound.gd")
 const PORT := 24710
 const SAVES := "user://saves"
 
@@ -32,6 +33,7 @@ func _ready() -> void:
 	get_window().min_size = Vector2i(1100, 680)
 	DirAccess.make_dir_recursive_absolute(SAVES)
 	_load_options()
+	add_child(Sound.new())
 	menu()
 	var args := OS.get_cmdline_user_args()
 	if args.has("--test"):
