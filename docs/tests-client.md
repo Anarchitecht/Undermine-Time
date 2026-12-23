@@ -14,6 +14,8 @@
 | `play` | Selection, build card, placing a tower, a tunnel, all windows, saving, a rewind |
 | `spy` | Making a spy, drawing and saving a charge on three levels, placing it, the explosion, walls, a view below the surface |
 | `restore` | Opening the newest saved match (run `play` before it) |
+| `sound` | Every computed sound and 7 parts of music, by numbers: peak, loudness, offset, ends, joints of loops. Writes them into the folder as WAV files. It judges no sound by ear |
+| `sound_match` | The mixture of a match: silence at volume 0, distance, left and right, the number of voices, clipping, the depth, the music of a fight, the volumes in the menu, script time |
 | `host` and `guest` | Two programs in one match over TCP, started at the same time; the guest finds the match in the own network |
 | `watch_saved` | The newest saved match as a recording (run `play` before it) |
 

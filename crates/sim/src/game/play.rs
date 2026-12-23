@@ -194,6 +194,7 @@ impl Match {
         self.world = self.snaps[i].clone();
         self.world.events.clear();
         self.scratch.dirty.iter_mut().for_each(Vec::clear);
+        self.scratch.tops_age.clear();
         self.world.event(Event::Rewind { player: p, seconds: n });
         self.replay = Some(Replay { to, player: p, spent, tear });
         self.epoch += 1;

@@ -226,3 +226,23 @@ fn an_eliminated_player_leaves_no_worker_at_work() {
     assert!(!m.world.players[p as usize].alive);
     assert_eq!(loaded(&m, NOBODY), 0);
 }
+
+/// A command that names more cells than it holds costs no more than its own length.
+#[test]
+fn false_counts_do_not_hold_up_the_match() {
+    let mut m = Match::new(&setup(1, 2, 0, 96));
+    run(&mut m, 1);
+    let u = m.world.new_unit(0, UK::Spy, [0; 3], 48 * 96 + 48, 8) as i32;
+    let start = std::time::Instant::now();
+    for _ in 0..125 {
+        for (op, a) in [
+            (op::JOB, vec![0, 0, -1, i32::MAX]),
+            (op::JOB, vec![0, 0, -1, i32::MAX, 1, 1]),
+            (op::CHARGE, vec![u, 0, 0, -1, 0, i32::MAX]),
+        ] {
+            m.push(0, Command { op, a, text: String::new() });
+        }
+    }
+    m.update();
+    assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+}
