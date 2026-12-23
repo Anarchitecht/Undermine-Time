@@ -126,6 +126,7 @@ impl World {
                 .blds
                 .values()
                 .filter(|b| b.owner == u.owner && b.done && matches!(b.kind, BK::Center | BK::Tower))
+                .filter(|b| self.has_room(b, u.pop()))
                 .min_by_key(|b| (self.grid.dist(b.cell, u.cell), b.id))
                 .map(|b| b.id);
             if let Some(b) = safe {
@@ -164,7 +165,16 @@ impl World {
                 }
                 self.labour(s, id, w);
             }
-            Order::None if u.carry.is_some() => self.deliver(s, id, None),
+            Order::None if u.carry.is_some() => {
+                if u.inside != 0 {
+                    // It stays in its shelter until the danger is over.
+                    if scared {
+                        return;
+                    }
+                    self.step_out(id);
+                }
+                self.deliver(s, id, None);
+            }
             Order::None => {
                 if u.next.is_some() {
                     self.advance(s, id);
@@ -317,7 +327,8 @@ impl World {
             _ => u.owner,
         };
         let pace = self.speed * if guest { i32::from(u.spies) + 1 } else { 1 };
-        if u.carry.is_some() && !matches!(w, Work::Fill { .. }) {
+        let fills = matches!(w, Work::Fill { .. }) && matches!(u.carry, Some(Load::Soil(..)));
+        if u.carry.is_some() && !fills {
             let job = if let Work::Dig { job, .. } = w { Some(job) } else { None };
             self.deliver(s, id, job);
             return;
@@ -524,7 +535,7 @@ impl World {
             }
             Work::Recycle { cell, li } => {
                 if !self.rubble.contains_key(&(cell, li)) && !self.scrap.contains_key(&cell) {
-                    self.finish(id);
+                    self.next_like(id, w);
                     return;
                 }
                 at!(Goal::Within(cell, 1), RECYCLE_T * 10, Some((cell, li)));
@@ -764,6 +775,16 @@ impl World {
             }
             Work::Build(_) => self.open_site(p, at, false),
             Work::Repair(_) => None,
+            // The rest of the rubble of the same structure.
+            Work::Recycle { cell, .. } => self.grid.disc(cell, 6).into_iter().find_map(|c| {
+                let li = self.map.get(c).top() as u8;
+                (li > 0
+                    && self.rubble.contains_key(&(c, li - 1))
+                    && self.map.get(c).bld == 0
+                    && self.known(p, c, 15)
+                    && !taken.contains(&(c, li - 1)))
+                .then(|| Work::Recycle { cell: c, li: li - 1 })
+            }),
             Work::Plant { mill, .. } => self.plant_site(mill, &taken),
             Work::Burn { cell } => self
                 .grid
@@ -866,6 +887,9 @@ impl World {
                     && u.climb == 0
                     && u.fly.is_none()
                     && self.tick >= u.free_since + IDLE_T
+                    // A hospital lets a worker go when it is healed.
+                    && !(u.hp < u.max
+                        && self.blds.get(&u.inside).is_some_and(|b| b.kind == BK::Hospital && b.works()))
                     && (u.hit_at == 0 || self.tick > u.hit_at + 10 * TPS as u32)
             })
             .map(|u| u.id)

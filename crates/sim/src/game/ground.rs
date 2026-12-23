@@ -75,8 +75,12 @@ impl World {
             let mut ring = Vec::new();
             self.grid.ring(c, r, &mut ring);
             for q in ring {
-                let shut =
-                    self.on(q).is_some_and(|b| !b.under() && (!slides || r > 0 || b.kind.is_fort()));
+                let shut = self.on(q).is_some_and(|b| {
+                    // Soil comes to rest on a building only when it slides from a higher pile
+                    // beside it (§6.3).
+                    let high = self.grid.nbs(q).any(|n| self.map.get(n).top() > b.top());
+                    !b.under() && (!slides || b.kind.is_fort() || !high)
+                });
                 if !shut && self.map.get(q).top() < LEVELS as i32 {
                     to = Some(q);
                     break 'find;
@@ -377,6 +381,9 @@ impl World {
         }
         let mut goods = self.leave_store(&b);
         goods[CRYSTALS] += b.crystals;
+        if let Some(x) = self.players.get_mut(b.owner as usize) {
+            x.stock[CRYSTALS] = (x.stock[CRYSTALS] - b.crystals).max(0);
+        }
         if b.kind == BK::TimeTower && b.done {
             goods[CRYSTALS] += TIME_TOWER_CRYSTALS;
         }
@@ -429,11 +436,12 @@ impl World {
         }
         let p = &mut self.players[b.owner as usize];
         for i in 0..4 {
-            let r = b.room()[i];
-            if r > 0 && p.room[i] > 0 {
-                let s = (i64::from(p.stock[i]) * i64::from(r) / i64::from(p.room[i])) as i32;
+            let s = p.share(b, i);
+            if s > 0 {
                 p.stock[i] -= s;
-                p.room[i] -= r;
+                if b.works() {
+                    p.room[i] = (p.room[i] - b.room()[i]).max(0);
+                }
                 out[i] = if i <= TIMBER { s * (100 - STORE_LOSS_PCT) / 100 } else { s };
             }
         }
@@ -691,6 +699,17 @@ impl World {
                 self.destroy(id);
             }
         }
+    }
+}
+
+impl Player {
+    /// The part of a stock that lies in one storing building of the player: its share of the
+    /// room of all. The room of a building that does not work is missing from the player's sum.
+    pub fn share(&self, b: &Building, i: usize) -> i32 {
+        let r = i64::from(b.room()[i]);
+        let all = i64::from(self.room[i]) + if b.works() { 0 } else { r };
+        let have = i64::from(self.stock[i].max(0));
+        if r == 0 || all == 0 { 0 } else { (have * r / all).min(have) as i32 }
     }
 }
 

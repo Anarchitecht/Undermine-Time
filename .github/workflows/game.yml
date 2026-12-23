@@ -19,7 +19,7 @@ concurrency:
 jobs:
   pack:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -34,13 +34,15 @@ jobs:
             target
           key: game-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'tools/setup.sh') }}
 
+      # A package server that does not answer must not use up the build minutes.
       - name: Install Rust, Godot and the compiler for Windows
+        timeout-minutes: 8
         run: |
           SKIP_PICTURE_PACKAGES=1 bash tools/setup.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           rustup target add x86_64-pc-windows-gnu
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends gcc-mingw-w64-x86-64
+          sudo apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update -q
+          sudo apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 install -y -q --no-install-recommends gcc-mingw-w64-x86-64
 
       - name: Pack the game
         run: |

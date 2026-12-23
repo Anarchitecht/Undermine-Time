@@ -7,6 +7,8 @@ const Hud := preload("res://scripts/hud.gd")
 const Help := preload("res://scripts/help.gd")
 const Designer := preload("res://scripts/designer.gd")
 const Art := preload("res://scripts/art.gd")
+const Lobby := preload("res://scripts/lobby.gd")
+const Finder := preload("res://scripts/finder.gd")
 const PORT := 24710
 const SAVES := "user://saves"
 
@@ -16,7 +18,7 @@ var game: Game
 var hud: Hud
 var set_up := {name = "Player", number = 1, size = 96, speed = 10, seats = [[1, 0]], online = false, address = ""}
 var status: Label
-var lobby_box: VBoxContainer
+var lobby: Lobby
 var waiting := false
 var hosting := false
 var sizes := [64, 80, 96, 128, 160, 200]
@@ -32,6 +34,7 @@ func _ready() -> void:
 	get_window().min_size = Vector2i(1100, 680)
 	DirAccess.make_dir_recursive_absolute(SAVES)
 	_load_options()
+	bridge.keep_in(ProjectSettings.globalize_path(SAVES), Time.get_time_zone_from_system().bias)
 	menu()
 	var args := OS.get_cmdline_user_args()
 	if args.has("--test"):
@@ -48,11 +51,17 @@ func _load_options() -> void:
 		set_up.size = c.get_value("match", "size", 96)
 		set_up.speed = c.get_value("match", "speed", 10)
 		set_up.address = c.get_value("match", "address", "")
+		bridge.key = c.get_value("player", "key", "")
+	if bridge.key == "":
+		# A match knows a returning player by this text.
+		bridge.key = Crypto.new().generate_random_bytes(12).hex_encode()
+		_save_options()
 
 
 func _save_options() -> void:
 	var c := ConfigFile.new()
 	c.set_value("player", "name", set_up.name)
+	c.set_value("player", "key", bridge.key)
 	for k: String in ["number", "size", "speed", "address"]:
 		c.set_value("match", k, set_up[k])
 	c.save("user://options.cfg")
@@ -182,39 +191,22 @@ func match_page(online: bool) -> void:
 
 func lobby_page() -> void:
 	waiting = true
-	lobby_box = VBoxContainer.new()
-	var items := [_title("Waiting for players"), lobby_box]
-	if hosting:
-		var ips := []
-		for a: String in IP.get_local_addresses():
-			if a.count(".") == 3 and not a.begins_with("127."):
-				ips.append(a)
-		var l := Look.label("Others join with your address. In your own network: %s. Over the internet the router must forward TCP port %d to this computer, and others use your public address." % [", ".join(ips), PORT], 14, Look.DIM)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		items += [l, _big("Start the match", func() -> void: bridge.begin(), "Seats without a person go to the computer.")]
-	else:
-		items.append(Look.label("The player who opened the match starts it.", 14, Look.DIM))
-	items.append(Look.button("Leave", func() -> void: bridge.leave(); menu()))
-	_panel(items)
+	lobby = Lobby.new()
+	lobby.setup(bridge, hosting, PORT)
+	_panel([_title("Waiting for players"), lobby, Look.button("Leave", func() -> void: bridge.leave(); menu())], 640)
 
 
 func _process(_d: float) -> void:
 	if not waiting:
 		return
 	var m: Dictionary = bridge.poll()
-	if m.has("lobby"):
-		for c in lobby_box.get_children():
-			c.queue_free()
-		for i in m.lobby.size():
-			var v: PackedInt32Array = m.lobby[i][0]
-			var who: String = m.lobby[i][1] if v[2] == 1 else ("free" if v[0] == 0 else "Computer")
-			lobby_box.add_child(Look.label("%d.  %s%s" % [i + 1, who, "   Team %d" % v[1] if v[1] > 0 else ""], 17, Art.owner_colour(i).lightened(0.3)))
+	lobby.take(m)
 	if m.has("refused"):
 		bridge.leave()
-		menu("There is no free seat in this match.")
+		menu(m.refused)
 	elif m.has("lost"):
 		bridge.leave()
-		menu("The connection ended.")
+		menu(m.lost)
 	elif m.has("welcome"):
 		waiting = false
 		play()
@@ -236,12 +228,13 @@ func join_page() -> void:
 		var a: String = set_up.address
 		if not a.contains(":"):
 			a += ":%d" % PORT
-		if bridge.join(set_up.name, a):
-			lobby_page()
-		else:
-			menu("No connection to %s: %s" % [a, bridge.error])
+		bridge.join(set_up.name, a)
+		lobby_page()
 	box.text_submitted.connect(go)
-	_panel([_title("Join a match"), Look.row([Look.label("Address"), box]), _big("Join", go),
+	var finder := Finder.new()
+	finder.bridge = bridge
+	finder.chosen.connect(func(a: String) -> void: box.text = a; go.call())
+	_panel([_title("Join a match"), finder, Look.row([Look.label("Address"), box]), _big("Join", go),
 		Look.label("Whoever lost the connection joins again under the same name.", 14, Look.DIM), Look.button("Back", menu)])
 
 
@@ -255,10 +248,20 @@ func load_page() -> void:
 	for f: String in files.slice(0, 12):
 		items.append(Look.row([_big(f.get_basename(), func() -> void:
 			hosting = true
-			if bridge.restore(set_up.name, FileAccess.get_file_as_bytes(SAVES + "/" + f), 0):
-				play()
+			var bytes := FileAccess.get_file_as_bytes(SAVES + "/" + f)
+			var about: Array = bridge.about(bytes)
+			# A match of several people waits until they are back.
+			var several: bool = about.size() > 0 and about[0][4] > 1
+			if not bridge.restore(set_up.name, bytes, PORT if several else 0):
+				menu(bridge.error)
+			elif several:
+				lobby_page()
 			else:
-				menu(bridge.error)), Look.button("Delete", func() -> void:
+				play()), Look.button("Watch", func() -> void:
+				if bridge.watch(set_up.name, FileAccess.get_file_as_bytes(SAVES + "/" + f)):
+					play()
+				else:
+					menu(bridge.error), "Shows the match from its start, at any speed."), Look.button("Delete", func() -> void:
 				DirAccess.remove_absolute(SAVES + "/" + f)
 				load_page())]))
 	items.append(Look.button("Back", menu))

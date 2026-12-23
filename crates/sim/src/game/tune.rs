@@ -58,6 +58,10 @@ pub const SPY_T: i32 = 40 * TPS;
 pub const MERGE_COST: i32 = 10;
 pub const BRUTE_TIMBER: i32 = 30;
 pub const FORGE_T: i32 = 10 * TPS;
+/// Merging in the field takes this many times the forging time, and splitting a quarter of the
+/// merging time (§10.8).
+pub const FIELD_MERGE: i32 = 2;
+pub const SPLIT_DIV: i32 = 4;
 pub const QUEUE_MAX: usize = 10;
 
 // ---- work (§6.2, open) ----

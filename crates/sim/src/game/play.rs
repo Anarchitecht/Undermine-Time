@@ -77,9 +77,10 @@ impl Match {
         for (p, c) in cmds {
             match c.op {
                 SPEND => {
-                    for (x, n) in self.world.players.iter_mut().zip(&c.a) {
-                        x.stock[CRYSTALS] = (x.stock[CRYSTALS] - n).max(0);
-                        x.spent += n;
+                    for (i, n) in c.a.iter().enumerate().take(self.world.players.len()) {
+                        let paid = (*n).min(self.world.players[i].stock[CRYSTALS]).max(0);
+                        self.world.spend_crystals(i as u8, paid);
+                        self.world.players[i].spent += n - paid;
                     }
                 }
                 TEAR => self.world.tear(),

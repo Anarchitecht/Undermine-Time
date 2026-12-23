@@ -8,6 +8,7 @@ const Terrain := preload("res://scripts/terrain.gd")
 const Cam := preload("res://scripts/camera.gd")
 const Sound := preload("res://scripts/sound.gd")
 const Bits := preload("res://scripts/bits.gd")
+const Recording := preload("res://scripts/recording.gd")
 const Quality := preload("res://scripts/quality.gd")
 const LH := Art.LH
 
@@ -68,6 +69,7 @@ var card_dirty := true
 var fallen: Array = []
 var picture_at := 0.0
 var sun: DirectionalLight3D
+var recording: Recording  # the bar of a recording, or nothing
 var mouse_override := Vector2.INF
 
 
@@ -147,9 +149,16 @@ func _step(delta: float) -> void:
 	if m.has("lobby"):
 		hud.lobby(m.lobby)
 	if m.has("refused"):
-		hud.stop("There is no free seat in this match.")
+		hud.stop(m.refused)
 	if m.has("lost"):
-		hud.stop("The connection to the server ended.")
+		hud.stop(m.lost + " You can join again from the main menu.")
+	if m.has("loading"):
+		hud.banner.text = "The saved match is computed: %d %%" % m.loading if m.loading < 100 else ""
+	if m.has("recording") or recording != null:
+		if recording == null:
+			recording = Recording.new()
+			recording.setup(bridge, hud)
+		recording.take(m, table(R.It.PLAYER))
 	if m.has("saved"):
 		saved.emit(m.saved)
 	if m.has("welcome"):

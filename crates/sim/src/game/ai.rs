@@ -463,13 +463,15 @@ impl Mind<'_> {
             let mut group: Vec<&Unit> = Vec::new();
             for u in men.iter().copied().filter(near) {
                 let t = (0..3).find(|t| u.n[*t] > 0).unwrap_or(0);
-                if n[t] < 2 {
+                // A unit of all three types comes only from the combining center (§10.8).
+                let third = n[t] == 0 && n.iter().filter(|k| **k > 0).count() == 2;
+                if n[t] < 3 && !third {
                     n[t] += 1;
                     group.push(u);
                 }
             }
             let k = group.len() as i32;
-            if k >= 3 && self.afford(&[k * MERGE_COST, k * MERGE_COST + BRUTE_TIMBER, 0, k * MERGE_COST], 0) {
+            if k >= 3 && self.afford(&[k * MERGE_COST, k * MERGE_COST, 0, k * MERGE_COST], 0) {
                 let c = group[0].cell;
                 if group.iter().all(|u| w.grid.dist(u.cell, c) <= 3 && u.order == Order::None) {
                     self.out.push(cmd(op::MERGE, ids(&group)));
