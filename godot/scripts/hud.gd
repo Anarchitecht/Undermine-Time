@@ -334,7 +334,7 @@ func refresh(delta: float) -> void:
 		text = "You have won the match." if won else ("The match is over." if st[4] == 1 and me[17] == 1 else "You have lost the match.")
 		if not finished:
 			finished = true
-			game.sound.play("win" if won else "fall")
+			game.sound.play("win" if won else "lose")
 	elif back:
 		text = "Time runs back: %s watched again" % R.clock(st[2])
 	elif st[0] >= 0:
@@ -1256,12 +1256,6 @@ func pause_menu() -> void:
 		close()
 		return
 	var fast := Look.pick(["Speed ×1", "Speed ×2", "Speed ×4", "Speed ×8"], 0, func(i: int) -> void: game.bridge.pace([1, 2, 4, 8][i]))
-	var vol := HSlider.new()
-	vol.max_value = 1.0
-	vol.step = 0.05
-	vol.value = game.sound.volume
-	vol.custom_minimum_size.x = 160
-	vol.value_changed.connect(func(v: float) -> void: game.sound.volume = v)
 	var edge := CheckBox.new()
 	edge.text = "The view moves at the edge of the screen"
 	edge.button_pressed = game.cam.edge
@@ -1284,7 +1278,7 @@ func pause_menu() -> void:
 		Look.row([Look.label("Graphics"), Look.pick(Quality.NAMES, Quality.level(), func(i: int) -> void:
 			Quality.keep(i)
 			Quality.use(i, get_viewport(), game.sun, game.env))]),
-		Look.row([Look.label("Sound"), vol]), edge, steps,
+		Look.column([Look.label("Volume")] + game.sound.rows(), 2), edge, steps,
 		Look.button("Give up", func() -> void: _sure("Give up the match?", func() -> void: game.act(R.Op.SURRENDER, []))),
 		Look.button("Leave for the main menu", func() -> void: leave.emit())], 8))
 

@@ -855,21 +855,21 @@ impl World {
 
     // ---- research (§11.3) ----
 
-    pub fn research_slots(&self, p: u8, branch: u8) -> i32 {
-        let of = |f: &dyn Fn(&Building) -> bool| {
-            self.blds.values().filter(|b| b.owner == p && b.works() && f(b)).count() as i32
-        };
-        let uni = of(&|b| b.uni);
-        let place = uni > 0 || (!self.had_university(p) && of(&|b| b.kind == BK::Center) > 0);
-        if !place {
-            return 0;
+    /// The research places of each branch.
+    pub fn all_slots(&self, p: u8) -> [i32; 5] {
+        let (mut uni, mut center) = (false, false);
+        let mut n = [1, 0, 0, 0, 1];
+        for b in self.blds.values().filter(|b| b.owner == p && b.works()) {
+            uni |= b.uni;
+            match b.kind {
+                BK::Center => center = true,
+                BK::Granary => n[1] += 1,
+                BK::Mill => n[2] += 1,
+                BK::Mine | BK::Quarry => n[3] += 1,
+                _ => {}
+            }
         }
-        match branch {
-            1 => of(&|b| b.kind == BK::Granary),
-            2 => of(&|b| b.kind == BK::Mill),
-            3 => of(&|b| matches!(b.kind, BK::Mine | BK::Quarry)),
-            _ => 1,
-        }
+        if uni || (center && !self.had_university(p)) { n } else { [0; 5] }
     }
 
     fn had_university(&self, p: u8) -> bool {
@@ -883,7 +883,7 @@ impl World {
             }
         }
         for p in 0..self.players.len() as u8 {
-            let slots: [i32; 5] = core::array::from_fn(|b| self.research_slots(p, b as u8));
+            let slots = self.all_slots(p);
             // Start what is queued.
             let mut i = 0;
             while i < self.players[p as usize].research_queue.len() {
@@ -1152,7 +1152,8 @@ impl World {
     /// The cells enclosed by a player's walls around a structure, or nothing if they are open.
     fn zone_of(&self, cells: &[u32], p: u8) -> Option<Vec<u32>> {
         let most = self.grid.len() * ENCLOSED_MAX_PCT as usize / 100;
-        let mut seen: BTreeSet<u32> = cells.iter().copied().collect();
+        let mut seen = alloc::vec![false; self.grid.len()];
+        cells.iter().for_each(|c| seen[*c as usize] = true);
         let mut out: Vec<u32> = cells.to_vec();
         let br = &self.players[p as usize].breaches;
         let mut i = 0;
@@ -1165,7 +1166,7 @@ impl World {
                 continue;
             }
             for q in self.grid.nbs(c) {
-                if seen.insert(q) {
+                if !core::mem::replace(&mut seen[q as usize], true) {
                     if self.on(q).is_some_and(|b| {
                         b.done && matches!(b.kind, BK::Center | BK::TimeTower) && !self.friends(b.owner, p)
                     }) {
@@ -1221,8 +1222,11 @@ impl World {
     /// The cells that open breaches take out of an enclosed area (card Q-GEN-047).
     fn lobes(&self, p: u8, area: &[u32]) -> BTreeSet<u32> {
         let br = &self.players[p as usize].breaches;
-        let inside: BTreeSet<u32> = area.iter().copied().collect();
         let mut out = BTreeSet::new();
+        if br.is_empty() {
+            return out;
+        }
+        let inside: BTreeSet<u32> = area.iter().copied().collect();
         for &b in br.iter().filter(|b| inside.contains(b)) {
             let mut wave = alloc::vec![b];
             out.insert(b);

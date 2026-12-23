@@ -435,7 +435,7 @@ impl World {
             }
             op::JOB => {
                 // Fill, mine, pile cell or −1, number of cells, cells with masks, workers.
-                let n = a(3).max(0) as usize;
+                let n = (a(3).max(0) as usize).min(c.a.len().saturating_sub(4) / 2);
                 let mut prisms = BTreeMap::new();
                 for i in 0..n {
                     if let Some(c) = self.cell_ok(a(4 + 2 * i)) {
@@ -520,7 +520,7 @@ impl World {
                 // number of cells, cells with masks.
                 let us = self.mine(p, &c.a[..c.a.len().min(1)]);
                 let Some(&u) = us.first().filter(|u| self.units[u].kind == UK::Spy) else { return };
-                let n = a(5).max(0) as usize;
+                let n = (a(5).max(0) as usize).min(c.a.len().saturating_sub(6) / 2);
                 let mut prisms = BTreeMap::new();
                 for i in 0..n {
                     if let Some(c) = self.cell_ok(a(6 + 2 * i)) {
