@@ -390,17 +390,21 @@ func run_guide() -> void:
 	var a: Vector3 = g.units[g.pilots()[0]].node.position
 	check(Vector2(a.x - g.cam.target.x, a.z - g.cam.target.z).length() < 3.0, "the view follows the glider")
 	await shot("guide_start")
-	# South with the key, then east with a right click.
+	# South with the key. The glider needs a moment to turn; then it no longer moves sideways.
 	key(KEY_S)
-	await wait(2.0)
+	await wait(0.8)
+	a = g.units[g.pilots()[0]].node.position
+	await wait(1.6)
 	var b: Vector3 = g.units[g.pilots()[0]].node.position
-	check(b.z > a.z + 2.0 and absf(b.x - a.x) < 4.0, "S flies south: %s, %s" % [a, b])
-	g.mouse_override = g.cam.unproject_position(b + Vector3(9, 0, 1))
+	check(b.z > a.z + 2.0 and absf(b.x - a.x) < 1.5, "S flies south: %s, %s" % [a, b])
+	# A right click towards the half of the map with more room: at the edge a glider turns back.
+	var way := 1.0 if b.x < 40.0 else -1.0
+	g.mouse_override = g.cam.unproject_position(b + Vector3(9 * way, 0, 1))
 	g.look_under_mouse()
 	g.smart()
 	await wait(2.0)
 	var c: Vector3 = g.units[g.pilots()[0]].node.position
-	check(c.x > b.x + 2.0, "a right click to the right flies east: %s, %s" % [b, c])
+	check((c.x - b.x) * way > 2.0, "a right click to the side flies there: %s, %s" % [b, c])
 	key(KEY_E)
 	await wait(1.5)
 	check(g.me[16] == 1 and men(0).size() == 3, "E lands, and 3 workers stand there")
