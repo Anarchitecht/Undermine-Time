@@ -27,6 +27,8 @@ func _ready() -> void:
 	mat.set_shader_parameter("colours", PackedColorArray(Art.COLOURS))
 	Art.patterns(mat)
 	Art.patterns(wet)
+	# The cut of the match before does not hold for this one.
+	Art.set_cut(1000.0)
 
 
 func reset() -> void:

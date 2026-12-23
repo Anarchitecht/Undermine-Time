@@ -7,6 +7,8 @@ const Hud := preload("res://scripts/hud.gd")
 const Help := preload("res://scripts/help.gd")
 const Designer := preload("res://scripts/designer.gd")
 const Art := preload("res://scripts/art.gd")
+const Settings := preload("res://scripts/settings.gd")
+const Backdrop := preload("res://scripts/backdrop.gd")
 const PORT := 24710
 const SAVES := "user://saves"
 
@@ -14,12 +16,14 @@ var bridge: Object
 var ui: Control
 var game: Game
 var hud: Hud
-var set_up := {name = "Player", number = 1, size = 96, speed = 10, seats = [[1, 0]], online = false, address = ""}
+var set_up := {name = "Player", number = 1, size = 96, speed = 10, seats = [[1, 0]], team = 0, online = false, address = ""}
 var status: Label
 var lobby_box: VBoxContainer
 var waiting := false
 var hosting := false
 var sizes := [64, 80, 96, 128, 160, 200]
+var scene: Node3D
+var back := Callable()       # what Escape does on the present page
 
 
 func _ready() -> void:
@@ -32,8 +36,10 @@ func _ready() -> void:
 	get_window().min_size = Vector2i(1100, 680)
 	DirAccess.make_dir_recursive_absolute(SAVES)
 	_load_options()
-	menu()
 	var args := OS.get_cmdline_user_args()
+	if not args.has("--test"):
+		Settings.use(get_window())
+	menu()
 	if args.has("--test"):
 		var t: Node = load("res://scripts/test_run.gd").new()
 		t.main = self
@@ -48,12 +54,16 @@ func _load_options() -> void:
 		set_up.size = c.get_value("match", "size", 96)
 		set_up.speed = c.get_value("match", "speed", 10)
 		set_up.address = c.get_value("match", "address", "")
+		set_up.team = clampi(c.get_value("match", "team", 0), 0, 4)
+		var seats: Variant = c.get_value("match", "seats", [[1, 0]])
+		if seats is Array and seats.size() in range(1, 8) and seats.all(func(x: Variant) -> bool: return x is Array and x.size() == 2 and x[0] is int and x[1] is int):
+			set_up.seats = seats.map(func(x: Array) -> Array: return [clampi(x[0], 0, 3), clampi(x[1], 0, 4)])
 
 
 func _save_options() -> void:
 	var c := ConfigFile.new()
 	c.set_value("player", "name", set_up.name)
-	for k: String in ["number", "size", "speed", "address"]:
+	for k: String in ["number", "size", "speed", "address", "team", "seats"]:
 		c.set_value("match", k, set_up[k])
 	c.save("user://options.cfg")
 
@@ -61,32 +71,36 @@ func _save_options() -> void:
 func _clear() -> void:
 	if ui != null:
 		ui.queue_free()
+	back = Callable()
+	if scene == null:
+		scene = Backdrop.new()
+		add_child(scene)
 	ui = Control.new()
 	ui.theme = Look.theme()
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(ui)
 
 
-func _panel(items: Array, width := 520) -> void:
+# A page in the middle of the screen.
+func _panel(items: Array, width := 520, go_back := Callable()) -> PanelContainer:
 	_clear()
-	var back := ColorRect.new()
-	back.color = Color(0.05, 0.06, 0.08)
-	back.set_anchors_preset(Control.PRESET_FULL_RECT)
-	ui.add_child(back)
+	back = go_back
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.03, 0.05, 0.45)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(shade)
 	var p := PanelContainer.new()
-	var v := Look.column(items, 10)
+	p.add_theme_stylebox_override("panel", Look.flat(Color(0.055, 0.068, 0.092, 0.94), Color(0.32, 0.40, 0.50), 1, 8, 20))
+	var v := Look.column(items, 12)
 	v.custom_minimum_size.x = width
 	p.add_child(v)
 	ui.add_child(p)
-	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
-	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	Look.centre(p)
+	return p
 
 
 func _title(text: String) -> Label:
-	var l := Look.label(text, 34, Look.GOLD)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	return l
+	return Look.label(text, 30, Look.GOLD)
 
 
 func _big(text: String, act: Callable, tip := "") -> Button:
@@ -95,89 +109,175 @@ func _big(text: String, act: Callable, tip := "") -> Button:
 	return b
 
 
+func _back() -> Button:
+	return Look.button("Back (Esc)", func() -> void: back.call())
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e.pressed and e.keycode == KEY_ESCAPE and ui != null and back.is_valid():
+		get_viewport().set_input_as_handled()
+		back.call()
+
+
 func menu(text := "") -> void:
 	waiting = false
+	_clear()
+	# The left side is dark, so that the text stands out; the scene shows on the right.
+	var fade := TextureRect.new()
+	var g := GradientTexture2D.new()
+	g.gradient = Gradient.new()
+	g.gradient.set_color(0, Color(0.02, 0.03, 0.045, 0.96))
+	g.gradient.set_color(1, Color(0.02, 0.03, 0.045, 0.0))
+	fade.texture = g
+	fade.stretch_mode = TextureRect.STRETCH_SCALE
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.anchor_right = 0.55
+	ui.add_child(fade)
 	var name_box := LineEdit.new()
 	name_box.text = set_up.name
 	name_box.max_length = 20
-	name_box.custom_minimum_size.x = 260
+	name_box.custom_minimum_size.x = 250
 	name_box.text_changed.connect(func(t: String) -> void:
 		set_up.name = t if t.strip_edges() != "" else "Player"
 		_save_options())
-	var items := [_title("Undermine Time"), Look.row([Look.label("Your name"), name_box]),
-		_big("Play against the computer", func() -> void: match_page(false)),
-		_big("Play with others: open a match", func() -> void: match_page(true)),
-		_big("Play with others: join a match", join_page),
-		_big("Go on with a saved match", load_page),
-		_big("Charge designs", design_page, "Draw and save shapes of charges."),
-		_big("How to play", help_page),
-		_big("Quit", func() -> void: get_tree().quit())]
+	name_box.text_submitted.connect(func(_t: String) -> void: name_box.release_focus())
+	var items: Array = [Look.label("Undermine Time", 54, Look.GOLD), Look.label("Dig under your enemy. Turn time back.", 17, Look.DIM)]
 	if text != "":
 		var l := Look.label(text, 16, Look.BAD)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		items.insert(1, l)
-	_panel(items)
+		l.custom_minimum_size.x = 420
+		items.append(l)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 8
+	items.append(gap)
+	var saves := _saves()
+	if not saves.is_empty():
+		items.append(_big("Continue the last match", _open_save.bind(saves[0].get_basename()), saves[0].get_basename()))
+	items += [_big("Play against the computer", match_page.bind(false)),
+		_big("Open a match for others", match_page.bind(true), "Others join over the network."),
+		_big("Join a match", join_page),
+		_big("Saved matches", load_page),
+		_big("Charge designs", design_page, "Draw and save shapes of charges.")]
+	var last := [_big("How to play", help_page), _big("Settings", settings_page), _big("Quit", func() -> void: get_tree().quit())]
+	for b: Button in last:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	items.append(Look.row(last, 10))
+	items.append(Look.row([Look.label("Your name"), name_box], 12))
+	var v := Look.column(items, 9)
+	v.custom_minimum_size.x = 420
+	ui.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE)
+	v.offset_left = 70
+	v.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
+func settings_page() -> void:
+	_panel([_title("Settings"), Settings.page(get_window()), Look.row([Look.button("Keys …", keys_page), Look.space(), _back()])], 520, menu)
+
+
+func keys_page() -> void:
+	_panel([_title("Keys"), Settings.keys_page(), _back()], 900, settings_page)
+
+
+const TEAMS := ["No team", "Team 1", "Team 2", "Team 3", "Team 4"]
+const STRENGTH := ["", "Easy: builds slowly and does not attack in the first 15 minutes.",
+	"Medium: attacks, and uses spies and charges.", "Hard: grows fast, and attacks city centers and time towers with charges."]
 
 
 func match_page(online: bool) -> void:
 	set_up.online = online
-	if online and set_up.seats.is_empty():
-		set_up.seats = [[0, 0]]
-	var rows := VBoxContainer.new()
+	for s: Array in set_up.seats:
+		if s[0] == 0 and not online:
+			s[0] = 1
+	if online and set_up.seats.all(func(s: Array) -> bool: return s[0] != 0):
+		set_up.seats[0][0] = 0
+	var rows := Look.column([], 6)
+	rows.custom_minimum_size = Vector2(560, 308)
+	var about := Look.label("", 13, Look.DIM)
+	about.custom_minimum_size = Vector2(560, 58)
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var go := _big("Open the match" if online else "Start the match", _start)
+	var add := Button.new()
+	add.text = "Add a player"
+	add.focus_mode = Control.FOCUS_NONE
+	var tell := func() -> void:
+		var teams: Array = [set_up.team] + set_up.seats.map(func(s: Array) -> int: return s[1])
+		var alone: bool = teams[0] != 0 and teams.all(func(t: int) -> bool: return t == teams[0])
+		var text: Array[String] = []
+		for k in [1, 2, 3]:
+			if set_up.seats.any(func(s: Array) -> bool: return s[0] == k):
+				text.append(STRENGTH[k])
+		about.text = "Every player is on the same team, so nobody has an enemy. Choose another team." if alone else "\n".join(text)
+		about.add_theme_color_override("font_color", Look.BAD if alone else Look.DIM)
+		go.disabled = alone
+		add.disabled = set_up.seats.size() >= 7
 	var fill := func(again: Callable) -> void:
 		for c in rows.get_children():
+			rows.remove_child(c)
 			c.queue_free()
+		rows.add_child(_seat_row(0, set_up.name, Look.label("You", 15, Look.DIM), set_up.team, func(k: int) -> void: set_up.team = k; tell.call(), Look.space()))
 		for i: int in set_up.seats.size():
 			var s: Array = set_up.seats[i]
-			var dot := ColorRect.new()
-			dot.color = Art.owner_colour(i + 1)
-			dot.custom_minimum_size = Vector2(20, 20)
 			var kinds := ["Computer: easy", "Computer: medium", "Computer: hard"]
 			if set_up.online:
 				kinds.append("Another person")
-			rows.add_child(Look.row([dot, Look.label("Player %d" % (i + 2)),
-				Look.pick(kinds, 3 if s[0] == 0 and set_up.online else clampi(s[0] - 1, 0, 2), func(k: int) -> void: s[0] = 0 if k == 3 else k + 1),
-				Look.pick(["No team", "Team 1", "Team 2", "Team 3", "Team 4"], s[1], func(k: int) -> void: s[1] = k),
-				Look.button("Remove", func() -> void:
-					if set_up.seats.size() > 1:
-						set_up.seats.remove_at(i)
-						again.call(again))]))
-	if not online:
-		for s: Array in set_up.seats:
-			if s[0] == 0:
-				s[0] = 1
-	elif set_up.seats.all(func(s: Array) -> bool: return s[0] != 0):
-		set_up.seats[0][0] = 0
+			var kind := Look.pick(kinds, 3 if s[0] == 0 else clampi(s[0] - 1, 0, 2), func(k: int) -> void:
+				s[0] = 0 if k == 3 else k + 1
+				tell.call())
+			var away := Look.button("Remove", func() -> void:
+				set_up.seats.remove_at(i)
+				again.call(again))
+			away.disabled = set_up.seats.size() < 2
+			rows.add_child(_seat_row(i + 1, "Player %d" % (i + 2), kind, s[1], func(k: int) -> void: s[1] = k; tell.call(), away))
+		tell.call()
+	add.pressed.connect(func() -> void:
+		set_up.seats.append([set_up.seats[-1][0], 0])
+		fill.call(fill))
 	fill.call(fill)
-	var team := [0]
 	var speeds := [7, 10, 15, 20]
-	_panel([_title("Open a match" if online else "Play against the computer"),
-		Look.row([Look.label("Map number"), Look.spin(set_up.number, 1, 99999, 1, func(v: int) -> void: set_up.number = v),
-			Look.button("Another map", func() -> void: set_up.number = randi_range(1, 99999); match_page(online)),
-			Look.label("The same number always gives the same map.", 13, Look.DIM)]),
-		Look.row([Look.label("Size"), Look.pick(["Tiny 64", "Small 80", "Medium 96", "Large 128", "Very large 160", "Huge 200"], maxi(0, sizes.find(set_up.size)), func(i: int) -> void: set_up.size = sizes[i]),
-			Look.label("   Speed"), Look.pick(["Slow", "Normal", "Fast ×1.5", "Faster ×2"], maxi(0, speeds.find(set_up.speed)), func(i: int) -> void: set_up.speed = speeds[i])]),
-		Look.row([Look.label("You"), Look.pick(["No team", "Team 1", "Team 2", "Team 3", "Team 4"], 0, func(i: int) -> void: team[0] = i)]),
-		rows,
-		Look.button("Add a player", func() -> void:
-			if set_up.seats.size() < 7:
-				set_up.seats.append([2, 0])
-				fill.call(fill)),
-		_big("Open the match" if online else "Start", func() -> void:
-			_save_options()
-			var seats := PackedInt32Array([0, team[0]])
-			for s: Array in set_up.seats:
-				seats.append_array(PackedInt32Array(s))
-			hosting = true
-			if bridge.host(set_up.name, set_up.number, set_up.size, set_up.speed, seats, PORT if online else 0):
-				if online:
-					lobby_page()
-				else:
-					play()
-					bridge.begin()
-			else:
-				menu("The match could not start: %s" % bridge.error)),
-		Look.button("Back", menu)], 640)
+	var number := Look.spin(set_up.number, 1, 99999, 1, func(v: int) -> void: set_up.number = v)
+	number.custom_minimum_size.x = 110
+	var left := Look.column([Look.label("Map", 19, Look.GOLD),
+		Look.label("Number", 14, Look.DIM), Look.row([number, Look.button("Another map", func() -> void: number.value = randi_range(1, 99999))]),
+		Look.label("The same number, size and players\nalways give the same map.", 13, Look.DIM),
+		Look.label("Size", 14, Look.DIM), Look.pick(["Tiny, 64 cells wide", "Small, 80", "Medium, 96", "Large, 128", "Very large, 160", "Huge, 200"], maxi(0, sizes.find(set_up.size)), func(i: int) -> void: set_up.size = sizes[i]),
+		Look.label("Small and medium maps suit 2 players,\nlarger ones 3 to 8. On a small map the\nfirst fight comes sooner.", 13, Look.DIM),
+		Look.label("Speed", 14, Look.DIM), Look.pick(["Slow, × 0.7", "Normal", "Fast, × 1.5", "Faster, × 2"], maxi(0, speeds.find(set_up.speed)), func(i: int) -> void: set_up.speed = speeds[i])], 7)
+	left.custom_minimum_size.x = 280
+	var right := Look.column([Look.label("Players", 19, Look.GOLD), rows, add, about], 8)
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_panel([_title("Open a match for others" if online else "Play against the computer"), Look.row([left, VSeparator.new(), right], 22),
+		Look.row([_back(), go], 12)], 900, menu)
+
+
+func _seat_row(i: int, name: String, kind: Control, team: int, then: Callable, last: Control) -> Control:
+	var dot := ColorRect.new()
+	dot.color = Art.owner_colour(i)
+	dot.custom_minimum_size = Vector2(8, 32)
+	var l := Look.label(name, 15)
+	l.custom_minimum_size.x = 170
+	l.clip_text = true
+	kind.custom_minimum_size.x = 176
+	var t := Look.pick(TEAMS, team, then)
+	t.custom_minimum_size.x = 104
+	return Look.row([dot, l, kind, t, last], 8)
+
+
+func _start() -> void:
+	_save_options()
+	var seats := PackedInt32Array([0, set_up.team])
+	for s: Array in set_up.seats:
+		seats.append_array(PackedInt32Array(s))
+	hosting = true
+	if bridge.host(set_up.name, set_up.number, set_up.size, set_up.speed, seats, PORT if set_up.online else 0):
+		if set_up.online:
+			lobby_page()
+		else:
+			play()
+			bridge.begin()
+	else:
+		menu("The match could not start: %s" % bridge.error)
 
 
 func lobby_page() -> void:
@@ -194,8 +294,11 @@ func lobby_page() -> void:
 		items += [l, _big("Start the match", func() -> void: bridge.begin(), "Seats without a person go to the computer.")]
 	else:
 		items.append(Look.label("The player who opened the match starts it.", 14, Look.DIM))
-	items.append(Look.button("Leave", func() -> void: bridge.leave(); menu()))
-	_panel(items)
+	var go := func() -> void:
+		bridge.leave()
+		menu()
+	items.append(Look.button("Leave (Esc)", go))
+	_panel(items, 520, go)
 
 
 func _process(_d: float) -> void:
@@ -241,42 +344,61 @@ func join_page() -> void:
 		else:
 			menu("No connection to %s: %s" % [a, bridge.error])
 	box.text_submitted.connect(go)
+	box.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+			box.accept_event()
+			menu())
 	_panel([_title("Join a match"), Look.row([Look.label("Address"), box]), _big("Join", go),
-		Look.label("Whoever lost the connection joins again under the same name.", 14, Look.DIM), Look.button("Back", menu)])
+		Look.label("Whoever lost the connection joins again under the same name.", 14, Look.DIM), _back()], 520, menu)
+	box.grab_focus()
 
 
-func load_page() -> void:
-	var items := [_title("Saved matches")]
+func _saves() -> Array:
 	var files := Array(DirAccess.get_files_at(SAVES)).filter(func(f: String) -> bool: return f.ends_with(".match"))
 	files.sort()
 	files.reverse()
+	return files
+
+
+func _open_save(name: String) -> void:
+	hosting = true
+	set_up.online = false
+	if bridge.restore(set_up.name, FileAccess.get_file_as_bytes(SAVES + "/" + name + ".match"), 0):
+		play()
+	else:
+		menu(bridge.error)
+
+
+func load_page() -> void:
+	var files := _saves()
+	var list := Look.column([], 6)
 	if files.is_empty():
-		items.append(Look.label("There is none yet. The menu inside a match saves it.", 15, Look.DIM))
-	for f: String in files.slice(0, 12):
-		items.append(Look.row([_big(f.get_basename(), func() -> void:
-			hosting = true
-			if bridge.restore(set_up.name, FileAccess.get_file_as_bytes(SAVES + "/" + f), 0):
-				play()
-			else:
-				menu(bridge.error)), Look.button("Delete", func() -> void:
-				DirAccess.remove_absolute(SAVES + "/" + f)
-				load_page())]))
-	items.append(Look.button("Back", menu))
-	_panel(items)
+		list.add_child(Look.label("There is none yet. The menu inside a match saves it.", 15, Look.DIM))
+	for f: String in files:
+		var b := _big(f.get_basename(), _open_save.bind(f.get_basename()))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_child(Look.row([b, Look.button("Delete", func() -> void:
+			DirAccess.remove_absolute(SAVES + "/" + f)
+			load_page())]))
+	var s := ScrollContainer.new()
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	s.custom_minimum_size = Vector2(620, minf(420, 54 * maxi(1, files.size())))
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.add_child(list)
+	_panel([_title("Saved matches"), s, Look.label("The program computes a saved match again up to its moment, so a long one takes a while to open.", 13, Look.DIM), _back()], 620, menu)
 
 
 func help_page() -> void:
-	_panel([_title("How to play"), Help.page(), Look.button("Back", menu)], 880)
+	_panel([_title("How to play"), Help.page(minf(560.0, get_viewport().get_visible_rect().size.y - 190.0)), _back()], 880, menu)
 
 
 func design_page() -> void:
 	_clear()
+	back = menu
 	var d := Designer.new()
 	d.closed.connect(menu)
 	ui.add_child(d)
-	d.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
-	d.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	d.grow_vertical = Control.GROW_DIRECTION_BOTH
+	Look.centre(d)
 	d.setup(false, 343, false, true)
 	d.open("Ball")
 
@@ -285,13 +407,23 @@ func play() -> void:
 	if ui != null:
 		ui.queue_free()
 		ui = null
+	if scene != null:
+		scene.queue_free()
+		scene = null
 	hud = Hud.new()
+	hud.hosting = hosting
 	game = Game.new()
 	game.setup(bridge, hud)
 	add_child(game)
 	add_child(hud)
 	hud.attach(game)
 	hud.leave.connect(leave)
+	hud.again.connect(func() -> void:
+		leave()
+		if set_up.online:
+			match_page(true)
+		else:
+			_start())
 	hud.save_match.connect(func() -> void: bridge.save())
 	game.saved.connect(func(b: PackedByteArray) -> void:
 		var t := Time.get_datetime_string_from_system(false, true).replace(":", "-")
