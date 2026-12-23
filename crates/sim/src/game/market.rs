@@ -45,7 +45,11 @@ impl World {
             return;
         }
         let room = self.players[p as usize].room[get] - self.players[p as usize].stock[get];
-        let got = self.quote(p, give, n, get).min(room.max(0));
+        let got = self.quote(p, give, n, get);
+        if got > room {
+            self.note(p, "Your stores have no room for that much.");
+            return;
+        }
         if got <= 0 {
             return;
         }
@@ -101,14 +105,23 @@ impl World {
             self.note(p, "One side does not hold its goods.");
             return;
         }
+        let gate = |who: u8, market: u32| {
+            let b = self.blds.get(&market).filter(|b| b.owner == who && b.works())?;
+            self.door(b, who)
+        };
+        let (Some(a), Some(b)) = (gate(o.from, o.market), gate(o.to, o.other)) else {
+            self.note(o.from, "A market of the deal no longer works.");
+            self.note(o.to, "A market of the deal no longer works.");
+            return;
+        };
         let mut pair = [0; 2];
-        for (k, (who, goods, market)) in
-            [(o.from, o.give, o.market), (o.to, o.ask, o.other)].into_iter().enumerate()
+        for (k, (who, goods, market, at)) in
+            [(o.from, o.give, o.market, a), (o.to, o.ask, o.other, b)].into_iter().enumerate()
         {
             for i in 0..5 {
                 self.players[who as usize].stock[i] -= goods[i];
             }
-            let Some(at) = self.blds.get(&market).and_then(|b| self.door(b, who)) else { continue };
+            self.empty_towers(who, goods[CRYSTALS]);
             let (c, f) = split(at);
             let u = self.new_unit(who, UK::Carrier, [0; 3], c, f);
             let x = self.units.get_mut(&u).unwrap();
@@ -158,9 +171,10 @@ impl World {
         if self.go(s, id, Goal::Beside(m)) == Go::There {
             let u = self.units.remove(&id).unwrap();
             let p = &mut self.players[u.owner as usize];
-            for i in 0..5 {
+            for i in 0..4 {
                 p.stock[i] += u.goods[i];
             }
+            self.store_crystals(u.owner, u.goods[CRYSTALS]);
             self.note(u.owner, "A trade carrier has come home.");
         }
     }
@@ -168,7 +182,7 @@ impl World {
     /// A destroyed carrier brings an embargo against its destroyer (card HX34-EMBARGO).
     pub fn carrier_lost(&mut self, u: &Unit) {
         let d = u.last_hit;
-        if d == NOBODY || d == u.owner || u.goods.iter().all(|g| *g == 0) {
+        if d == NOBODY || u.owner == NOBODY || d == u.owner || u.goods.iter().all(|g| *g == 0) {
             return;
         }
         let allies: Vec<u8> =

@@ -87,6 +87,10 @@ The GDD and the specification leave these points open, or the playable game depa
 | Gliders | A glider turns back at the map edge. A landed glider can only be recycled, or launched again from the top of a tower. |
 | Charge damage | A blast takes 70 % of the hit points of units, and from a structure twice the share of its prisms that was blasted. |
 | Merging in the field | Units merge only within 3 cells of each other. |
+| Workers in danger | A worker under attack passes over a tower or city center that is full. A worker that fled keeps its load and delivers it once it was not hit for 5 s. |
+| Building sites | Plants, wrecks and farm cells under a site vanish when the work starts, not when the site is placed. Nobody builds on the farm cells of another player. |
+| Trade beyond the room | A trade with the nonplayer market that brings more than the stores have room for does not take place. |
+| Buildings that nobody reaches | Units on an attack-move leave out a structure to which one of them found no way for 30 s, and attack another, such as the wall before it. |
 | Pumps | A pump reaches 4 cells. |
 | Intelligence | Facts about other players are recorded from the start and shown after the research. |
 | Embargo | A destroyed carrier brings the embargo without an order. |
