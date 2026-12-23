@@ -631,3 +631,237 @@ func run_effects() -> void:
 	for i in 3:
 		load("res://scripts/quality.gd").use(i, get_viewport(), g.sun, g.env)
 		await cost("quality%d" % i)
+
+
+# ---- sound, by numbers: nobody listens ----
+
+const Synth := preload("res://scripts/synth.gd")
+
+func samples(s: AudioStreamWAV) -> PackedFloat32Array:
+	var b := PackedFloat32Array()
+	var step := 4 if s.stereo else 2
+	var d := s.data
+	b.resize(d.size() / step)
+	for i in b.size():
+		b[i] = d.decode_s16(i * step) / 32768.0
+	return b
+
+
+func power(b: PackedFloat32Array) -> float:
+	var x := 0.0
+	for v in b:
+		x += v * v
+	return sqrt(x / maxf(1.0, b.size()))
+
+
+# The share of the power that lies below `hertz`.
+func low_share(b: PackedFloat32Array, hertz: float) -> float:
+	var k := 1.0 - exp(-TAU * hertz / Synth.RATE)
+	var p := 0.0
+	var q := 0.0
+	var low := PackedFloat32Array()
+	for v in b:
+		p += (v - p) * k
+		q += (p - q) * k
+		low.append(q)
+	return pow(power(low) / maxf(power(b), 0.000001), 2.0)
+
+
+# What the program sends to the loudspeakers in `s` seconds: [left, right, highest peak].
+func hear(s: float, before: Callable) -> Array:
+	var ear := AudioEffectCapture.new()
+	ear.buffer_length = s + 1.0
+	AudioServer.add_bus_effect(0, ear)
+	var slot := AudioServer.get_bus_effect_count(0) - 1
+	await wait(0.05)
+	ear.clear_buffer()
+	before.call()
+	await wait(s)
+	var got := ear.get_buffer(ear.get_frames_available())
+	AudioServer.remove_bus_effect(0, slot)
+	var sum := Vector2.ZERO
+	var peak := 0.0
+	for v in got:
+		sum += v * v
+		peak = maxf(peak, maxf(absf(v.x), absf(v.y)))
+	sum /= maxf(1.0, got.size())
+	return [sqrt(sum.x), sqrt(sum.y), peak]
+
+
+# Checks each sound and the mixture, and writes every sound into the folder as a WAV file.
+func run_sound() -> void:
+	var s: Node = main.Sound.here
+	while s.made_in == 0:
+		await wait(0.1)
+	print("sounds of the interface after %d ms, all after %d ms" % [s.first_in, s.made_in])
+	check(s.held < 200.0, "the start of the program is held up by %.1f ms" % s.held)
+	check(s.first_in < 3000, "the sounds of the interface are ready within 3 s")
+	check(s.made.size() == Synth.LIST.size(), "%d kinds of sound are computed" % s.made.size())
+	var bad := []
+	for n: String in Synth.LIST:
+		var loop := n in Synth.LOOPS
+		for i in s.made[n].size():
+			var w: AudioStreamWAV = s.made[n][i]
+			var b := samples(w)
+			w.save_to_wav("%s/%s_%d.wav" % [out, n, i])
+			var peak := 0.0
+			var mean := 0.0
+			var jump := 0.0
+			for k in b.size():
+				peak = maxf(peak, absf(b[k]))
+				mean += b[k]
+				if k > 0:
+					jump = maxf(jump, absf(b[k] - b[k - 1]))
+			mean /= b.size()
+			var db := linear_to_db(maxf(0.000001, Synth.loudness(b)))
+			var goal: float = Synth.LIST[n][1]
+			var wrong := ""
+			if peak > 0.92:
+				wrong += " clips"
+			if absf(db - goal) > 2.5:
+				wrong += " loudness"
+			if absf(mean) > 0.01:
+				wrong += " offset"
+			if not loop and (absf(b[0]) > 0.05 or absf(b[-1]) > 0.003):
+				wrong += " ends"
+			if loop:
+				var a := linear_to_db(power(b.slice(0, 2205)) / maxf(0.000001, power(b.slice(-2205))))
+				if absf(b[0] - b[-1]) > jump or absf(a) > 4.0:
+					wrong += " joint"
+			print("%-16s %d  %5.2f s  peak %4.2f  loudness %6.1f of %5.1f dB  below 120 Hz %3d %%%s" % [n, i, w.get_length(), peak, db, goal, roundi(low_share(b, 120.0) * 100), "  <-" + wrong if wrong != "" else ""])
+			if wrong != "":
+				bad.append("%s %d%s" % [n, i, wrong])
+	check(bad.is_empty(), "peak, loudness, offset, ends and joints are right: %s" % [bad])
+	# The larger the explosion, the longer it is and the deeper its low part.
+	var deep := []
+	for n: String in ["blast_small", "blast_medium", "blast_large"]:
+		deep.append(low_share(samples(s.made[n][0]), 60.0))
+	print("share below 60 Hz: ", deep)
+	check(deep[0] < deep[1] and deep[1] < deep[2], "a larger explosion holds more low tones")
+
+	# Two rounds of the form of a piece, composed at once.
+	var music: Object = main.Sound.Music.new(4)
+	var loud := {calm = [], tense = []}
+	for i in 7:
+		var t := Time.get_ticks_msec()
+		var p: Dictionary = music.next()
+		t = Time.get_ticks_msec() - t
+		var line := "music %d %-5s %4.1f s in %4d ms" % [i, p.name, p.length, t]
+		for k: String in ["calm", "tense"]:
+			p[k].save_to_wav("%s/music_%d_%s.wav" % [out, i, k])
+			var b := samples(p[k])
+			var peak := 0.0
+			for v in b:
+				peak = maxf(peak, absf(v))
+			var db := linear_to_db(maxf(0.00001, power(b)))
+			line += "   %s %6.1f dB, peak %4.2f" % [k, db, peak]
+			if p.name != "rest" or k == "tense":
+				loud[k].append(db)
+			if peak > 0.95 or absf(b[-1]) > 0.003:
+				bad.append("music %d %s" % [i, k])
+		print(line)
+	check(bad.is_empty(), "the music does not clip and ends in silence: %s" % [bad])
+	check(loud.calm.max() - loud.calm.min() < 7.0 and loud.tense.max() - loud.tense.min() < 7.0, "the parts are about equally loud")
+
+
+# The sounds of a match: what is heard near and far, how many at once, the music in a fight.
+func run_sound_match() -> void:
+	var s: Node = main.Sound.here
+	# No picture is drawn, so that the mixture is measured on an even clock.
+	RenderingServer.render_loop_enabled = false
+	await begin(3, 80, 2)
+	while s.made_in == 0:
+		await wait(0.1)
+	var g: Node = main.game
+	main.bridge.pace(16)
+	while g.status[6] < 420:
+		await get_tree().process_frame
+	main.bridge.pace(1)
+	g.arriving = false
+	g.go_home()
+	g.cam.goal_dist = 20.0
+	await wait(2.0)
+	print("trees %.2f  water %.2f  workers heard %d  loops %s" % [s.trees, s.wet, s.workers.size(), s.loops.keys().filter(func(n: String) -> bool: return s.loops[n].p.playing)])
+	check(s.loops.wind.p.playing, "the wind is heard")
+	check(not s.workers.is_empty(), "workers near the camera are heard")
+	g.act(R.Op.PAUSE, [])
+	await wait(1.5)
+	for k: String in ["surroundings", "music"]:
+		s.set_volume(k, 0.0)
+	await wait(1.0)
+	var c: Vector3 = g.cam.target
+	var none: Array = await hear(1.0, func() -> void: pass)
+	var mid: Array = await hear(1.0, func() -> void: s.at("chop", c, g.cam))
+	var far: Array = await hear(1.0, func() -> void: s.at("chop", c + Vector3(14, 0, 0), g.cam))
+	print("nothing %s  near %s  far %s" % [none, mid, far])
+	check(none[2] < 0.001, "it is silent with the other volumes at 0")
+	check(mid[0] > 2.0 * far[0], "a sound is quieter with distance")
+	var l: Array = await hear(1.0, func() -> void: s.at("chop", c - Vector3(9, 0, 0), g.cam))
+	var r: Array = await hear(1.0, func() -> void: s.at("chop", c + Vector3(9, 0, 0), g.cam))
+	print("left %s  right %s" % [l, r])
+	check(l[0] > l[1] * 1.3 and r[1] > r[0] * 1.3, "left and right follow the place on the screen")
+	var most := [0]
+	var crowd: Array = await hear(4.0, func() -> void:
+		for i in 25:
+			for n: String in ["blast", "fall", "arrow", "spell", "whip", "death", "hit_arrow", "hit_stone", "dig", "chop", "cave", "portal"]:
+				s.at(n, c + Vector3(randf() * 4, 0, randf() * 4), g.cam, 90)
+			s.play("alarm")
+			most[0] = maxi(most[0], s.voices.filter(func(v: Dictionary) -> bool: return v.p.playing).size())
+			await wait(0.1))
+	print("a crowd of 300 sounds: %d voices, %s" % [most[0], crowd])
+	check(most[0] <= s.VOICES and most[0] >= 10, "at most %d sounds at once" % s.VOICES)
+	check(crowd[2] < 1.0 and crowd[2] > 0.3, "the sum of many sounds does not clip: %.2f" % crowd[2])
+	# Below the ground the surroundings are dull.
+	await wait(2.0)
+	s.set_volume("surroundings", 1.0)
+	g.show_level(-2)
+	await wait(1.5)
+	check(s.below and s.muffle.cutoff_hz < 1000.0, "below the ground the surroundings are dull")
+	g.show_level(99)
+	await wait(1.5)
+	check(not s.below and s.muffle.cutoff_hz > 10000.0, "and clear above it")
+	# The music follows a fight.
+	s.set_volume("music", 1.0)
+	s.fight = 0.0
+	s.tense = 0.0
+	await wait(1.0)
+	var calm: Array = [s.decks[s.deck][0].volume_db, s.decks[s.deck][1].volume_db]
+	for i in 30:
+		s.at("blast", c, g.cam, 20)
+		await wait(0.1)
+	var hot: Array = [s.decks[s.deck][0].volume_db, s.decks[s.deck][1].volume_db]
+	print("music, volumes of calm and tense in dB: in peace %s, in a fight %s" % [calm, hot])
+	check(calm[1] < -40.0 and hot[1] > -6.0, "the music becomes tense in a fight")
+	var from: int = s.deck
+	s.decks[s.deck][0].seek(s.part.length - 1.0)
+	s.decks[s.deck][1].seek(s.part.length - 1.0)
+	await wait(2.0)
+	check(s.deck != from and s.decks[s.deck][1].playing and s.decks[from][1].playing, "the next part starts while the last tones of this one fade")
+	# The choice is kept, and the menu shows it.
+	s.set_volume("effects", 0.35)
+	s.keep()
+	var f := ConfigFile.new()
+	f.load(s.FILE)
+	check(is_equal_approx(f.get_value("volume", "effects"), 0.35), "the volumes are kept in a file")
+	main.hud.pause_menu()
+	await wait(0.4)
+	RenderingServer.render_loop_enabled = true
+	await shot("sound_menu")
+	# The cost for each picture, with the look around every 0.7 s as in play.
+	var t := Time.get_ticks_usec()
+	var worst := 0
+	for i in 300:
+		var u := Time.get_ticks_usec()
+		s._process(0.016)
+		worst = maxi(worst, Time.get_ticks_usec() - u)
+	t = (Time.get_ticks_usec() - t) / 300
+	print("script time for each picture: %d µs, at most %d µs, with %d units" % [t, worst, g.units.size()])
+	check(t < 500, "the sounds need less than 0.5 ms of a picture")
+	for v: Array in [["worker", men(0)], ["soldier", men(1)], ["spy", men(2)]]:
+		if not v[1].is_empty():
+			g.choose([v[1][0]] as Array[int])
+			print(v[0], " -> ", s._own("select"), ", ", s._own("order"))
+			check(s._own("select") != "select", "a selected %s has its own sound" % v[0])
+	for k: String in s.KINDS:
+		s.set_volume(k, s.START[k])
+	s.keep()
