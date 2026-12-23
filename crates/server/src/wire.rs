@@ -37,9 +37,21 @@ impl Out {
         self.list(&c.a);
         self.text(&c.text);
     }
+    /// A saved match, with a sum over its bytes at the end that shows damage.
     pub fn record(&mut self, r: &Record) {
+        let from = self.0.len();
         let s = &r.setup;
-        self.list(&[FORMAT, s.number as i32, s.w, s.h, s.spring, s.speed, r.updates as i32]);
+        self.list(&[
+            FORMAT,
+            s.number as i32,
+            s.w,
+            s.h,
+            s.spring,
+            s.speed,
+            r.updates as i32,
+            r.digest as i32,
+            (r.digest >> 32) as i32,
+        ]);
         self.int(s.seats.len() as i32);
         for x in &s.seats {
             self.int(i32::from(x.ai));
@@ -52,16 +64,26 @@ impl Out {
             self.int(i32::from(*p));
             self.command(c);
         }
+        let h = sum(&self.0[from..]);
+        self.bytes(&h.to_le_bytes());
     }
 }
 
-/// The number of the format of saved matches. It goes up when a change of the rules makes an
-/// old record give another match.
-pub const FORMAT: i32 = 1;
+/// The number of the format of saved matches. Format 1 had no digest and no sum.
+pub const FORMAT: i32 = 2;
+/// Numbers that one command may hold.
+pub const NUMBERS: usize = 1 << 14;
+/// Updates that a saved match may hold: 24 hours.
+const UPDATES: i32 = 24 * 3600 * 20;
 
+fn sum(b: &[u8]) -> u64 {
+    b.iter().fold(0xCBF2_9CE4_8422_2325, |h, x| (h ^ u64::from(*x)).wrapping_mul(0x100_0000_01B3))
+}
+
+/// Reads a list. A list that claims more numbers than bytes are left ends with the bytes.
 pub fn list(r: &mut Reader) -> Vec<i32> {
     let n = r.int().max(0) as usize;
-    (0..n.min(r.b.len())).map(|_| r.int()).collect()
+    (0..n.min(r.b.len().saturating_sub(r.i))).map(|_| r.int()).collect()
 }
 
 pub fn text(r: &mut Reader) -> String {
@@ -73,20 +95,63 @@ pub fn text(r: &mut Reader) -> String {
 }
 
 pub fn command(r: &mut Reader) -> Command {
-    Command { op: r.int() as u8, a: list(r), text: text(r) }
+    let op = u8::try_from(r.int()).unwrap_or(u8::MAX);
+    Command { op, a: list(r), text: text(r) }
 }
 
-pub fn record(b: &[u8]) -> Option<Record> {
+/// True if the reader has read exactly what the message holds.
+pub fn whole(r: &Reader) -> bool {
+    r.i == r.b.len()
+}
+
+/// Reads a saved match. Anything that a match could not have written is refused, because it
+/// would make the match stop or run without end.
+pub fn record(b: &[u8]) -> Result<Record, &'static str> {
+    const BAD: &str = "This saved match is damaged and cannot be opened.";
+    if b.is_empty() {
+        return Err("This saved match is empty.");
+    }
     let mut r = Reader { b, i: 0 };
     let h = list(&mut r);
-    let [FORMAT, number, w, h, spring, speed, updates] = h[..] else { return None };
+    let (v, digest) = match h[..] {
+        [1, number, w, h, spring, speed, updates] => ([number, w, h, spring, speed, updates], 0),
+        [FORMAT, number, w, h, spring, speed, updates, lo, hi] => {
+            let k = b.len().saturating_sub(8);
+            if sum(&b[..k]).to_le_bytes() != b[k..] {
+                return Err(BAD);
+            }
+            r.b = &b[..k];
+            ([number, w, h, spring, speed, updates], u64::from(hi as u32) << 32 | u64::from(lo as u32))
+        }
+        [f, ..] if h.len() < 40 && (FORMAT + 1..1000).contains(&f) => {
+            return Err("This match was saved by a newer version of the game.");
+        }
+        _ => return Err(BAD),
+    };
+    let [number, w, h, spring, speed, updates] = v;
     let n = r.int();
-    let seats: Vec<Seat> = (0..n.clamp(0, 8))
-        .map(|_| Seat { ai: r.int().clamp(0, 3) as u8, team: r.int() as u8, name: text(&mut r) })
+    let size = 40..=200;
+    if !(2..=8).contains(&n) || !size.contains(&w) || !size.contains(&h) || !(0..=UPDATES).contains(&updates) {
+        return Err(BAD);
+    }
+    let seats: Vec<Seat> = (0..n)
+        .map(|_| Seat { ai: r.int().clamp(0, 3) as u8, team: r.int().clamp(0, 8) as u8, name: text(&mut r) })
         .collect();
     let k = r.int().max(0) as usize;
-    let log =
-        (0..k.min(b.len())).map(|_| (r.int() as u32, r.int() as u8, command(&mut r))).collect();
-    let setup = Setup { number: number as u32, w, h, spring, speed, seats };
-    (r.i == b.len() && setup.seats.len() >= 2).then_some(Record { setup, updates: updates as u32, log })
+    let mut log = Vec::new();
+    let mut last = 0;
+    for _ in 0..k {
+        let (t, p, c) = (r.int(), r.int(), command(&mut r));
+        // Nothing can be read after the end, so a wrong count does not take long.
+        if r.i > r.b.len() || t < last || t > updates || !(0..n).contains(&p) || c.op >= 200 {
+            return Err(BAD);
+        }
+        last = t;
+        log.push((t as u32, p as u8, c));
+    }
+    if !whole(&r) {
+        return Err(BAD);
+    }
+    let setup = Setup { number: number as u32, w, h, spring: spring.clamp(1, 217), speed, seats };
+    Ok(Record { setup, updates: updates as u32, digest, log })
 }

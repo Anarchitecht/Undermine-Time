@@ -11,7 +11,8 @@ use godot::prelude::*;
 use server::sim::game::view::Reader;
 use server::sim::game::world::{KINDS, TECHS, Tech, tech_of, tower_cost, wall_cost};
 use server::sim::game::{base, grid, tune};
-use server::{Host, Link, ask, tell, wire};
+use server::store::Store;
+use server::{Host, Link, Options, ask, lan, tell, wire};
 use view::{Cut, Known, LEVEL, Mesh};
 
 /// The extension library that Godot loads.
@@ -29,6 +30,13 @@ struct Bridge {
     /// What the last use of a function reported as an error.
     #[var]
     error: GString,
+    /// A text that stands for this program. A player who lost the connection is known by it.
+    #[var]
+    key: GString,
+    store: Option<Store>,
+    finder: Option<lan::Finder>,
+    /// Why the connection ended.
+    why: GString,
     base: Base<RefCounted>,
 }
 
@@ -53,6 +61,10 @@ fn arrays(m: &Mesh) -> VarArray {
     a
 }
 
+fn port_of(port: i32) -> Option<u16> {
+    u16::try_from(port).ok().filter(|p| *p > 0)
+}
+
 fn cut(style: i32, mask: i32) -> Cut {
     Cut { style, mask: (mask & 0x7FFF).max(1) as u16 }
 }
@@ -65,23 +77,65 @@ impl Bridge {
     fn host(&mut self, name: GString, number: i32, size: i32, speed: i32, seats: PackedInt32Array, port: i32) -> bool {
         let s: Vec<(u8, u8)> = seats.as_slice().chunks_exact(2).map(|x| (x[0] as u8, x[1] as u8)).collect();
         let setup = server::against(&name.to_string(), number as u32, size, speed, &s);
-        self.open(Host::start(setup, (port > 0).then_some(port as u16), None), &name)
+        self.open(setup, Options { port: port_of(port), ..Options::default() }, &name)
     }
 
-    /// Goes on with a saved match.
+    /// Names the folder of the saved matches, into which the match saves itself every 3 minutes,
+    /// and the difference of the local time from UTC in minutes.
+    #[func]
+    fn keep_in(&mut self, dir: GString, zone: i32) {
+        self.store = Some(Store { dir: dir.to_string().into(), zone });
+    }
+
+    /// Goes on with a saved match. With several people and a port it waits for them first.
     #[func]
     fn restore(&mut self, name: GString, saved: PackedByteArray, port: i32) -> bool {
-        let Some(rec) = wire::record(saved.as_slice()) else {
-            self.error = "This file is not a saved match of this version.".into();
-            return false;
-        };
-        let setup = rec.setup.clone();
-        self.open(Host::start(setup, (port > 0).then_some(port as u16), Some(rec)), &name)
+        self.saved(&name, &saved, port, false)
     }
 
-    fn open(&mut self, h: std::io::Result<Host>, name: &GString) -> bool {
+    /// Shows a saved match from its start.
+    #[func]
+    fn watch(&mut self, name: GString, saved: PackedByteArray) -> bool {
+        self.saved(&name, &saved, 0, true)
+    }
+
+    fn saved(&mut self, name: &GString, saved: &PackedByteArray, port: i32, watch: bool) -> bool {
+        match wire::record(saved.as_slice()) {
+            Ok(rec) => {
+                let o = Options { port: port_of(port), watch, ..Options::default() };
+                self.open(rec.setup.clone(), Options { saved: Some(rec), ..o }, name)
+            }
+            Err(e) => {
+                self.error = e.into();
+                false
+            }
+        }
+    }
+
+    /// What a saved match holds: map number, size, speed, updates, people, then the names; or
+    /// nothing if the file cannot be opened (`error` says why).
+    #[func]
+    fn about(&mut self, saved: PackedByteArray) -> VarArray {
+        match wire::record(saved.as_slice()) {
+            Ok(r) => {
+                let x = &r.setup;
+                let people = x.seats.iter().filter(|s| s.ai == 0).count() as i32;
+                let v = [x.number as i32, x.w, x.speed, r.updates as i32, people];
+                let mut a = varray![&ints(&v)];
+                a.extend(x.seats.iter().map(|s| GString::from(&s.name).to_variant()));
+                a
+            }
+            Err(e) => {
+                self.error = e.into();
+                VarArray::new()
+            }
+        }
+    }
+
+    fn open(&mut self, setup: server::sim::game::Setup, o: Options, name: &GString) -> bool {
+        // The server that runs now must give its port back first.
         self.leave();
-        match h {
+        match Host::start(setup, Options { store: self.store.clone(), ..o }) {
             Ok(h) => {
                 self.link = Some(h.join());
                 self.host = Some(h);
@@ -95,26 +149,44 @@ impl Bridge {
         }
     }
 
-    /// Joins a match on another computer, given as address and port.
+    /// Joins a match on another computer, given as address and port. The connection is made in
+    /// the background; if it fails, `poll` gives `lost` with the reason.
     #[func]
     fn join(&mut self, name: GString, address: GString) -> bool {
         self.leave();
-        match server::connect(&address.to_string()) {
-            Ok(l) => {
-                self.link = Some(l);
-                self.hello(&name);
-                true
-            }
-            Err(e) => {
-                self.error = GString::from(&e.to_string());
-                false
-            }
-        }
+        self.link = Some(server::connect(&address.to_string()));
+        self.hello(&name);
+        true
+    }
+
+    /// The open matches of the own network. The first call starts to look, `find_no_more` ends
+    /// it. `own` lists the addresses of this computer. For each match: address, name of the host,
+    /// started, seats, free seats, map number, size, speed, and whether the versions are equal.
+    #[func]
+    fn find(&mut self, own: PackedStringArray) -> VarArray {
+        let f = self.finder.get_or_insert_with(|| {
+            let own: Vec<String> = own.as_slice().iter().map(ToString::to_string).collect();
+            lan::Finder::new(&own, lan::PORT)
+        });
+        f.look()
+            .iter()
+            .map(|(a, o)| {
+                let v = [i32::from(o.started), o.seats, o.free, o.number, o.size, o.speed, i32::from(lan::joinable(o))];
+                varray![&GString::from(&a.to_string()), &GString::from(&o.host), &ints(&v)].to_variant()
+            })
+            .collect()
+    }
+
+    #[func]
+    fn find_no_more(&mut self) {
+        self.finder = None;
     }
 
     fn hello(&self, name: &GString) {
         let mut o = wire::Out::new(ask::HELLO);
+        o.int(server::VERSION);
         o.text(&name.to_string());
+        o.text(&self.key.to_string());
         self.say(o.0);
     }
 
@@ -128,6 +200,7 @@ impl Bridge {
     fn leave(&mut self) {
         self.link = None;
         self.host = None;
+        self.why = GString::new();
         self.known = Known::default();
     }
 
@@ -146,6 +219,49 @@ impl Bridge {
         let mut o = wire::Out::new(ask::PACE);
         o.int(n);
         self.say(o.0);
+    }
+
+    fn numbers(&self, kind: u8, v: &[i32]) {
+        let mut o = wire::Out::new(kind);
+        v.iter().for_each(|x| o.int(*x));
+        self.say(o.0);
+    }
+
+    // Before the match starts: a text for everybody, the mark that the player is ready, another
+    // seat, strength of the computer player and team of a seat, and sending a player away.
+
+    #[func]
+    fn talk(&self, text: GString) {
+        let mut o = wire::Out::new(ask::TALK);
+        o.text(&text.to_string());
+        self.say(o.0);
+    }
+
+    #[func]
+    fn ready(&self, on: bool) {
+        self.numbers(ask::READY, &[i32::from(on)]);
+    }
+
+    /// In a recording: watches the player of that seat.
+    #[func]
+    fn sit(&self, seat: i32) {
+        self.numbers(ask::SEAT, &[seat]);
+    }
+
+    #[func]
+    fn set_seat(&self, seat: i32, ai: i32, team: i32) {
+        self.numbers(ask::SET, &[seat, ai, team]);
+    }
+
+    #[func]
+    fn send_away(&self, seat: i32) {
+        self.numbers(ask::KICK, &[seat]);
+    }
+
+    /// Goes to an update of a recording.
+    #[func]
+    fn go_to(&self, update: i32) {
+        self.numbers(ask::GOTO, &[update]);
     }
 
     /// Sends a command: the number of the act (`sim::game::cmd::op`), numbers, text.
@@ -180,6 +296,8 @@ impl Bridge {
         self.known.whole = false;
         let mut msgs = Vec::new();
         let mut lost = false;
+        let mut closed = false;
+        let mut talk = VarArray::new();
         if let Some(l) = &self.link {
             loop {
                 match l.from.try_recv() {
@@ -196,9 +314,11 @@ impl Bridge {
             let mut r = Reader { b: &m, i: 0 };
             match r.byte() {
                 tell::LOBBY => {
+                    let v: [i32; 6] = std::array::from_fn(|_| r.int());
+                    out.set("about", &ints(&v));
                     let mut seats = VarArray::new();
                     for _ in 0..r.int().clamp(0, 8) {
-                        let v = [r.int(), r.int(), r.int()];
+                        let v = [r.int(), r.int(), r.int(), r.int()];
                         let name = wire::text(&mut r);
                         seats.push(&varray![&ints(&v), &GString::from(&name)].to_variant());
                     }
@@ -206,11 +326,14 @@ impl Bridge {
                 }
                 tell::FRAME => {
                     let n = r.int().max(0) as usize;
-                    let end = (r.i + n).min(m.len());
+                    let end = r.i.saturating_add(n).min(m.len());
                     self.known.frame(&m[r.i..end]);
                     r.i = end;
                     frames += 1;
                     for _ in 0..r.int().clamp(0, 1 << 16) {
+                        if r.done() {
+                            break;
+                        }
                         let v = wire::list(&mut r);
                         let t = wire::text(&mut r);
                         events.push(&varray![&ints(&v), &GString::from(&t)].to_variant());
@@ -230,14 +353,37 @@ impl Bridge {
                     out.set("saved", &PackedByteArray::from(&m[1..]));
                 }
                 tell::REFUSED => {
-                    out.set("refused", true);
+                    out.set("refused", &GString::from(&wire::text(&mut r)));
+                }
+                tell::CLOSED => {
+                    let t = wire::text(&mut r);
+                    // The first reason is the true one: the end of the connection follows it.
+                    if !t.is_empty() && self.why.is_empty() {
+                        self.why = GString::from(&t);
+                    }
+                    closed = true;
+                }
+                tell::TALK => {
+                    let (who, t) = (wire::text(&mut r), wire::text(&mut r));
+                    talk.push(&varray![&GString::from(&who), &GString::from(&t)].to_variant());
+                }
+                tell::LOADING => out.set("loading", r.int()),
+                tell::RECORDING => {
+                    let v: [i32; 4] = std::array::from_fn(|_| r.int());
+                    out.set("recording", &ints(&v));
                 }
                 _ => {}
             }
         }
-        if lost {
+        if lost || closed {
             self.link = None;
-            out.set("lost", true);
+            if self.why.is_empty() {
+                self.why = "The connection to the match ended.".into();
+            }
+            out.set("lost", &self.why);
+        }
+        if !talk.is_empty() {
+            out.set("talk", &talk);
         }
         let k = &self.known;
         let mut changed = VarArray::new();
@@ -347,6 +493,9 @@ impl Bridge {
     /// The middle of a cell at a floor: ground, water surface, or 16 for the top of a structure.
     #[func]
     fn place(&self, cell: i32, floor: i32) -> Vector3 {
+        if !self.on_map(cell) {
+            return Vector3::ZERO;
+        }
         let (x, z) = self.known.middle(cell.max(0) as u32);
         Vector3::new(x, self.known.height(cell.max(0) as u32, floor), z)
     }
@@ -440,28 +589,48 @@ impl Bridge {
 
     // ---- shapes of cells ----
 
+    /// True for a cell of the map. Before the first frame there is no map.
+    fn on_map(&self, c: i32) -> bool {
+        c >= 0 && (c as usize) < self.known.grid.len()
+    }
+
     #[func]
     fn dist(&self, a: i32, b: i32) -> i32 {
+        if !self.on_map(a) || !self.on_map(b) {
+            return i32::MAX;
+        }
         self.known.grid.dist(a as u32, b as u32)
     }
 
     #[func]
     fn disc(&self, c: i32, r: i32) -> PackedInt32Array {
+        if !self.on_map(c) {
+            return PackedInt32Array::new();
+        }
         self.known.grid.disc(c as u32, r.clamp(0, 60)).iter().map(|c| *c as i32).collect()
     }
 
     #[func]
     fn line(&self, a: i32, b: i32) -> PackedInt32Array {
+        if !self.on_map(a) || !self.on_map(b) {
+            return PackedInt32Array::new();
+        }
         self.known.grid.line(a as u32, b as u32).iter().map(|c| *c as i32).collect()
     }
 
     #[func]
     fn neighbour(&self, c: i32, d: i32) -> i32 {
+        if !self.on_map(c) {
+            return -1;
+        }
         self.known.grid.nb(c as u32, d.rem_euclid(6) as usize).map_or(-1, |c| c as i32)
     }
 
     #[func]
     fn axial(&self, c: i32) -> Vector2i {
+        if !self.on_map(c) {
+            return Vector2i::ZERO;
+        }
         let (q, r) = self.known.grid.axial(c as u32);
         Vector2i::new(q, r)
     }
@@ -480,7 +649,7 @@ impl Bridge {
 
     #[func]
     fn footprint(&self, kind: i32, c: i32, turn: i32) -> PackedInt32Array {
-        let k = KINDS.get(kind as usize).copied();
+        let k = KINDS.get(kind as usize).copied().filter(|_| self.on_map(c));
         let v = k.and_then(|k| base::footprint(self.known.grid, k, c as u32, turn.rem_euclid(6) as u8));
         v.unwrap_or_default().iter().map(|c| *c as i32).collect()
     }
