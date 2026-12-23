@@ -6,6 +6,7 @@
 
 pub mod lan;
 mod net;
+mod stats;
 pub mod store;
 pub mod wire;
 
@@ -231,6 +232,7 @@ struct Server {
     saved_at: Instant,
     over: bool,
     about: Arc<Mutex<lan::Open>>,
+    stats: stats::Stats,
 }
 
 impl Host {
@@ -314,6 +316,7 @@ impl Server {
             saved_at: Instant::now(),
             over: false,
             about: Arc::default(),
+            stats: stats::Stats::default(),
             rec,
         };
         s.tell_about();
@@ -394,6 +397,7 @@ impl Server {
             self.taken += 1;
         }
         m.update();
+        self.stats.take(m);
         self.at += 1;
         if !self.watch && self.at > self.goal {
             self.rec.updates = self.at;
@@ -820,6 +824,7 @@ impl Server {
                 let to = r.int().clamp(0, self.rec.updates as i32) as u32;
                 if to < self.at {
                     self.m = Some(Match::new(&self.rec.setup));
+                    self.stats = stats::Stats::default();
                     (self.at, self.taken, self.over) = (0, 0, false);
                 }
                 self.goal = to;
@@ -925,6 +930,11 @@ impl Server {
                     0
                 };
                 o.list(&[n]);
+                o.text("");
+            }
+            // The numbers of the match for the page at its end.
+            2 => {
+                o.list(&self.stats.list(s, w.over || self.watch));
                 o.text("");
             }
             _ => return,

@@ -115,3 +115,8 @@ The GDD and the specification leave these points open, or the playable game depa
 | Cost of a picture | Measured on 2026-12-23 without a graphics card, 3 times in turn on the same saved match: city 309 to 259 ms, wide view 237 to 208 ms, near view 346 to 241 ms, forest 266 to 234 ms. The saving comes from one shadow picture in place of two, back faces that are not drawn, and patterns that are computed once at the start. |
 | Sound | The GDD names only the attack alert (§18.8). The game also has sounds for selection and orders by kind of unit, work, fights, explosions by size, time, surroundings and music, all computed by formulas. The menu has a volume for effects, for surroundings and for music. Nobody has listened to them: they were checked by numbers only. |
 | Sound of a cave-in | The simulation tells a cave-in only when a structure loses its support, so only then is it heard. |
+| Groups | Ctrl with 1 to 8, or with F1 to F8, sets a group of units or structures. F1 to F8, or Alt with 1 to 8, selects it, and a second press moves the view there. The numbers 0 to 7 alone show levels (§18.5). A unit belongs to one group. |
+| Level of a unit | Key 8 cuts the ground at the level of the selected unit and goes back (§18.5). |
+| Keys | Every key except the numbers 0 to 7 and F1 to F8 can be changed in Settings, Keys. |
+| Numbers of a match | The server keeps 9 numbers of each player every 5 s: people, workers, soldiers, structures, cells of ground, goods in store, research, units lost, structures lost. During the match a player gets only its own; at the end every player sees all of them as a table and as curves. |
+| Hidden messages | A player can hide the messages of another player in the window Players. The other player is not told. |
