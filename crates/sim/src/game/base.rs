@@ -64,6 +64,9 @@ impl World {
             if x.bld != 0 {
                 return Err("Another structure stands there.");
             }
+            if self.blds.get(&x.farm).is_some_and(|b| b.owner != p && b.owner != NOBODY) {
+                return Err("Another player farms this ground.");
+            }
             if !fort && self.grid.is_edge(q) {
                 return Err("No building stands on the edge of the map.");
             }
@@ -133,7 +136,7 @@ impl World {
         Ok((cells, base))
     }
 
-    fn ruin_at(&self, cells: &[u32]) -> Option<u32> {
+    pub fn ruin_at(&self, cells: &[u32]) -> Option<u32> {
         self.ruins
             .values()
             .find(|r| r.time_tower.is_some() && r.cells.iter().any(|c| cells.contains(c)))
@@ -218,19 +221,6 @@ impl World {
         for &q in &cells {
             let x = self.map.at(q);
             x.bld = id;
-            (x.tree, x.wood, x.forage, x.mud) = (0, 0, 0, 0);
-            if x.farm != 0 {
-                let g = core::mem::take(&mut x.farm);
-                if let Some(g) = self.blds.get_mut(&g) {
-                    for f in &mut g.farms {
-                        f.cells.retain(|z| *z != q);
-                    }
-                }
-            }
-        }
-        // A wreck in the way is cleared with the site.
-        for c in &b.cells {
-            self.scrap.remove(c);
         }
         self.blds.insert(id, b);
         Ok(id)
@@ -299,8 +289,28 @@ impl World {
         true
     }
 
+    /// Clears what stands on the cells of a site: plants, farm cells, mud and wrecks.
+    fn clear_site(&mut self, cells: &[u32]) {
+        for &q in cells {
+            let x = self.map.at(q);
+            (x.tree, x.wood, x.forage, x.mud) = (0, 0, 0, 0);
+            let g = core::mem::take(&mut x.farm);
+            if let Some(g) = self.blds.get_mut(&g) {
+                for f in &mut g.farms {
+                    f.cells.retain(|z| *z != q);
+                }
+            }
+            self.scrap.remove(&q);
+        }
+    }
+
     /// Work of one worker for one tick on a site.
     pub fn build_on(&mut self, id: u32, pace: i32) {
+        // The first stroke clears the ground, so an order alone destroys nothing.
+        if let Some(b) = self.blds.get(&id).filter(|b| !b.done && b.work == 0) {
+            let cells = b.cells.clone();
+            self.clear_site(&cells);
+        }
         let b = self.blds.get_mut(&id).unwrap();
         b.work += pace;
         if !b.done {
@@ -587,7 +597,13 @@ impl World {
             }
             Prod::Forge(n) => {
                 if n.iter().map(|x| i32::from(*x)).sum::<i32>() > 6 {
-                    self.make_mutant(p, alloc::vec![n], c, f);
+                    // The soldiers in the center are singles, so singles come back.
+                    let parts = (0..3).flat_map(|t| {
+                        let mut one = [0; 3];
+                        one[t] = 1;
+                        core::iter::repeat_n(one, n[t] as usize)
+                    });
+                    self.make_mutant(p, parts.collect(), c, f);
                     return;
                 }
                 self.new_unit(p, UK::Soldier, n, c, f)
@@ -620,13 +636,32 @@ impl World {
         }
         self.players[p as usize].stock[CRYSTALS] -= n;
         self.players[p as usize].spent += n;
+        self.empty_towers(p, n);
+        true
+    }
+
+    /// Takes crystals that left the stock out of the player's time towers.
+    pub fn empty_towers(&mut self, p: u8, n: i32) {
         let mut left = n;
         for b in self.blds.values_mut().filter(|b| b.owner == p && b.kind == BK::TimeTower) {
             let k = left.min(b.crystals);
             b.crystals -= k;
             left -= k;
         }
-        true
+    }
+
+    /// Puts crystals into the stock and into the player's time tower.
+    pub fn store_crystals(&mut self, p: u8, n: i32) {
+        self.players[p as usize].stock[CRYSTALS] += n;
+        if let Some(b) = self.blds.values_mut().find(|b| b.owner == p && b.kind == BK::TimeTower && b.done) {
+            b.crystals += n;
+        }
+    }
+
+    /// Gives back crystals that `spend_crystals` took.
+    pub fn refund_crystals(&mut self, p: u8, n: i32) {
+        self.players[p as usize].spent -= n;
+        self.store_crystals(p, n);
     }
 
     fn gate_tick(&mut self, id: u32) {
@@ -785,6 +820,15 @@ impl World {
                 if !manned || f.ready > 4 * LOAD * 1000 {
                     continue;
                 }
+                // Cells that have yielded the rebuild amount yield nothing until timber for their
+                // rebuilding is there (§8.2).
+                let n = cells.len() as i32;
+                if f.yielded >= FARM_REBUILD_FOOD * 1000 * n.max(1) {
+                    if !self.pay(p, &[0, n * FARM_REBUILD_TIMBER, 0, 0]) {
+                        continue;
+                    }
+                    self.blds.get_mut(&id).unwrap().farms[i].yielded = 0;
+                }
                 let mut sum = 0i64;
                 for c in cells {
                     let x = *self.map.get(c);
@@ -824,20 +868,13 @@ impl World {
                 f.yielded += y;
                 f.timber_t += speed as i32;
                 let n = f.cells.len() as i32;
-                let rebuild = f.yielded >= FARM_REBUILD_FOOD * 1000 * n.max(1);
-                if rebuild {
-                    f.yielded = 0;
-                }
                 let bonus = m == Method::Permaculture && f.timber_t >= 15 * 60 * 10;
                 if bonus {
                     f.timber_t = 0;
                 }
                 let x = &mut self.players[p as usize];
                 if bonus {
-                    x.stock[TIMBER] = (x.stock[TIMBER] + n * PERMA_TIMBER).min(x.room[TIMBER]);
-                }
-                if rebuild {
-                    x.stock[TIMBER] = (x.stock[TIMBER] - n * FARM_REBUILD_TIMBER).max(0);
+                    x.stock[TIMBER] = (x.stock[TIMBER] + n * PERMA_TIMBER).min(x.room[TIMBER].max(x.stock[TIMBER]));
                 }
             }
         }
@@ -931,7 +968,7 @@ impl World {
             }
             let x = self.map.at(c);
             // k·t rises by G·F/30 a minute; one harvest age is 10,000 units.
-            let d = i64::from(g) * i64::from(x.fert) * i64::from(self.speed) / 1_800_000;
+            let d = i64::from(g) * i64::from(x.fert) * i64::from(self.speed) / 180_000;
             x.tree = (i64::from(x.tree) + d.max(1)).min(i64::from(WILD_TREE)) as u16;
         }
     }
@@ -1096,15 +1133,12 @@ impl World {
         if old == p {
             return;
         }
-        let r = b.room();
         let share: [i32; 5] = core::array::from_fn(|i| {
             let Some(x) = self.players.get(old as usize) else { return 0 };
             if i == CRYSTALS && b.kind == BK::TimeTower {
-                b.crystals
-            } else if r[i] > 0 && x.room[i] > 0 {
-                (i64::from(x.stock[i]) * i64::from(r[i]) / i64::from(x.room[i])) as i32
+                b.crystals.min(x.stock[CRYSTALS].max(0))
             } else {
-                0
+                x.share(b, i)
             }
         });
         if let Some(x) = self.players.get_mut(old as usize) {
@@ -1155,6 +1189,14 @@ impl World {
             b.queue.clear();
             b.prog = 0;
         }
+        for b in self.blds.values_mut() {
+            if let Some((o, _)) = &mut b.back
+                && *o == p
+            {
+                *o = NOBODY;
+            }
+        }
+        self.groups.retain(|_, g| g.owner != p);
         self.jobs.retain(|_, j| j.owner != p);
         self.zone_dirty = true;
     }
