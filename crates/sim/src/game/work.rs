@@ -126,7 +126,7 @@ impl World {
                 .blds
                 .values()
                 .filter(|b| b.owner == u.owner && b.done && matches!(b.kind, BK::Center | BK::Tower))
-                .filter(|b| self.has_room(b, u.pop()))
+                .filter(|b| self.has_room(b, u))
                 .min_by_key(|b| (self.grid.dist(b.cell, u.cell), b.id))
                 .map(|b| b.id);
             if let Some(b) = safe {

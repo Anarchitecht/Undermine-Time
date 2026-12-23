@@ -116,14 +116,45 @@ impl World {
         let wet = x.water >> li & 1 == 1;
         x.water &= !(1 << li);
         x.mud = 0;
-        // Displaced water rises to the next open prism below the natural level.
-        if wet && li + 1 < ZERO && !x.solid(li + 1) && !x.wet(li + 1) {
-            x.water |= 1 << (li + 1);
-        }
         if s + m > 0 {
             self.rubble.insert((c, li as u8), (s, m));
         }
+        if wet {
+            self.displace(c, li);
+        }
         self.touch(c);
+    }
+
+    /// Water that soil has displaced goes to the lowest dry prism at the edge of its body of
+    /// water, so that filling a bed makes the water around it rise (§7.1).
+    fn displace(&mut self, c: u32, li: i32) {
+        let next = |w: &World, c: u32, l: i32| -> Vec<(u32, i32)> {
+            let mut v: Vec<(u32, i32)> = w.grid.nbs(c).map(|q| (q, l)).collect();
+            v.extend([(c, l - 1), (c, l + 1)]);
+            v.retain(|(q, k)| (0..LEVELS as i32).contains(k) && !w.dams(*q, *k));
+            v
+        };
+        let mut seen: BTreeMap<(u32, i32), ()> = BTreeMap::from([((c, li), ())]);
+        let mut list = alloc::vec![(c, li)];
+        let mut best: Option<(i32, u32)> = None;
+        let mut i = 0;
+        while i < list.len() && list.len() < 3000 {
+            let (q, l) = list[i];
+            i += 1;
+            for (z, k) in next(self, q, l) {
+                if self.map.get(z).wet(k) {
+                    if seen.insert((z, k), ()).is_none() {
+                        list.push((z, k));
+                    }
+                } else if self.airy(z, k) && best.is_none_or(|b| (k, z) < b) {
+                    best = Some((k, z));
+                }
+            }
+        }
+        // Displaced water does not rise over the natural level −1 (card HX33-LEVEL).
+        if let Some((l, z)) = best.filter(|b| b.0 < ZERO || li >= ZERO) {
+            self.wetten(z, l);
+        }
     }
 
     /// Terrain settling (§6.3): soil slides to the lowest neighbour until every slope is at most

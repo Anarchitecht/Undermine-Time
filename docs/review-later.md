@@ -127,3 +127,4 @@ The GDD and the specification leave these points open, or the playable game depa
 | Portals under buildings | A unit that comes out at a portal under a building stands beside the building. Units in tunnels do not touch portals. |
 | Pockets of ore | Every share of a map gets its pockets at the same levels. |
 | Sources on maps | A source for which one share has no place at all is left out of every share. |
+| Open sluice gates | Water passes an open sluice gate as fast as it passes any open cell, up to 5 prisms a second. The formula of §7.8 is not used: with a difference of 1 to 4 levels it gives 2 to 4 prisms a second. |

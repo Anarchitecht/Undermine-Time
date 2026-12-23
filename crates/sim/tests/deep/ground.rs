@@ -291,3 +291,21 @@ fn a_unit_does_not_arrive_inside_the_ground() {
     let x = &m.world.units[&u];
     assert_eq!(i32::from(x.f), m.world.map.get(c).top());
 }
+
+/// §7.1: soil that is put into water displaces it, and no water is lost.
+#[test]
+fn soil_displaces_water() {
+    let mut m = plain();
+    let c = at(30, 30);
+    for q in m.world.grid.disc(c, 2) {
+        for l in 5..8 {
+            m.world.map.at(q).mat[l] = OPEN;
+        }
+        m.world.map.at(q).water = 1 << 5;
+    }
+    let wet = |m: &Match| (0..(W * W) as u32).map(|c| m.world.map.get(c).water.count_ones()).sum::<u32>();
+    assert_eq!(wet(&m), 19);
+    m.world.put_soil(c, 0, 0);
+    assert_eq!(wet(&m), 19);
+    assert!(!m.world.map.get(c).wet(5));
+}

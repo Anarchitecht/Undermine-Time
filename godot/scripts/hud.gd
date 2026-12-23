@@ -884,6 +884,8 @@ func _structure_text(id: int) -> String:
 	if game.chosen_more.size() > 0:
 		t += "  and %d more" % game.chosen_more.size()
 	t += "   Hit points %d / %d" % [v[6], v[7]]
+	if v[8] == 1:
+		t += "   " + ("[color=#ff7755]Critical[/color]" if v[6] * 3 < v[7] else ("[color=#ffcc66]Compromised[/color]" if v[6] * 3 <= v[7] * 2 else "Stable"))
 	if v[0] in [R.K.TOWER, R.K.WALL, R.K.GATE]:
 		t += "   Height %d" % v[4]
 		if v[0] == R.K.WALL:

@@ -638,8 +638,8 @@ impl World {
         if wet >= b.h { 0 } else { b.h - wet + 1 }
     }
 
-    /// True if a building has room for this many more people beside its garrison.
-    pub fn has_room(&self, b: &Building, pop: i32) -> bool {
+    /// True if a building has room for this unit beside its garrison.
+    pub fn has_room(&self, b: &Building, u: &Unit) -> bool {
         let held: i32 = b
             .inside
             .iter()
@@ -654,14 +654,14 @@ impl World {
             _ if u.kind == UK::Spy => SPY_MAX,
             _ => 0,
         };
-        held + pop <= room
+        held + u.pop() <= room
     }
 
     pub fn enter(&mut self, id: u32, bid: u32, top: bool) {
         let b = &self.blds[&bid];
         let u = &self.units[&id];
         let man = top && b.garrison == 0 && b.kind == BK::Tower && u.kind == UK::Soldier;
-        if !man && !self.has_room(b, u.pop()) {
+        if !man && !self.has_room(b, u) {
             self.note(u.owner, "The building is full.");
             return;
         }
