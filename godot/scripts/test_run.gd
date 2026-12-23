@@ -323,25 +323,45 @@ func run_host() -> void:
 	main.hosting = true
 	check(main.bridge.host("Hostess", 1, 72, 10, PackedInt32Array([0, 0, 0, 0]), 24710), "the match is open")
 	main.lobby_page()
-	for i in 24:
+	for i in 80:
 		await wait(0.5)
-		if main.lobby_box.get_child_count() == 2 and main.lobby_box.get_child(1).text.contains("Guest"):
+		if main.lobby.seats.size() == 2 and main.lobby.seats[1][0][3] == 1:
 			break
-	check(main.lobby_box.get_child(1).text.contains("Guest"), "the guest appears on the waiting page")
+	check(main.lobby.seats[1][1] == "Guest" and main.lobby.seats[1][0][3] == 1, "the guest appears on the waiting page and is ready")
+	main.bridge.talk("Welcome")
+	await wait(0.5)
+	await shot("lobby_host")
 	main.bridge.begin()
 	await _online()
 
 
 func run_guest() -> void:
 	main.hosting = false
-	var ok := false
-	for i in 20:
+	main.set_up.name = "Guest"
+	main.join_page()
+	# The page finds the match without an address.
+	var button: Button = null
+	for i in 60:
 		await wait(0.5)
-		if main.bridge.join("Guest", "127.0.0.1:24710"):
-			ok = true
+		for b: Node in main.ui.find_children("*", "Button", true, false):
+			if b.text.begins_with("Hostess"):
+				button = b
+		if button != null:
 			break
-	check(ok, "the connection stands")
-	main.lobby_page()
+	check(button != null, "the open match is found")
+	if button == null:
+		return
+	await shot("join")
+	button.pressed.emit()
+	for i in 20:
+		await wait(0.25)
+		if main.lobby.mine == 1:
+			break
+	check(main.lobby.mine == 1, "the guest has a seat")
+	main.bridge.ready(true)
+	main.bridge.talk("Hello")
+	await wait(0.3)
+	await shot("lobby_guest")
 	await _online()
 
 
@@ -377,6 +397,33 @@ func run_restore() -> void:
 	check(t > 2000 and main.game.tick > t, "it goes on from update %d to %d" % [t, main.game.tick])
 	check(main.game.blds.size() > 5, "%d structures stand" % main.game.blds.size())
 	await shot("restored")
+
+
+# The newest saved match as a recording: speed, a jump back, another player.
+func run_watch_saved() -> void:
+	var files := Array(DirAccess.get_files_at(main.SAVES)).filter(func(f: String) -> bool: return f.ends_with(".match"))
+	files.sort()
+	check(not files.is_empty(), "a saved match exists")
+	check(main.bridge.watch("Tester", FileAccess.get_file_as_bytes(main.SAVES + "/" + files[-1])), "the recording opens: " + str(main.bridge.error))
+	main.play()
+	await wait(4.0)
+	var g: Node = main.game
+	check(g.recording != null and g.tick < 600, "it starts at the start: update %d" % g.tick)
+	if g.recording == null:
+		return
+	main.bridge.pace(16)
+	await wait(6.0)
+	var t: int = g.tick
+	check(t > 600, "16 times the speed: update %d" % t)
+	await shot("recording")
+	main.bridge.pace(0)
+	main.bridge.go_to(300)
+	await wait(3.0)
+	check(g.tick < 320 and g.recording.last[0] == 300, "back at update %d" % g.tick)
+	main.bridge.sit(1)
+	await wait(2.0)
+	check(g.player == 1 and g.recording.last[3] == 1, "the view of the other player")
+	await shot("recording_other")
 
 
 # The first minutes of a new player: the guide leads from the city center onward.

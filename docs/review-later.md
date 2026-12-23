@@ -91,8 +91,12 @@ The GDD and the specification leave these points open, or the playable game depa
 | Intelligence | Facts about other players are recorded from the start and shown after the research. |
 | Embargo | A destroyed carrier brings the embargo without an order. |
 | Saved matches | A saved match holds the setup and every command. Loading computes the match again up to that moment, so a match saved by another version may not load. |
-| Seats | A seat without a person at the start goes to the computer. A seat whose player lost the connection does nothing until that player joins again under the same name. A player can hand the seat to the computer and take it back. |
-| Network | The connection is not encrypted. |
+| Seats | A seat without a person at the start goes to the computer. A seat whose player lost the connection does nothing until that player joins again from the same program or under the same name; nobody else gets it. A player can hand the seat to the computer and take it back. |
+| Network | The connection is not encrypted. Two programs play together only if the source text of their rules and messages is equal. |
+| Open matches | A match opened for others answers programs that look for it, but only on addresses of a home network, and tells them the name of the host, the map and the free seats. |
+| Lobby | Players choose a free seat, which gives the colour and the place on the map, and a team. The host sets the computer players and can send a player away. The mark "ready" is only shown: the host starts when it wants. |
+| Automatic saves | Every 3 minutes, when the match is closed, and at its end. The last 3 automatic and the last 10 finished matches stay; files that the player saved are never deleted. |
+| Recordings | Every saved match can be watched from its start at up to 64 times the speed, from the view of each player. |
 | Rewind | Crystals that were spent on the rewind but did not exist in the earlier world are not charged. |
 | Ground views | A view of a level shows structures above the cut as outlines. |
 | Computer players | Three strengths. Easy decides something every 4 s and does not attack before minute 15. Medium and hard train spies and blow up structures with block-shaped charges; only hard attacks city centers and time towers with them. Hard also farms intensively. A new match starts against easy. |
