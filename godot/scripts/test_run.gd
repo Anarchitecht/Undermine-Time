@@ -526,7 +526,10 @@ func run_restore() -> void:
 	main.hosting = true
 	check(main.bridge.restore("Tester", FileAccess.get_file_as_bytes(main.SAVES + "/" + files[-1]), 0), "the match opens: " + str(main.bridge.error))
 	main.play()
-	await wait(4.0)
+	for i in 240:
+		await wait(0.5)
+		if main.game.started and main.game.tick > 0:
+			break
 	var t: int = main.game.tick
 	await wait(2.0)
 	check(t > 2000 and main.game.tick > t, "it goes on from update %d to %d" % [t, main.game.tick])
@@ -716,8 +719,10 @@ func bench_match() -> bool:
 	main.bridge.restore("Tester", FileAccess.get_file_as_bytes(FILE), 0)
 	main.play()
 	var g: Node = main.game
-	while not g.started or g.units.is_empty():
+	for i in 240:
 		await wait(0.5)
+		if g.started and g.tick > 0:
+			break
 	if g.status[0] < 0:
 		g.act(R.Op.PAUSE, [])
 	await wait(2.0)
