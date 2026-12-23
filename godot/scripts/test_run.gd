@@ -245,7 +245,7 @@ func run_spy() -> void:
 			g.act(R.Op.RESEARCH, [R.T.SHAPED])
 			var k: int = mine(R.K.COMBINING)[0]
 			if g.blds[k].v[15] == 1 and men(2).is_empty() and g.own[k][31] == 0:
-				g.act(R.Op.PRODUCE, [k, 2, 1, 0, 0, 1])
+				g.act(R.Op.PRODUCE, [k, 2, 0, 0, 0, 1])
 		if not men(2).is_empty() and g.has(R.T.SHAPED):
 			break
 	main.bridge.pace(1)

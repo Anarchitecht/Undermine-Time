@@ -38,10 +38,10 @@ Ranged (cyan triangle) beats Melee, Melee (yellow diamond) beats Magic, Magic (m
 
 [b][color=#ffd16b]Under the ground[/color][/b]
 Keys [b]1[/b] to [b]7[/b] cut the ground at level −1 to −7, with [b]U[/b] held at +1 to +7, [b]0[/b] returns to the surface. [b]Page Up[/b] and [b]Page Down[/b] move by one level. The key left of 1 changes the style, [b]Tab[/b] sets where the ground is see-through.
-A structure falls when more than 90 % of the ground under it is gone: dig under a tower, or blow the ground away.
+A structure falls when no column of ground under it or beside it holds any more. A column is broken by one open prism that lies deeper than the structure is tall: dig a layer under a tower, or blow the last column away. Dug soil is carried out of the tunnel; a pile higher than a house buries it.
 
 [b][color=#ffd16b]Spies and charges[/color][/b]
-A combining center with a university makes spies; each needs 1 to 4 time crystals. The enemy sees a spy as its own worker. [b]Charges (I)[/b] opens the workshop: draw a shape in three dimensions, level by level, and save it under a name. With a spy selected, choose a design and click the place. Blocks need no research; every other shape needs [b]Shaped charges[/b].
+A combining center with a university makes spies; with a time tower they can carry 1 to 4 time crystals for more abilities. The enemy sees a spy as its own worker. [b]Charges (I)[/b] opens the workshop: draw a shape in three dimensions, level by level, and save it under a name. With a spy selected, choose a design and click the place. Blocks need no research; every other shape needs [b]Shaped charges[/b].
 
 [b][color=#ffd16b]Time[/color][/b]
 A time tower and crystals let you turn the whole match back, 1 crystal for each second.

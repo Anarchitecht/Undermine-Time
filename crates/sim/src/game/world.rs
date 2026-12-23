@@ -39,7 +39,7 @@ pub struct Column {
     /// Timber left on a cell whose felling has begun; 0 before it begins.
     pub wood: u16,
     pub forage: u16,
-    /// Seconds until the mud is dry (§7.5).
+    /// Tenths of a second until the mud is dry (§7.5).
     pub mud: u16,
     /// The structure on the cell, or 0.
     pub bld: u32,
@@ -585,6 +585,8 @@ pub struct Job {
     pub mine: bool,
     /// Prisms that are left, as cell and mask of level indices.
     pub prisms: BTreeMap<u32, u16>,
+    /// The whole volume of a dig: soil that slides into it is dug out again.
+    pub whole: BTreeMap<u32, u16>,
     /// The cell on which the soil is piled, or `u32::MAX` for the workers' choice.
     pub pile: u32,
     pub blocked_until: u32,
@@ -596,6 +598,8 @@ pub struct Ruin {
     pub id: u32,
     pub cells: Vec<u32>,
     pub goods: [i32; 5],
+    /// Crystals that the ruins held at first (§15.7).
+    pub first: i32,
     /// The former owner, for the ruins of a time tower.
     pub time_tower: Option<u8>,
 }
@@ -667,6 +671,8 @@ pub struct Embargo {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Worm {
     pub cell: u32,
+    /// The direction in which it crawls, 0 to 5.
+    pub dir: u8,
     pub ends: u32,
 }
 
@@ -741,6 +747,10 @@ pub struct Player {
     pub vis: Vec<u16>,
     pub mem: Shared<Memory>,
     pub seen: BTreeMap<u32, Seen>,
+    /// The zone of each cell when the player last saw it.
+    pub zones: Vec<u8>,
+    /// Loads, ruins and wrecks as last seen: kind of item and number, with cell and values.
+    pub left: BTreeMap<(u8, u32), (u32, Vec<i32>)>,
     /// Counted enemy units: composition, and the tick at which each was last seen (§10.7).
     pub intel: BTreeMap<u32, ([u8; 3], u32)>,
     pub black: [i32; 5],
@@ -759,10 +769,11 @@ pub enum Event {
     Note(u8, String),
     /// Attack alert for a player at a cell.
     Alarm(u8, u32),
-    Shot { from: u32, to: u32, origin: u32, cell: u32, kind: u8, ticks: u8 },
+    /// `at` holds the sight bits of its two ends (see `World::sight_bit`).
+    Shot { from: u32, to: u32, origin: u32, cell: u32, kind: u8, ticks: u8, at: (u8, u8) },
     Blast { cell: u32, li: u8, n: u16 },
     Collapse { cell: u32, kind: u8 },
-    Death { cell: u32, unit: u32 },
+    Death { cell: u32, unit: u32, at: u8 },
     Portal { cell: u32 },
     Rewind { player: u8, seconds: i32 },
     Chat { from: u8, to: u8, text: String },
@@ -780,6 +791,8 @@ pub struct World {
     pub rubble: BTreeMap<(u32, u8), (i32, i32)>,
     pub springs: Vec<(u32, u8)>,
     pub spring_acc: i32,
+    /// The spring cell that gives the next prism.
+    pub spring_at: u32,
     /// The middle of each outcropping, with its material (§15.5).
     pub lodes: Vec<(u32, u8)>,
     pub units: BTreeMap<u32, Unit>,

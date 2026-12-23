@@ -73,6 +73,8 @@ pub const FILL_T: i32 = TPS;
 pub const RECYCLE_T: i32 = 10 * TPS;
 pub const FASTER_MINING_PCT: i32 = 70;
 pub const SHORING: i32 = 1;
+/// Levels of ground over a dug space that its timber holds.
+pub const ROOF_HELD: i32 = 3;
 pub const IDLE_T: u32 = 40;
 pub const RETRY_T: u32 = 200;
 pub const REACH: i32 = 30;
@@ -142,7 +144,10 @@ pub const TUBE_MAX: i32 = 8;
 // ---- water (§7, cards HX33) ----
 /// Prisms a spring cell adds in one second, in thousandths.
 pub const SPRING_PM: i32 = 20;
-pub const MUD_T: u16 = 90;
+/// Tenths of a second until the centre of a drained bed is dry, and the mark of a cell that has
+/// just drained.
+pub const MUD_T: i32 = 900;
+pub const MUD_NEW: u16 = 901;
 pub const FLOOD_GRACE: i32 = 7 * TPS;
 /// Hit points (hundredths) an underwater unit loses in one tick after the grace time.
 pub const FLOOD_HIT: i32 = 10 * HP / TPS;
@@ -195,7 +200,8 @@ pub const REWIND_MAX: i32 = 600;
 pub const WORM_WINDOW: u32 = 600 * TPS as u32;
 pub const WORM_LIMIT: i32 = 300;
 pub const WORMS: usize = 5;
-/// Ticks a worm needs for one cell.
+/// How long a worm crawls, and the ticks it needs for one cell.
+pub const WORM_T: u32 = 30 * TPS as u32;
 pub const WORM_STEP: u32 = 5;
 pub const PORTAL_T: u32 = 100 * TPS as u32;
 pub const PORTAL_GRACE: u32 = 60 * TPS as u32;

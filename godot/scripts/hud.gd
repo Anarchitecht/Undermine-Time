@@ -479,12 +479,14 @@ func _tool_card() -> void:
 			_put(7, "Higher", func() -> void: t.h = mini(4, t.h + 1), "Key ]")
 			_put(8, "Lower", func() -> void: t.h = maxi(1, t.h - 1), "Key [")
 			_put(10, "Mines stone: " + ("yes" if t.mine else "no"), func() -> void: t.mine = not t.mine, "Workers also mine stone, ore and crystal in the way.")
+			_pile_button(t)
 			_say("Click the start, then points along the way. The wheel or the keys 1 to 7 set the level of the next point.")
 		"dig", "fill":
 			_put(5, "One level more", func() -> void: t.deep = mini(14, t.deep + 1), "Wheel up")
 			_put(6, "One level less", func() -> void: t.deep = maxi(1, t.deep - 1), "Wheel down")
 			if t.kind == "dig":
 				_put(10, "Mines stone: " + ("yes" if t.mine else "no"), func() -> void: t.mine = not t.mine, "Workers also mine stone, ore and crystal in the volume.")
+			_pile_button(t)
 			_say("Drag a rectangle, set the levels with the wheel, then click to give the order.")
 		"place":
 			_put(1, "Turn", func() -> void: t.turn = (t.turn + 1) % 6; t.asked = -1, "Key R")
@@ -501,6 +503,30 @@ func _tool_card() -> void:
 			_say(t.get("say", "Click a target."))
 
 
+# Where the dug soil goes: the workers' choice, or the cell of the next click (§6.3).
+func _pile_button(t: Dictionary) -> void:
+	if t.kind == "fill":
+		return
+	var c: int = t.get("pile", -1)
+	_put(11, "Soil: " + ("workers choose" if c < 0 else "your place"), func() -> void:
+		if c >= 0:
+			t.pile = -1
+			return
+		_target("Click where the soil is piled. A pile beside an enemy structure can cover it.", func() -> void:
+			var at: int = game.hover[0]
+			game.start_tool(t)
+			var near: Array = game.own.keys().filter(func(b: int) -> bool:
+				return game.blds.has(b) and not game.blds[b].v[0] in [R.K.TOWER, R.K.WALL, R.K.GATE] and game.bridge.dist(game.blds[b].v[2], at) <= 8)
+			if not near.is_empty():
+				_sure("A large pile here can cover and destroy your %s. Pile the soil here?" % game.kinds[game.blds[near[0]].v[0]][0].to_lower(), func() -> void: t.pile = at)
+			else:
+				t.pile = at),
+		"The workers carry the soil to a place near by where it covers nothing of yours, or to the place that you click.")
+
+
+var stasis_r := 1
+var stasis_t := 5
+var convert_t := 60
 var tool_text := ""
 
 
@@ -628,7 +654,10 @@ func _spy_card() -> void:
 	if not d.is_empty():
 		_put(1, d.name, func() -> void: take_design(id, d), "Places this design again (%d prisms)." % d.prisms.size(), d.prisms.size() <= v[22])
 	_put(2, "Stasis bomb", func() -> void:
-		_target("Click the middle of the stasis bomb: 10 seconds, 3 cells.", func() -> void: game.act(R.Op.STASIS, [id, game.hover[0], 3, 10, 0]), 3), "Stops time for every unit within 3 cells for 10 seconds.", game.has(R.T.STASIS) and lvl >= 3)
+		_target("Click the middle of the stasis bomb.", func() -> void: game.act(R.Op.STASIS, [id, game.hover[0], stasis_r, stasis_t, 0]), stasis_r), "Stops time for every unit within %d cells for %d seconds.\nCost: %d time crystals, 1 for each cell and second." % [stasis_r, stasis_t, (3 * stasis_r * (stasis_r + 1) + 1) * stasis_t], game.has(R.T.STASIS) and lvl >= 3)
+	if game.has(R.T.STASIS) and lvl >= 3:
+		_put(16, "Stasis: %d cells" % stasis_r, func() -> void: stasis_r = stasis_r % 4 + 1, "The radius of the next stasis bomb.")
+		_put(17, "Stasis: %d s" % stasis_t, func() -> void: stasis_t = {2: 5, 5: 10, 10: 20, 20: 2}[stasis_t], "The duration of the next stasis bomb.")
 	_put(3, "Stop", func() -> void: game.order(R.Do.STOP))
 	_put(4, "Move", func() -> void: _target("Click where to go.", func() -> void: game.order(R.Do.MOVE, game.hover[0] * 17 + game.hover[1])))
 	var cloak: bool = v[12] & R.CLOAKED != 0
@@ -639,15 +668,17 @@ func _spy_card() -> void:
 	_put(9, "Inspect", func() -> void: game.order(R.Do.INSPECT), "Looks for enemy spies among the workers near it.")
 	_put(10, "Convert", func() -> void: _target("Click an enemy unit or structure.", func() -> void:
 		if game.hover_unit != 0: game.order(R.Do.CONVERT_UNIT, game.hover_unit)
-		elif game.hover_bld != 0: game.order(R.Do.CONVERT_BLD, game.hover_bld, 60)), "The target changes sides; a structure for 60 seconds.")
+		elif game.hover_bld != 0: game.order(R.Do.CONVERT_BLD, game.hover_bld, convert_t)), "The target changes sides, a structure for %d seconds at 1 time crystal a second from your time tower. Spies that go inside it then hold it against a conversion back." % convert_t)
+	_put(15, "Converts %d s" % convert_t, func() -> void: convert_t = {15: 30, 30: 60, 60: 120, 120: 300, 300: 15}[convert_t], "How long the next converted structure stays yours, and its cost in time crystals.")
 	_put(11, "Heal", func() -> void: _target("Click a unit of yours.", func() -> void:
 		if game.hover_unit != 0: game.order(R.Do.HEAL, game.hover_unit)))
 	_put(12, "Join spies", func() -> void:
-		for i in ss.slice(1): game.order(R.Do.JOIN, id, 0, [i] as Array[int]), "Joins 2 or 3 spies into one: 2.7 or 7.4 times the explosive.", ss.size() > 1)
+		for i in ss.slice(1): game.order(R.Do.JOIN, id, 0, [i] as Array[int]), "Joins 2 or 3 spies into one: they convert 2.7 or 7.4 times as fast and keep the explosive of all.", ss.size() > 1)
 	_put(13, "Sluice", func() -> void: _target("Click a sluice gate.", func() -> void:
 		if game.hover_bld != 0: game.order(R.Do.TOGGLE, game.hover_bld)), "Opens or closes a sluice gate of the enemy.")
-	_put(14, "Go inside", func() -> void: _target("Click a tower.", func() -> void:
-		if game.hover_bld != 0: game.order(R.Do.ENTER, game.hover_bld)))
+	_put(14, "Go inside", func() -> void: _target("Click a structure.", func() -> void:
+		if game.hover_bld != 0: game.order(R.Do.ENTER, game.hover_bld)), "Also into a structure of an enemy that takes the spy for a worker: you see who is inside, and in a tower what the tower sees.")
+	_put(18, "Leave", func() -> void: game.order(R.Do.LEAVE), "Comes out of the structure.")
 
 
 func _structure_card() -> void:
@@ -670,8 +701,10 @@ func _structure_card() -> void:
 			R.K.COMBINING:
 				_put(0, "Combine …", func() -> void: open("combine"), "Orders units of several soldiers from the soldiers held here.")
 				if v[15] == 1:
+					var tower: bool = game.own.keys().any(func(b: int) -> bool: return game.blds.has(b) and game.blds[b].v[0] == R.K.TIME_TOWER and game.blds[b].v[8] == 1)
+					_put(4, "Spy", func() -> void: produce.call(2, 0), "Cost: 100 food, 40 s. It sets charges, converts, heals, gathers and looks into structures.")
 					for n in range(1, 5):
-						_put(4 + n, "Spy, %d crystals" % n, func() -> void: produce.call(2, n), "Cost: 100 food and %d time crystals, 40 s.\n1: cloaking, 2: phasing, 3: stasis bombs, 4: warp explosions (each with its research)." % n)
+						_put(4 + n, "Spy, %d crystals" % n, func() -> void: produce.call(2, n), "Cost: 100 food and %d time crystals, 40 s. Needs a time tower, from which the spy draws its crystals.\n1: cloaking, 2: phasing, 3: stasis bombs, 4: warp explosions (each with its research)." % n, tower)
 					_put(9, "Research", func() -> void: open("research"))
 				else:
 					_put(5, "Add university", func() -> void: game.act(R.Op.UPGRADE, [id]), "Cost: %s. Makes spies and allows more research at once." % R.cost_text(game.kinds[R.K.UNIVERSITY][1]), o[4] == 0)
@@ -732,6 +765,11 @@ func _inside(id: int) -> Array[int]:
 	var out: Array[int] = []
 	var o: PackedInt32Array = game.own.get(id, PackedInt32Array())
 	if o.size() < 34:
+		# A spy inside an enemy structure shows the people in it.
+		for u: int in game.units:
+			var v: PackedInt32Array = game.units[u].v
+			if v[11] == id and v[12] & (R.HIDDEN | R.ON_TOP):
+				out.append(u)
 		return out
 	var i := 31
 	i += 1 + o[i] * 5

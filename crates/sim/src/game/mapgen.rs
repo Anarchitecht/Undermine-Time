@@ -122,36 +122,64 @@ pub fn make(s: &MapSetup) -> Made {
         (2, 30, 50, 5),
     ];
     let mut put: Vec<(i32, u32)> = Vec::new();
-    for &sh in &shares {
-        let site = sites[sh];
-        for &(kind, lo, hi, room) in wish {
+    for &(kind, lo, hi, room) in wish {
+        let before = (used.len(), put.len());
+        let mut all = true;
+        for &sh in &shares {
+            let site = sites[sh];
+            let m = room + 2;
+            // The cells of a place and its images, if the source fits there.
+            let fits = |c: u32, used: &[(u32, i32)]| {
+                let d = g.dist(c, site);
+                let (x, y) = g.xy(c);
+                if x < m || y < m || x >= g.w - m || y >= g.h - m {
+                    return None;
+                }
+                let im = images(g, s.players, c);
+                let clear = im.iter().all(|i| used.iter().all(|(q, k)| g.dist(*i, *q) > k + room))
+                    && im.iter().enumerate().all(|(i, p)| {
+                        im.iter().skip(i + 1).all(|q| g.dist(*p, *q) > 2 * room)
+                    });
+                // The nearest site must be the own one, so that every share keeps its sources.
+                let own = sites.iter().map(|q| g.dist(*q, c)).min() == Some(d);
+                (clear && own).then_some(im)
+            };
+            let mut found = None;
             for _ in 0..400 {
                 let (sx, sy) = g.xy(site);
                 let (dx, dy) = (r.below(2 * hi + 1) - hi, r.below(2 * hi + 1) - hi);
                 let Some(c) = g.at(sx + dx, sy + dy) else { continue };
-                let d = g.dist(c, site);
-                let (x, y) = g.xy(c);
-                let m = room + 2;
-                if d < lo || d > hi || x < m || y < m || x >= g.w - m || y >= g.h - m {
-                    continue;
+                if (lo..=hi).contains(&g.dist(c, site)) {
+                    found = fits(c, &used);
+                    if found.is_some() {
+                        break;
+                    }
                 }
-                let im = images(g, s.players, c);
-                let clear = im.iter().all(|i| {
-                    used.iter().all(|(q, k)| g.dist(*i, *q) > k + room)
-                }) && im
-                    .iter()
-                    .enumerate()
-                    .all(|(i, p)| im.iter().skip(i + 1).all(|q| g.dist(*p, *q) > 2 * room));
-                // The nearest site must be the own one, so that every share keeps its sources.
-                let own = sites.iter().map(|q| g.dist(*q, c)).min() == Some(d);
-                if clear && own {
+            }
+            if found.is_none() {
+                // No luck: the place of the share whose distance is nearest to the wish.
+                let far = |c: u32| {
+                    let d = g.dist(c, site);
+                    (lo - d).max(d - hi).max(0)
+                };
+                let mut near: Vec<u32> = (0..g.len() as u32).collect();
+                near.sort_by_key(|c| (far(*c), *c));
+                found = near.into_iter().find_map(|c| fits(c, &used));
+            }
+            match found {
+                Some(im) => {
                     for i in im {
                         used.push((i, room));
                         put.push((kind, i));
                     }
-                    break;
                 }
+                None => all = false,
             }
+        }
+        if !all {
+            // Every player has the same number of each source, or nobody has it.
+            used.truncate(before.0);
+            put.truncate(before.1);
         }
     }
     for &(kind, c) in &put {
@@ -237,12 +265,16 @@ pub fn make(s: &MapSetup) -> Made {
         }
     }
     // Pockets that lie fully underground (§15.5).
-    for sh in &shares {
-        for mat in [STONE, ORE, CRYSTAL] {
-            for _ in 0..POCKETS {
-                let c = r.below(g.len() as i32) as u32;
-                let d = 2 + r.below(6);
-                let c = if g.dist(c, sites[*sh]) > 60 { sites[*sh] + r.below(20) as u32 } else { c };
+    for mat in [STONE, ORE, CRYSTAL] {
+        for _ in 0..POCKETS {
+            // Every share gets a pocket of this material at this level.
+            let d = 3 + r.below(5);
+            for sh in &shares {
+                let mine = |c: u32| {
+                    let own = g.dist(c, sites[*sh]);
+                    own >= 8 && sites.iter().all(|q| g.dist(*q, c) >= own)
+                };
+                let c = (0..400).map(|_| r.below(g.len() as i32) as u32).find(|c| mine(*c)).unwrap_or(sites[*sh]);
                 for i in images(g, s.players, c) {
                     lode(&mut map, i, ZERO - d, mat, (DEPOSIT_S0 << d).min(cap / 2) / if mat == CRYSTAL { 4 } else { 1 });
                 }

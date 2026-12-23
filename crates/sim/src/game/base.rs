@@ -477,7 +477,8 @@ impl World {
                     let k = u.soldiers().max(1);
                     let t = if k > 1 { FORGE_T * k + SOLDIER_T } else { SOLDIER_T } * HEAL_PCT / 100;
                     u.hp = (u.hp + u.max / (t / 10).max(1)).min(u.max);
-                    let (id, well) = (u.id, u.hp == u.max && u.order == Order::None);
+                    let well = u.hp == u.max && u.order == Order::None && u.kind != UK::Spy;
+                    let id = u.id;
                     if well {
                         self.step_out(id);
                     }
@@ -642,7 +643,7 @@ impl World {
             _ => {
                 b.kind == BK::Gate
                     && self.units.values().any(|u| {
-                        self.friends(b.owner, u.owner)
+                        self.opens_for(b, &u.body())
                             && u.kind != UK::Mutant
                             && (u.next.is_some_and(|n| n.0 == c)
                                 || self.grid.dist(u.cell, c) <= 2 && u.path.iter().rev().take(3).any(|n| *n == node(c, base as u8)))

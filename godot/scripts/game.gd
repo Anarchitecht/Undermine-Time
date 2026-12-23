@@ -862,6 +862,10 @@ func smart() -> void:
 	if hover_bld != 0 and blds.has(hover_bld):
 		var v: PackedInt32Array = blds[hover_bld].v
 		var p: Vector3 = blds[hover_bld].node.position
+		if spies().size() == selection.size() and v[8] == 1 and v[0] not in [R.K.WALL, R.K.GATE, R.K.SLUICE]:
+			order(R.Do.ENTER, hover_bld)
+			mark(p, Color(0.8, 0.6, 1.0))
+			return
 		if v[1] != player and hostile(v[1]):
 			order(R.Do.ATTACK_BLD, hover_bld)
 			mark(p, Color(1, 0.3, 0.2))
@@ -1370,7 +1374,7 @@ func use_tool(twice: bool) -> void:
 			if tool.points.size() == 2:
 				var d := volume()
 				if not d.is_empty():
-					act(R.Op.JOB, [1 if tool.kind == "fill" else 0, 1 if tool.mine else 0, -1, d.size()] + flat_prisms(d) + workers())
+					act(R.Op.JOB, [1 if tool.kind == "fill" else 0, 1 if tool.mine else 0, tool.get("pile", -1), d.size()] + flat_prisms(d) + workers())
 					sound.play("place")
 				var deep: int = tool.deep
 				var mine: bool = tool.mine
@@ -1422,7 +1426,7 @@ func finish_tunnel() -> void:
 	if tool.points.size() > 1:
 		var p := tunnel(tool.points)
 		if p.ok and not p.prisms.is_empty():
-			act(R.Op.JOB, [0, 1 if tool.mine else 0, -1, p.prisms.size()] + flat_prisms(p.prisms) + workers())
+			act(R.Op.JOB, [0, 1 if tool.mine else 0, tool.get("pile", -1), p.prisms.size()] + flat_prisms(p.prisms) + workers())
 			sound.play("place")
 		else:
 			hud.note("The tunnel climbs more than 1 level in a cell.")
