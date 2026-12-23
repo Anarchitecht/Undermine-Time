@@ -3,6 +3,7 @@
 //! `godot/undermine_time.gdextension` and calls the entry function that `#[gdextension]`
 //! defines. The class `Bridge` holds the connection to a server and what the player knows.
 
+mod look;
 mod view;
 
 use godot::classes::mesh::ArrayType;
@@ -305,10 +306,27 @@ impl Bridge {
         varray![&PackedByteArray::from(a), &PackedByteArray::from(b)]
     }
 
-    /// True once after trees or bushes changed.
+    /// The chunks whose plants changed since the last call.
     #[func]
-    fn plants_changed(&mut self) -> bool {
-        std::mem::take(&mut self.known.plants_changed)
+    fn plants_dirty(&mut self) -> PackedInt32Array {
+        let d: Vec<i32> =
+            self.known.plants.iter().enumerate().filter(|x| *x.1).map(|x| x.0 as i32).collect();
+        self.known.plants.fill(false);
+        ints(&d)
+    }
+
+    /// The needle trees, leaf trees and bushes of a chunk as contents of a MultiMesh.
+    #[func]
+    fn forest(&self, chunk: i32) -> VarArray {
+        let [a, b, c] = look::plants(&self.known, chunk).map(PackedFloat32Array::from);
+        varray![&a, &b, &c]
+    }
+
+    /// The bytes of the two layers of patterns that the shaders read.
+    #[func]
+    fn patterns(size: i32) -> VarArray {
+        let (a, b) = look::patterns(size.clamp(16, 2048) as usize);
+        varray![&PackedByteArray::from(a), &PackedByteArray::from(b)]
     }
 
     /// Positions of trees and bushes, as x, y, z and size (0 a bush, 1 to 3 a tree).

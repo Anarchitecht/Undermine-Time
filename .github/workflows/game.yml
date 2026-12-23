@@ -77,7 +77,7 @@ jobs:
           New-Item -ItemType Directory pictures | Out-Null
           $out = (Resolve-Path pictures).Path
           $bad = 0
-          foreach ($run in "pages", "guide", "look") {
+          foreach ($run in "pages", "guide", "look", "nature") {
             Write-Output "== $run"
             $p = Start-Process game/UndermineTime.exe -PassThru -RedirectStandardOutput "$run.txt" -RedirectStandardError "$run-err.txt" -ArgumentList "--rendering-driver", "opengl3_angle", "--audio-driver", "Dummy", "--", "--test", $run, $out
             if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Output "stopped after 4 minutes"; $bad++ }

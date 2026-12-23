@@ -238,7 +238,7 @@ func run_spy() -> void:
 	var g: Node = main.game
 	var h: Node = main.hud
 	main.bridge.pace(64)
-	for i in 40:
+	for i in 24:
 		await wait(1.0)
 		if mine(R.K.COMBINING).size() > 0:
 			g.act(R.Op.UPGRADE, [mine(R.K.COMBINING)[0]])
@@ -292,7 +292,7 @@ func run_spy() -> void:
 	await wait(0.5)
 	check(g.table(R.It.CHARGE).size() == 1, "the charge is ordered")
 	main.bridge.pace(4)
-	for i in 40:
+	for i in 24:
 		await wait(0.5)
 		if g.bridge.cell(spot)[1] < top:
 			break
@@ -323,7 +323,7 @@ func run_host() -> void:
 	main.hosting = true
 	check(main.bridge.host("Hostess", 1, 72, 10, PackedInt32Array([0, 0, 0, 0]), 24710), "the match is open")
 	main.lobby_page()
-	for i in 40:
+	for i in 24:
 		await wait(0.5)
 		if main.lobby_box.get_child_count() == 2 and main.lobby_box.get_child(1).text.contains("Guest"):
 			break
@@ -346,7 +346,7 @@ func run_guest() -> void:
 
 
 func _online() -> void:
-	for i in 40:
+	for i in 24:
 		await wait(0.5)
 		if main.game != null and main.game.status.size() > 6 and main.game.tick > 20:
 			break
@@ -419,3 +419,158 @@ func run_guide() -> void:
 	h.pause_menu()
 	await wait(0.4)
 	await shot("guide_menu")
+
+
+# Pictures of a forest, bushes, water and deposits, and the cost of a picture.
+func run_nature() -> void:
+	await begin(3, 80, 2)
+	var g: Node = main.game
+	main.bridge.pace(64)
+	await wait(9.0)
+	main.bridge.pace(1)
+	g.arriving = false
+	var p: PackedFloat32Array = g.bridge.plants()
+	var n := [0, 0, 0, 0]
+	for i in range(0, p.size(), 5):
+		n[int(p[i + 3])] += 1
+	while not g.land.plants_wait.is_empty():
+		await get_tree().process_frame
+	p = g.bridge.plants()
+	n = [0, 0, 0, 0]
+	for i in range(0, p.size(), 5):
+		n[int(p[i + 3])] += 1
+	print("bushes and trees known: ", n)
+	var drawn := [0, 0, 0]
+	for list: Array in g.land.plants:
+		for i in 3:
+			if list[i] != null:
+				drawn[i] += list[i].multimesh.instance_count
+	print("drawn: ", drawn)
+	check(drawn[0] + drawn[1] == n[1] + n[2] + n[3] and drawn[2] == n[0] and drawn[0] > 0 and drawn[1] > 0, "every known tree and bush is drawn")
+	# The cell with the most trees around it.
+	var best := Vector3.ZERO
+	var most := -1
+	for i in range(0, p.size(), 5):
+		if p[i + 3] < 1.0:
+			continue
+		var k := 0
+		for j in range(0, p.size(), 5):
+			if absf(p[i] - p[j]) < 5.0 and absf(p[i + 2] - p[j + 2]) < 5.0 and p[j + 3] >= 1.0:
+				k += 1
+		if k > most:
+			most = k
+			best = Vector3(p[i], p[i + 1], p[i + 2])
+	for d: Array in [["forest", 26.0, 0.95], ["forest_near", 11.0, 0.6], ["wide", 60.0, 0.95]]:
+		g.cam.jump(best)
+		g.cam.goal_dist = d[1]
+		g.cam.dist = d[1]
+		g.cam.pitch = d[2]
+		await cost(d[0])
+	g.cam.pitch = 0.95
+	var wide: int = g.bridge.size().x
+	var a: Image = g.land.tex_a.get_image()
+	var b: Image = g.land.tex_b.get_image()
+	for i in wide * g.bridge.size().y:
+		if b.get_pixel(i % wide, i / wide).g8 & 8 and a.get_pixel(i % wide, i / wide).r8 == 2:
+			g.cam.goal_dist = 11.0
+			g.cam.jump(g.place(i, g.bridge.cell(i)[1]))
+			await wait(1.0)
+			await shot("water")
+			break
+
+
+# The middle time of 21 pictures, and what a picture holds.
+func cost(name: String) -> void:
+	await wait(0.6)
+	var times := []
+	for i in 21:
+		var t := Time.get_ticks_usec()
+		await get_tree().process_frame
+		times.append((Time.get_ticks_usec() - t) / 1000.0)
+	times.sort()
+	print("%-12s %6.1f ms  %4d calls  %7d triangles" % [name, times[10], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	await shot(name)
+
+
+# The same picture of the same saved match, held still: the cost of a picture. The first run on a
+# machine plays the match and keeps it, so that two versions of the game can be compared.
+func run_bench() -> void:
+	if not await bench_match():
+		return
+	var g: Node = main.game
+	for d: Array in [["city", 26.0], ["wide", 60.0], ["near", 12.0]]:
+		g.go_home()
+		g.cam.goal_dist = d[1]
+		await wait(1.5)
+		await cost(d[0])
+	g.cam.jump(Vector3(8, 5, 20))
+	g.cam.goal_dist = 26.0
+	await wait(1.5)
+	await cost("forest")
+
+
+func bench_match() -> bool:
+	const FILE := "user://bench.match"
+	if not FileAccess.file_exists(FILE):
+		await begin(3, 80, 2)
+		main.bridge.pace(64)
+		while main.game.status[6] < 780:
+			await get_tree().process_frame
+		main.bridge.pace(1)
+		main.game.act(R.Op.PAUSE, [])
+		await wait(1.0)
+		main.hud.save_match.emit()
+		await wait(2.0)
+		var files := Array(DirAccess.get_files_at(main.SAVES)).filter(func(f: String) -> bool: return f.ends_with(".match"))
+		files.sort()
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(main.SAVES + "/" + files[-1]), ProjectSettings.globalize_path(FILE))
+		print("the match is kept: start the run again")
+		return false
+	main.hosting = true
+	main.bridge.restore("Tester", FileAccess.get_file_as_bytes(FILE), 0)
+	main.play()
+	await wait(1.0)
+	var g: Node = main.game
+	if g.status[0] < 0:
+		g.act(R.Op.PAUSE, [])
+	await wait(2.0)
+	g.cam.edge = false
+	g.arriving = false
+	print("tick ", g.tick, " units ", g.units.size(), " structures ", g.blds.size())
+	return true
+
+
+# Fire, debris, dust, water and the three levels of graphics.
+func run_effects() -> void:
+	await bench_match()
+	var g: Node = main.game
+	var c := -1
+	for i in g.bridge.size().x * g.bridge.size().y:
+		if g.bridge.cell(i)[1] > 3 and c < 0 and g.bridge.on(i) != 0:
+			c = i
+	g.cam.goal_dist = 14.0
+	await point(c)
+	g.event(PackedInt32Array([3, c, 200, 60]), "")
+	await wait(0.05)
+	check(g.bits.visible, "an explosion throws pieces")
+	for i in 5:
+		await wait(0.12)
+		await shot("blast%d" % i)
+	await wait(3.5)
+	check(not g.bits.visible, "the pieces are gone after their time")
+	var wet := -1
+	var look: Image = g.land.tex_b.get_image()
+	for i in g.bridge.size().x * g.bridge.size().y:
+		if look.get_pixel(i % g.bridge.size().x, i / g.bridge.size().x).g8 & 8:
+			wet = i
+			break
+	if wet >= 0:
+		g.cam.goal_dist = 9.0
+		await point(wet)
+		await wait(1.0)
+		await shot("water")
+	g.go_home()
+	g.cam.goal_dist = 14.0
+	for i in 3:
+		load("res://scripts/quality.gd").use(i, get_viewport(), g.sun, g.env)
+		await cost("quality%d" % i)

@@ -8,6 +8,9 @@
 | `watch` | A match in which the computer also plays the seat of the person |
 | `look` | One picture of a grown city |
 | `guide` | The arrival by glider with keys and a right click, the landing, and the steps shown to a new player |
+| `nature` | Every known tree and bush is drawn; pictures of a forest near and far, and of water |
+| `effects` | An explosion and its pieces, water, the three levels of graphics (uses the match of `bench`) |
+| `bench` | The time of a picture in four views of one saved match that stands still. The first start plays and keeps the match (`user://bench.match`); later starts measure it. Two versions are compared on the same machine, in turn, with nothing else running |
 | `play` | Selection, build card, placing a tower, a tunnel, all windows, saving, a rewind |
 | `spy` | Making a spy, drawing and saving a charge on three levels, placing it, the explosion, walls, a view below the surface |
 | `restore` | Opening the newest saved match (run `play` before it) |
@@ -15,4 +18,4 @@
 
 A machine without a screen runs them under `xvfb-run` with `--rendering-driver opengl3 --audio-driver Dummy`.
 
-The workflow `.github/workflows/game.yml` packs the game for Windows and Linux after every push to `main` and runs `guide`, `pages` and `look` with the Windows program on a Windows machine of GitHub. Its results, `UndermineTime-windows`, `UndermineTime-linux` and `pictures-windows`, are on the page of the run under "Artifacts" for 30 days.
+The workflow `.github/workflows/game.yml` packs the game for Windows and Linux after every push to `main` and runs `guide`, `pages`, `look` and `nature` with the Windows program on a Windows machine of GitHub. Its results, `UndermineTime-windows`, `UndermineTime-linux` and `pictures-windows`, are on the page of the run under "Artifacts" for 30 days.

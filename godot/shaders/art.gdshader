@@ -1,6 +1,7 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_back, specular_disabled;
 #include "res://shaders/art.gdshaderinc"
+#include "res://shaders/patterns.gdshaderinc"
 
 varying vec3 lpos;
 
@@ -21,38 +22,20 @@ void vertex() {
 	wy = (MODEL_MATRIX * vec4(p, 1.0)).y;
 }
 
-float hash(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
-
 void fragment() {
 	if (hidden(FRAGCOORD)) {
 		discard;
 	}
-	vec3 c = pow(COLOR.rgb, vec3(2.2));
-	if (seem.y > 0.02) {
-		// Cracks show the hit points that are lost.
-		vec2 p = vec2(lpos.x + lpos.z * 1.7, lpos.y * 1.4) * 2.2;
-		vec2 i = floor(p);
-		float a = 9.0;
-		float b = 9.0;
-		for (int y = -1; y <= 1; y++) {
-			for (int x = -1; x <= 1; x++) {
-				vec2 q = i + vec2(float(x), float(y));
-				float d = distance(p, q + vec2(hash(q), hash(q + 5.0)));
-				if (d < a) {
-					b = a;
-					a = d;
-				} else if (d < b) {
-					b = d;
-				}
-			}
-		}
-		if (b - a < seem.y * 0.14) {
-			c *= 0.25;
-		}
+	vec3 c = COLOR.rgb;
+	// Cracks show the hit points that are lost.
+	vec4 p = pattern(vec2(lpos.x + lpos.z * 1.7, lpos.y * 1.4) * 2.2, seem.y > 0.02 ? ROCK : SOIL);
+	if (seem.y > 0.02 && p.r < seem.y * 0.14) {
+		c *= 0.25;
+	}
+	if (COLOR.a >= 0.75) {
+		// Grain of the material, and less light near the ground.
+		c *= 0.92 + 0.16 * p.g;
+		c *= mix(0.62, 1.0, smoothstep(-0.05, 0.75, lpos.y));
 	}
 	c = mix(c, vec3(1.0, 0.95, 0.9), seem.z);
 	if (COLOR.a < 0.75) {
@@ -65,7 +48,9 @@ void fragment() {
 }
 
 void light() {
-	float n = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION;
-	float band = 0.25 + 0.40 * smoothstep(0.08, 0.14, n) + 0.35 * smoothstep(0.5, 0.58, n);
-	DIFFUSE_LIGHT += band * LIGHT_COLOR / PI;
+	float n = dot(NORMAL, LIGHT);
+	float band = 0.32 * smoothstep(0.04, 0.16, n) + 0.30 * smoothstep(0.46, 0.60, n);
+	// A thin bright rim on the lit side separates the shape from the ground.
+	float rim = smoothstep(0.62, 0.80, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0)) * smoothstep(0.0, 0.3, n);
+	DIFFUSE_LIGHT += (0.04 + (band + 0.25 * rim) * ATTENUATION) * LIGHT_COLOR / PI;
 }

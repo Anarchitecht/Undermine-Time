@@ -138,7 +138,8 @@ pub struct Known {
     /// Chunks whose mesh is out of date.
     pub dirty: Vec<bool>,
     pub sight_changed: bool,
-    pub plants_changed: bool,
+    /// Chunks whose plants changed.
+    pub plants: Vec<bool>,
     pub whole: bool,
     /// Cells on which a structure stands, with the level index of its base and top.
     pub built: BTreeMap<u32, (u32, i32, i32)>,
@@ -173,7 +174,7 @@ impl Known {
             self.built.clear();
             self.dirty = vec![true; (self.cols() * self.rows()) as usize];
             self.whole = true;
-            self.plants_changed = true;
+            self.plants = self.dirty.clone();
         }
         self.sight_changed = true;
         let n = self.cells.len();
@@ -199,7 +200,9 @@ impl Known {
             }
             let o = self.cells[c];
             if o.tree != x.tree || (o.forage > 0) != (x.forage > 0) || o.top() != x.top() || !o.seen() {
-                self.plants_changed = true;
+                let (px, py) = self.grid.xy(c as u32);
+                let i = (py / CHUNK * self.cols() + px / CHUNK) as usize;
+                self.plants[i] = true;
             }
             self.cells[c] = x;
             if o.known != x.known || o.mat != x.mat || o.water != x.water || o.uw != x.uw {
@@ -533,7 +536,9 @@ impl Known {
             let y1 = (l + 1) as f32 * LEVEL - if last { 0.13 } else { 0.0 };
             let li = l + if sky { 100 } else { 0 };
             if last {
-                self.flat(w, c, y1, 0, li);
+                // The number of wet levels under the surface, plus 10, tints the water.
+                let deep = (0..=l).rev().take_while(|k| x.water >> k & 1 == 1).count() as u8;
+                self.flat(w, c, y1, 10 + deep, li);
             }
             let y0 = l as f32 * LEVEL;
             for d in 0..6 {
@@ -549,7 +554,7 @@ impl Known {
 
     /// Two bytes and two bytes for each cell: sight of the surface (0 black, 1 fog, 2 visible),
     /// zone, sight of the prisms; then hollows (0 none, 1 fog, 2 visible), look of the surface
-    /// (1 farm, 2 mud, 4 a structure), fertility, and a free byte.
+    /// (1 farm, 2 mud, 4 a structure, 8 water), fertility, and the height of the surface.
     pub fn sight(&self) -> (Vec<u8>, Vec<u8>) {
         let n = self.cells.len();
         let (mut a, mut b) = (Vec::with_capacity(4 * n), Vec::with_capacity(4 * n));
@@ -573,10 +578,11 @@ impl Known {
             b.push(
                 u8::from(x.farm != 0)
                     | u8::from(x.mud > 0) << 1
-                    | u8::from(self.built.contains_key(&(c as u32))) << 2,
+                    | u8::from(self.built.contains_key(&(c as u32))) << 2
+                    | u8::from((x.water >> t.min(14)) & 1 == 1) << 3,
             );
             b.push(x.fert);
-            b.push(0);
+            b.push(t as u8);
         }
         (a, b)
     }

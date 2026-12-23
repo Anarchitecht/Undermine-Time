@@ -7,6 +7,8 @@ const Art := preload("res://scripts/art.gd")
 const Terrain := preload("res://scripts/terrain.gd")
 const Cam := preload("res://scripts/camera.gd")
 const Sound := preload("res://scripts/sound.gd")
+const Bits := preload("res://scripts/bits.gd")
+const Quality := preload("res://scripts/quality.gd")
 const LH := Art.LH
 
 signal ended
@@ -50,7 +52,9 @@ var marks: MultiMeshInstance3D
 var rings: MultiMeshInstance3D
 var crowd := {}
 var shots: Array = []
-var bits: Array = []
+var bits: Bits
+var dust_at := 0.0
+var env: Environment
 var drag_from := Vector2.INF
 var dragging := false
 var press_time := 0.0
@@ -75,30 +79,33 @@ func setup(b: Object, h: Node) -> void:
 
 
 func _ready() -> void:
-	var env := WorldEnvironment.new()
+	var world := WorldEnvironment.new()
 	var e := Environment.new()
+	env = e
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.035, 0.04, 0.055)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.80, 0.86, 1.0)
 	e.ambient_light_energy = 0.42
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.environment = e
-	add_child(env)
+	world.environment = e
+	add_child(world)
 	sun = DirectionalLight3D.new()
 	sun.rotation = Vector3(deg_to_rad(-52), deg_to_rad(-35), 0)
 	sun.light_energy = 0.95
 	sun.light_color = Color(1.0, 0.97, 0.90)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 90.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
+	Quality.use(Quality.level(), get_viewport(), sun, env)
 	cam = Cam.new()
 	add_child(cam)
 	cam.make_current()
 	land = Terrain.new()
 	land.bridge = bridge
 	add_child(land)
+	bits = Bits.new()
+	add_child(bits)
 	sound = Sound.new()
 	add_child(sound)
 	ghosts = _cells_node()
@@ -166,6 +173,8 @@ func _step(delta: float) -> void:
 	move_units(delta)
 	arrive()
 	effects(delta)
+	# The shadow picture covers what is in view and no more, so that near shadows are sharp.
+	sun.directional_shadow_max_distance = clampf(cam.dist * 2.4, 24.0, 160.0)
 	land.refresh(cam.target)
 	look_under_mouse()
 	digits(delta)
@@ -567,22 +576,27 @@ func event(v: PackedInt32Array, text: String) -> void:
 			shot(v)
 		3:
 			var p := place(v[1], mini(15, v[2]) if v[2] < 200 else bridge.cell(v[1])[1])
-			burst(p, 46, Color(0.55, 0.5, 0.45), 5.0 + v[3] * 0.02, 0.32)
-			burst(p, 20, Color(1.0, 0.7, 0.25, 0.5), 4.0, 0.22)
+			var big := clampf(0.8 + v[3] * 0.004, 0.8, 1.8)
+			bits.throw(Bits.FIRE, p + Vector3(0, 0.3, 0), 1, Color(1.0, 0.95, 0.75), 0.0, 1.7 * big, 0.22, 0.0)
+			bits.throw(Bits.FIRE, p, 16, Color(1.0, 0.66, 0.20), 5.0 * big, 0.42, 0.55, 0.4, 0.9)
+			bits.throw(Bits.DEBRIS, p, 42, Color(0.50, 0.46, 0.42), 4.5 * big, 0.17, 1.3, 0.5, 1.4)
+			bits.throw(Bits.DUST, p, 26, Color(0.52, 0.50, 0.48), 4.0 * big, 0.62 * big, 2.0, 0.6, 0.6)
 			cam.shake = clampf(1.4 - p.distance_to(cam.target) * 0.03, 0.0, 1.0)
 			sound.at("blast", p, cam)
 		4:
 			var p := place(v[1], bridge.cell(v[1])[1])
-			burst(p, 40, Color(0.62, 0.6, 0.56), 3.2, 0.36)
+			bits.throw(Bits.DEBRIS, p, 36, Color(0.62, 0.6, 0.56), 2.6, 0.20, 1.2, 0.8, 1.2)
+			bits.throw(Bits.DUST, p, 34, Color(0.68, 0.66, 0.62), 4.2, 0.70, 2.2, 0.9, 0.35)
 			cam.shake = maxf(cam.shake, clampf(0.7 - p.distance_to(cam.target) * 0.03, 0.0, 0.6))
 			sound.at("fall", p, cam)
 		5:
 			var p := place(v[1], bridge.cell(v[1])[1])
-			burst(p + Vector3(0, 0.4, 0), 8, Color(0.7, 0.12, 0.12), 1.6, 0.09)
+			bits.throw(Bits.DEBRIS, p + Vector3(0, 0.5, 0), 8, Color(0.7, 0.12, 0.12), 1.2, 0.07, 0.7, 0.15)
+			bits.throw(Bits.DUST, p, 4, Color(0.6, 0.58, 0.55), 1.0, 0.25, 0.9, 0.2, 0.4)
 			sound.at("death", p, cam)
 		6:
 			var p := place(v[1], bridge.cell(v[1])[1])
-			burst(p, 30, Color(0.5, 0.9, 1.0, 0.5), 4.0, 0.2)
+			bits.throw(Bits.DUST, p, 30, Color(0.5, 0.9, 1.0), 4.0, 0.3, 1.2)
 			sound.at("rewind", p, cam)
 		7:
 			hud.rewinding(v[1], v[2])
@@ -613,23 +627,6 @@ func shot(v: PackedInt32Array) -> void:
 	sound.at(["whip", "spell", "arrow"][clampi(v[5], 0, 2)], a, cam)
 
 
-func burst(p: Vector3, n: int, col: Color, speed: float, size: float) -> void:
-	if bits.size() > 500:
-		return
-	for i in n:
-		var m := MeshInstance3D.new()
-		var b := BoxMesh.new()
-		b.size = Vector3.ONE * size * randf_range(0.4, 1.2)
-		m.mesh = b
-		var s := StandardMaterial3D.new()
-		s.albedo_color = Color(col.r, col.g, col.b).lightened(randf() * 0.2)
-		s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if col.a < 0.9 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		m.material_override = s
-		m.position = p + Vector3(randf() - 0.5, randf() * 0.4, randf() - 0.5) * 0.8
-		add_child(m)
-		bits.append({node = m, v = Vector3(randf_range(-1, 1), randf_range(0.5, 1.9), randf_range(-1, 1)) * speed * 0.6, t = randf_range(0.6, 1.4)})
-
-
 func effects(delta: float) -> void:
 	for s: Dictionary in shots:
 		s.t += delta / s.span
@@ -639,15 +636,21 @@ func effects(delta: float) -> void:
 		if s.t >= 1.0:
 			s.node.queue_free()
 	shots = shots.filter(func(s: Dictionary) -> bool: return s.t < 1.0)
-	for b: Dictionary in bits:
-		b.t -= delta
-		b.v.y -= 9.0 * delta
-		b.node.position += b.v * delta
-		b.node.rotate_x(delta * 5.0)
-		b.node.scale = Vector3.ONE * clampf(b.t * 2.0, 0.01, 1.0)
-		if b.t <= 0.0:
-			b.node.queue_free()
-	bits = bits.filter(func(b: Dictionary) -> bool: return b.t > 0.0)
+	bits.step(delta)
+	dust_at -= delta
+	if dust_at <= 0.0 and status[0] < 0:
+		dust_at = 0.3
+		# Dust and chips at the feet of workers near the middle of the picture.
+		var left := 8
+		for id: int in units:
+			var u: Dictionary = units[id]
+			if left == 0:
+				break
+			if u.v[12] & R.WORKS and u.node.visible and randf() < 0.5 and u.node.position.distance_squared_to(cam.target) < 500.0:
+				left -= 1
+				var p: Vector3 = u.node.position + Vector3(sin(u.face), 0.1, cos(u.face)) * 0.45
+				bits.throw(Bits.DUST, p, 2, Color(0.66, 0.62, 0.56), 0.5, 0.15, 0.8, 0.08, 0.5)
+				bits.throw(Bits.DEBRIS, p, 2, Color(0.48, 0.44, 0.40), 1.1, 0.045, 0.6, 0.05, 1.6)
 
 
 # ---- what lies under the mouse ----

@@ -11,6 +11,7 @@ uniform int cut = 14;
 uniform int see = 0;
 uniform bool grid = false;
 uniform float tear = 0.0;
+#include "res://shaders/patterns.gdshaderinc"
 
 varying flat ivec2 cell;
 varying flat ivec2 code;
@@ -24,45 +25,9 @@ void vertex() {
 	wnrm = NORMAL;
 }
 
-float hash(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
-
-float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-
-// Distance to the nearest border between angular plates.
-vec2 plates(vec2 p) {
-	vec2 i = floor(p);
-	float a = 9.0;
-	float b = 9.0;
-	float id = 0.0;
-	for (int y = -1; y <= 1; y++) {
-		for (int x = -1; x <= 1; x++) {
-			vec2 c = i + vec2(float(x), float(y));
-			vec2 o = c + vec2(hash(c), hash(c + 17.3));
-			float d = distance(p, o);
-			if (d < a) {
-				b = a;
-				a = d;
-				id = hash(c + 3.1);
-			} else if (d < b) {
-				b = d;
-			}
-		}
-	}
-	return vec2(b - a, id);
-}
-
-const ivec2 STEP_E[6] = { ivec2(1, 0), ivec2(0, 1), ivec2(-1, 1), ivec2(-1, 0), ivec2(-1, -1), ivec2(0, -1) };
-const ivec2 STEP_O[6] = { ivec2(1, 0), ivec2(1, 1), ivec2(0, 1), ivec2(-1, 0), ivec2(0, -1), ivec2(1, -1) };
+// Direction to the sun (game.gd), and plates of each material in one cell width.
+const vec3 SUN = vec3(-0.3531, 0.7880, 0.5043);
+const float SCALE[8] = { 1.5, 1.5, 2.3, 2.9, 3.4, 1.0, 1.5, 4.6 };
 
 void fragment() {
 	int lvl = code.y;
@@ -88,65 +53,96 @@ void fragment() {
 			}
 		}
 	}
-	vec2 uv = abs(wnrm.y) > 0.5 ? wpos.xz : vec2(wpos.x * 0.6 + wpos.z, wpos.y * 1.3);
+	bool wall = abs(wnrm.y) <= 0.5;
+	vec2 uv = wall ? vec2(wpos.x * 0.6 + wpos.z, wpos.y * 1.3) : wpos.xz;
 	float g = 0.13 + 0.70 * float(clamp(lvl, 0, 14)) / 14.0;
 	vec3 col = vec3(g);
 	float glow = 0.0;
+	float dark = 0.0;
+	vec2 slope = vec2(0.0);
+	int look = int(b.g);
+	bool farm = sky && up && (look & 1) == 1;
+	bool mud = sky && up && (look & 2) == 2;
+	// The pattern is read once, at the scale of the material.
+	vec2 at = farm ? uv * 2.0 : uv * SCALE[clamp(mat, 0, 7)];
+	vec4 p = pattern(at, !farm && (mat == 2 || mat == 3 || mat == 4 || mat == 7) ? ROCK : SOIL);
+	vec2 relief = p.ba - 0.5;
+	// Broad, faint patches keep the patterns from showing that they repeat.
+	vec4 broad = pattern(uv * 0.31 + 5.0, SOIL);
 	if (mat == 6 || (sky && state == 0)) {
-		col = vec3(0.022, 0.022, 0.028) * (0.8 + 0.4 * noise(uv * 2.0));
+		// Unknown cells have the colour of the background, whatever light falls on them.
+		dark = 0.7 + 0.6 * broad.r;
 	} else {
 		if (mat == 1) {
-			col *= 0.93 + 0.14 * noise(uv * 3.0) * (0.6 + 0.4 * noise(uv * 11.0));
-			if (!sky) {
-				col *= 0.94 + 0.08 * step(0.5, fract((uv.x + uv.y) * 3.0));
+			col *= (0.92 + 0.10 * p.r + 0.06 * p.g) * (0.955 + 0.09 * broad.r);
+			slope = relief * 0.42;
+			if (wall) {
+				// Layers of soil on a face.
+				col *= 0.90 + 0.10 * smoothstep(0.25, 0.75, abs(fract(wpos.y * 4.9 + broad.r * 1.6) - 0.5) * 2.0);
 			}
 		} else if (mat == 2) {
-			vec2 p = plates(uv * 2.3);
-			col *= (0.92 + 0.42 * p.y) * mix(0.45, 1.0, smoothstep(0.03, 0.09, p.x));
+			col *= (0.94 + 0.30 * p.g) * mix(0.50, 1.0, smoothstep(0.02, 0.10, p.r)) * (0.95 + 0.10 * broad.r);
+			slope = relief * 1.5;
 		} else if (mat == 3) {
-			vec2 p = plates(uv * 2.9 + 7.0);
-			float fleck = step(0.62, noise(uv * 9.0));
-			col *= (0.72 + 0.2 * p.y) * mix(0.5, 1.0, smoothstep(0.02, 0.07, p.x));
-			col += fleck * vec3(0.36, 0.25, 0.13) * (0.7 + 0.3 * sin(TIME * 1.5 + wpos.x * 3.0 + wpos.z * 2.0));
+			float fleck = smoothstep(0.70, 0.74, p.g) * smoothstep(0.05, 0.12, p.r);
+			col *= (0.72 + 0.2 * p.g) * mix(0.5, 1.0, smoothstep(0.02, 0.08, p.r));
+			col += fleck * vec3(0.40, 0.27, 0.13) * (0.75 + 0.25 * sin(TIME * 1.5 + wpos.x * 3.0 + wpos.z * 2.0));
+			slope = relief * 1.5;
 		} else if (mat == 4) {
-			vec2 p = plates(uv * 3.4 + 3.0);
-			col = mix(vec3(0.35, 0.8, 0.9), vec3(0.85, 1.0, 1.0), p.y) * (0.55 + 0.45 * smoothstep(0.0, 0.12, p.x));
-			glow = 0.35 + 0.15 * sin(TIME * 2.0 + p.y * 9.0);
+			col = mix(vec3(0.30, 0.74, 0.88), vec3(0.85, 1.0, 1.0), p.g) * (0.50 + 0.50 * smoothstep(0.0, 0.14, p.r));
+			glow = 0.35 + 0.18 * sin(TIME * 2.0 + p.g * 9.0);
+			slope = relief * 2.0;
 		} else if (mat == 5) {
 			vec2 q = vec2(uv.x * 2.0 + 0.5 * mod(floor(uv.y * 3.0), 2.0), uv.y * 3.0);
-			vec2 f = fract(q);
-			col = vec3(0.52, 0.50, 0.46) * (min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) < 0.07 ? 0.55 : 0.95 + 0.1 * hash(floor(q)));
+			vec2 f = abs(fract(q) - 0.5);
+			float r = fract(dot(floor(q), vec2(0.37, 0.61)) + 0.5 * fract(floor(q.y) * 0.29));
+			col = vec3(0.52, 0.50, 0.46) * mix(0.90 + 0.18 * r, 0.52, smoothstep(0.40, 0.45, max(f.x, f.y)));
 		} else if (mat == 7) {
-			vec2 p = plates(uv * 4.6 + 1.0);
-			col *= p.y > 0.55 ? 1.3 : 0.8;
-			col *= mix(0.55, 1.0, smoothstep(0.02, 0.1, p.x));
+			col *= 0.78 + 0.55 * smoothstep(0.45, 0.60, p.g);
+			col *= mix(0.45, 1.0, smoothstep(0.02, 0.16, p.r));
+			slope = relief * 2.4;
 		}
 		if (sky && up) {
-			int look = int(b.g);
-			float fert = b.b / 10.0;
-			if ((look & 1) == 1) {
-				float row = 0.5 + 0.5 * sin(wpos.x * 22.0);
-				vec3 crop = mix(vec3(0.42, 0.36, 0.28), vec3(0.72, 0.68, 0.36), clamp(fert, 0.0, 1.0) * row);
+			float fert = clamp(b.b / 10.0, 0.0, 1.0);
+			if (farm) {
+				// Rows of crops: thick and yellow on fertile ground, thin and cracked on depleted ground.
+				float w = wpos.x * 22.0 + (broad.r - 0.5) * 3.0;
+					float row = smoothstep(0.25, 0.75, 0.5 + 0.5 * sin(w)) * smoothstep(0.75, 0.15, p.g * (1.3 - fert));
+				vec3 crop = mix(vec3(0.38, 0.31, 0.23), vec3(0.76, 0.69, 0.33) * (0.80 + 0.4 * p.g), fert * row);
 				col = crop * (0.55 + 0.6 * g);
+				slope = vec2(cos(w) * 0.45 * (0.3 + fert), 0.0);
 				if (fert < 0.45) {
-					col *= mix(0.6, 1.0, smoothstep(0.0, 0.08, plates(uv * 2.0).x));
+					col *= mix(0.6, 1.0, smoothstep(0.02, 0.10, abs(p.r - 0.5)));
 				}
 			}
-			if ((look & 2) == 2) {
-				float w = noise(uv * 2.4);
-				col = mix(vec3(0.24, 0.19, 0.14), vec3(0.36, 0.30, 0.23), w) * (0.7 + 0.5 * g);
+			if (mud) {
+				float w = p.r;
+				col = mix(vec3(0.20, 0.155, 0.11), vec3(0.36, 0.30, 0.23), smoothstep(0.35, 0.65, w)) * (0.7 + 0.5 * g);
+				slope *= 0.6;
 			}
 		}
 	}
 	// The outline of the hexagon in which the point lies.
-	vec2 mid = vec2(float(cell.x) + 0.5 + 0.5 * float(cell.y & 1), float(cell.y) * 0.8660254 + 0.57735);
-	vec2 q = wpos.xz - mid;
 	if (up) {
-		float e0 = abs(q.x);
-		float e1 = abs(q.x * 0.5 + q.y * 0.8660254);
-		float e2 = abs(-q.x * 0.5 + q.y * 0.8660254);
-		float d = max(e0, max(e1, e2));
+		float d;
+		vec2 q = wpos.xz - middle_of(cell);
+		int side = side_of(q, d);
+		ivec2 n = cell + ((cell.y & 1) == 0 ? STEP_E[side] : STEP_O[side]);
+		ivec2 size = textureSize(sight_a, 0);
+		bool inside = n.x >= 0 && n.y >= 0 && n.x < size.x && n.y < size.y;
 		int zone = int(a.g);
+		if (sky && state != 0 && inside && d > 0.20) {
+			// Little light reaches the foot of a step; its upper rim is worn and bright.
+			float rise = texelFetch(sight_b, n, 0).a * 255.0 - b.a;
+			if (rise > 0.5 && rise < 15.5) {
+				col *= 1.0 - (0.18 + 0.08 * min(rise, 3.0)) * smoothstep(0.20, 0.52, d);
+			} else if (rise < -0.5) {
+				col *= 1.0 + 0.10 * smoothstep(0.38, 0.48, d);
+			}
+		}
+		if (sky && (look & 8) == 8) {
+			col *= vec3(0.86, 0.95, 0.98);
+		}
 		vec3 line = vec3(1.0);
 		float amount = 0.0;
 		float near = clamp(1.6 - fwidth(wpos.x) * 22.0, 0.0, 1.0);
@@ -157,26 +153,20 @@ void fragment() {
 			line = colours[zone];
 			amount = max(amount, smoothstep(0.462, 0.485, d) * 0.55 * near);
 			// The border of a zone of control is a broad line.
-			int side = 0;
-			if (e0 >= e1 && e0 >= e2) {
-				side = q.x > 0.0 ? 0 : 3;
-			} else if (e1 >= e2) {
-				side = q.x * 0.5 + q.y * 0.8660254 > 0.0 ? 1 : 4;
-			} else {
-				side = -q.x * 0.5 + q.y * 0.8660254 > 0.0 ? 2 : 5;
-			}
-			ivec2 n = cell + ((cell.y & 1) == 0 ? STEP_E[side] : STEP_O[side]);
-			ivec2 size = textureSize(sight_a, 0);
-			if (n.x >= 0 && n.y >= 0 && n.x < size.x && n.y < size.y) {
+			if (inside && d > 0.30) {
 				int other = int(texelFetch(sight_a, n, 0).g * 255.0 + 0.5);
-				if (other != zone && d > 0.36) {
-					amount = 0.85;
+				if (other != zone) {
+					amount = max(0.85 * smoothstep(0.36, 0.38, d), 0.30 * smoothstep(0.30, 0.42, d));
 				}
 			}
 			col = mix(col, line * (0.35 + 0.65 * g), 0.07);
 		}
 		col = mix(col, line, amount);
+		slope *= 1.0 - amount;
 	}
+	// Relief: a slope towards the sun is brighter, one away from it darker.
+	float to_sun = wall ? slope.x * (wnrm.x * SUN.z - wnrm.z * SUN.x) + slope.y * SUN.y : dot(slope, SUN.xz);
+	col *= clamp(1.0 + 1.25 * to_sun, 0.55, 1.45);
 	// Fog: what is known but not in sight now.
 	if (mat != 6) {
 		bool seen = sky ? state == 2 : ((bits >> clamp(lvl, 0, 14)) & 1) == 1 || ((bits >> clamp(lvl + 1, 0, 14)) & 1) == 1;
@@ -191,13 +181,17 @@ void fragment() {
 		float s = sin(wpos.x * 1.7 + TIME * 9.0) * sin(wpos.z * 1.3 - TIME * 7.0);
 		col = mix(col, vec3(0.45, 0.75, 1.0) * dot(col, vec3(0.4)) * 2.0, tear * (0.55 + 0.45 * s));
 	}
+	if (dark > 0.0) {
+		col = vec3(0.0);
+	}
 	ALBEDO = clamp(col, 0.0, 1.0);
-	EMISSION = col * glow;
+	EMISSION = col * glow + vec3(0.0028, 0.0032, 0.0047) * dark;
 	ROUGHNESS = 1.0;
 }
 
 void light() {
-	float n = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION;
-	float band = 0.18 + 0.42 * smoothstep(0.10, 0.16, n) + 0.40 * smoothstep(0.52, 0.60, n);
-	DIFFUSE_LIGHT += band * LIGHT_COLOR / PI;
+	// Two soft steps of light; level ground lies near the end of the second.
+	float n = dot(NORMAL, LIGHT);
+	float band = 0.42 * smoothstep(0.06, 0.34, n) + 0.46 * smoothstep(0.42, 0.94, n);
+	DIFFUSE_LIGHT += (0.16 + band * ATTENUATION) * LIGHT_COLOR / PI;
 }

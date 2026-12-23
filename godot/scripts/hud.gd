@@ -10,6 +10,7 @@ const Designs := preload("res://scripts/designs.gd")
 const Mini := preload("res://scripts/minimap.gd")
 const Help := preload("res://scripts/help.gd")
 const Guide := preload("res://scripts/guide.gd")
+const Quality := preload("res://scripts/quality.gd")
 
 const KEYS := [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_T, KEY_A, KEY_S, KEY_D, KEY_F, KEY_G, KEY_Z, KEY_X, KEY_C, KEY_V, KEY_B, KEY_Y, KEY_H, KEY_J, KEY_K, KEY_L]
 const LETTERS := "QWERTASDFGZXCVBYHJKL"
@@ -1277,6 +1278,9 @@ func pause_menu() -> void:
 		Look.button("Save the match", func() -> void: save_match.emit(); close()),
 		Look.row([Look.label("Speed without other people"), fast]),
 		Look.row([Look.label("My seat is played by"), Look.pick(["me", "the computer: easy", "the computer: medium", "the computer: hard"], game.table(R.It.PLAYER)[game.player][1], func(i: int) -> void: game.act(R.Op.AUTO, [i]))]),
+		Look.row([Look.label("Graphics"), Look.pick(Quality.NAMES, Quality.level(), func(i: int) -> void:
+			Quality.keep(i)
+			Quality.use(i, get_viewport(), game.sun, game.env))]),
 		Look.row([Look.label("Sound"), vol]), edge, steps,
 		Look.button("Give up", func() -> void: _sure("Give up the match?", func() -> void: game.act(R.Op.SURRENDER, []))),
 		Look.button("Leave for the main menu", func() -> void: leave.emit())], 8))

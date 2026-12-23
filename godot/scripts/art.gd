@@ -22,15 +22,40 @@ const GLOW := Color(0.45, 0.95, 1.0)
 
 static var _cache := {}
 static var _mats := {}
+static var _pats: Texture2DArray
 static var _cut := 1000.0
 
 
 static func _pair(name: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/art%s.gdshader" % name)
+	if name == "":
+		patterns(m)
 	m.next_pass = ShaderMaterial.new()
 	m.next_pass.shader = load("res://shaders/outline%s.gdshader" % name)
 	return m
+
+
+# Gives a material the patterns, which are computed on the first call.
+static func patterns(m: ShaderMaterial) -> void:
+	if _pats == null:
+		var list: Array[Image] = []
+		for b: PackedByteArray in ClassDB.class_call_static("Bridge", "patterns", 1024):
+			var i := Image.create_from_data(1024, 1024, false, Image.FORMAT_RGBA8, b)
+			i.generate_mipmaps()
+			list.append(i)
+		_pats = Texture2DArray.new()
+		_pats.create_from_images(list)
+	m.set_shader_parameter("pat", _pats)
+
+
+static func plant_material() -> ShaderMaterial:
+	if not _mats.has("plant"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/plant.gdshader")
+		m.set_shader_parameter("cut_y", _cut)
+		_mats["plant"] = m
+	return _mats["plant"]
 
 
 static func _keep(key: Variant, m: ShaderMaterial) -> ShaderMaterial:
@@ -60,7 +85,8 @@ static func set_cut(y: float) -> void:
 	_cut = y
 	for m: ShaderMaterial in _mats.values():
 		m.set_shader_parameter("cut_y", y)
-		m.next_pass.set_shader_parameter("cut_y", y)
+		if m.next_pass != null:
+			m.next_pass.set_shader_parameter("cut_y", y)
 
 
 static func owner_colour(p: int) -> Color:
@@ -79,6 +105,11 @@ class Kit:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	func tri(a: Vector3, b: Vector3, c: Vector3, n: Vector3, col: Color) -> void:
+		# The front of a face is the side of its normal: back faces are not drawn.
+		if (b - a).cross(c - a).dot(n) > 0.0:
+			var x := b
+			b = c
+			c = x
 		for p: Vector3 in [a, b, c]:
 			st.set_color(col)
 			st.set_normal((base.basis * n).normalized())
@@ -127,8 +158,14 @@ class Kit:
 				tri(p, p + u * r0, p + w * r0, Vector3.DOWN, col)
 
 	func _tri3(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, col: Color) -> void:
+		# A face without area at the tip of a cone or the pole of a ball is left out.
+		if (b - a).cross(c - a).length_squared() < 1e-14:
+			return
 		var v := [a, b, c]
 		var m := [na, nb, nc]
+		if (b - a).cross(c - a).dot(na + nb + nc) > 0.0:
+			v = [a, c, b]
+			m = [na, nc, nb]
 		for i in 3:
 			st.set_color(col)
 			st.set_normal((base.basis * (m[i] as Vector3)).normalized())
@@ -163,8 +200,9 @@ class Kit:
 		base = keep
 
 	func done() -> ArrayMesh:
-		var m := st.commit()
-		return m
+		# Shared corners are stored and moved once.
+		st.index()
+		return st.commit()
 
 
 # ---- symbols ----
@@ -291,7 +329,7 @@ static func figure(kind: int, n: Array, player: int, load_kind := -1) -> ArrayMe
 	# Head.
 	k.ball(Vector3(0, 0.875, 0.0), 0.115, skin, 1.08, 10)
 	for x: float in [-0.042, 0.042]:
-		k.ball(Vector3(x, 0.885, 0.100), 0.017, Color(0.04, 0.04, 0.05), 1.2, 5)
+		k.box(Vector3(x, 0.885, 0.108), Vector3(0.028, 0.036, 0.02), Color(0.04, 0.04, 0.05))
 	# Arms.
 	for i in 2:
 		var x := (-1.0 if i == 0 else 1.0) * (tw * 0.5 + 0.045)
@@ -689,22 +727,82 @@ static func glider(player: int, size: int) -> ArrayMesh:
 	return _cache[key]
 
 
+# A ring of branches: a cone whose lower rim is notched.
+static func _skirt(k: Kit, y: float, r: float, h: float, col: Color, turn: float) -> void:
+	var top := Vector3(0, y + h, 0)
+	for i in 6:
+		var a := turn + TAU * i / 6.0
+		var b := a + TAU / 12.0
+		var c := a + TAU / 6.0
+		var p := Vector3(sin(a) * r, y - 0.05, cos(a) * r)
+		var q := Vector3(sin(b) * r * 0.70, y + 0.05, cos(b) * r * 0.70)
+		var s := Vector3(sin(c) * r, y - 0.05, cos(c) * r)
+		k.tri(p, top, q, (top - p).cross(q - p).normalized() * -1.0, col)
+		k.tri(q, top, s, (top - q).cross(s - q).normalized() * -1.0, col.darkened(0.06))
+
+
+# A lump of leaves: a ball with few faces and uneven corners.
+static func _crown(k: Kit, p: Vector3, r: float, col: Color, seed_: int) -> void:
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = seed_
+	var rows := []
+	for j in 3:
+		var t := PI * (j + 1) / 4.0
+		var row: Array[Vector3] = []
+		for i in 6:
+			var a := TAU * (i + 0.5 * (j % 2)) / 6.0
+			row.append(Vector3(sin(t) * sin(a), cos(t), sin(t) * cos(a)) * r * rnd.randf_range(0.88, 1.14))
+		rows.append(row)
+	var face := func(a: Vector3, b: Vector3, c: Vector3) -> void:
+		var n := (b - a).cross(c - a).normalized()
+		var mid := (a + b + c) / 3.0
+		if n.dot(mid) < 0.0:
+			n = -n
+		k.tri(p + a, p + b, p + c, (n + mid / r * 0.7).normalized(), col)
+	for i in 6:
+		var m := (i + 1) % 6
+		face.call(Vector3(0, r, 0), rows[0][i], rows[0][m])
+		face.call(Vector3(0, -r * 0.9, 0), rows[2][i], rows[2][m])
+		for j in 2:
+			var u: Array = rows[j]
+			var w: Array = rows[j + 1]
+			if j == 0:
+				face.call(u[i], w[i], u[m])
+				face.call(u[m], w[i], w[m])
+			else:
+				face.call(u[i], w[i], w[m])
+				face.call(u[i], w[m], u[m])
+
+
 # Small things that lie on the map.
 static func thing(name: String) -> ArrayMesh:
 	if _cache.has(name):
 		return _cache[name]
 	var k := Kit.new()
 	match name:
-		"tree1", "tree2", "tree3":
-			var s: float = {"tree1": 0.45, "tree2": 0.75, "tree3": 1.0}[name]
-			k.post(Vector3.ZERO, 0.07 * s, 0.05 * s, 0.45 * s, WOOD.darkened(0.2), 6)
-			k.post(Vector3(0, 0.30 * s, 0), 0.44 * s, 0.10 * s, 0.62 * s, Color(0.24, 0.42, 0.27), 7)
-			k.post(Vector3(0, 0.75 * s, 0), 0.34 * s, 0.0, 0.75 * s, Color(0.30, 0.50, 0.32), 7, 0.4)
+		"needle":
+			k.post(Vector3(0, -0.05, 0), 0.075, 0.05, 0.42, WOOD.darkened(0.25), 5, 0.0, false)
+			k.limb = 1
+			for i in 4:
+				var g := Color(0.17, 0.36, 0.27).lerp(Color(0.32, 0.50, 0.34), i / 3.0)
+				_skirt(k, 0.24 + 0.31 * i, 0.46 - 0.095 * i, 0.52 - 0.02 * i, g, i)
+		"leaf":
+			k.post(Vector3(0, -0.05, 0), 0.075, 0.045, 0.62, WOOD.darkened(0.15), 5, 0.0, false)
+			k.limb = 1
+			_crown(k, Vector3(0.02, 0.86, 0), 0.40, Color(0.37, 0.52, 0.25), 1)
+			_crown(k, Vector3(0.23, 0.68, 0.10), 0.25, Color(0.30, 0.45, 0.22), 2)
+			_crown(k, Vector3(-0.21, 0.72, -0.13), 0.26, Color(0.34, 0.49, 0.23), 3)
+			_crown(k, Vector3(-0.05, 1.10, 0.10), 0.24, Color(0.47, 0.60, 0.30), 4)
 		"bush":
-			k.ball(Vector3(0, 0.16, 0), 0.30, Color(0.34, 0.50, 0.28), 0.75, 8)
-			for i in 7:
+			k.limb = 1
+			_crown(k, Vector3(0, 0.17, 0), 0.27, Color(0.42, 0.56, 0.30), 5)
+			_crown(k, Vector3(0.19, 0.12, 0.10), 0.19, Color(0.36, 0.51, 0.26), 6)
+			_crown(k, Vector3(-0.17, 0.12, 0.08), 0.18, Color(0.46, 0.60, 0.33), 7)
+			for i in 9:
 				var a := i * 2.4
-				k.ball(Vector3(sin(a) * 0.24, 0.20 + 0.03 * (i % 3), cos(a) * 0.24), 0.05, Color(0.90, 0.16, 0.22), 1.0, 5)
+				k.ball(Vector3(sin(a) * 0.23, 0.24 + 0.05 * (i % 3), cos(a) * 0.21), 0.048, Color(1.0, 0.20, 0.26), 1.0, 4)
+		"lump":
+			_crown(k, Vector3.ZERO, 0.5, Color.WHITE, 9)
 		"food", "timber", "stone", "metal", "crystal":
 			var i := ["food", "timber", "stone", "metal", "crystal"].find(name)
 			var col: Color = [Color(0.86, 0.36, 0.26), WOOD, STONE, Color(0.72, 0.52, 0.34), GLOW][i]

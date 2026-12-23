@@ -18,7 +18,7 @@ The game runs from menu to victory against computer players and over the network
 | Rules of the match, computer players | `crates/sim/src/game/` | built; 7 tests pass |
 | Match host, network, saved matches | `crates/server/`, `crates/protocol/` | built; 2 tests pass |
 | Program of the player | `godot/`, `crates/godot-bridge/` | built; runs of `docs/tests-client.md` pass |
-| Packed game | `tools/export-game.sh`, `.github/workflows/game.yml` | Windows and Linux; the Windows program passes the runs `pages`, `guide` and `look` on a Windows machine of GitHub |
+| Packed game | `tools/export-game.sh`, `.github/workflows/game.yml` | Windows and Linux; the Windows program passes the runs `pages`, `guide`, `look` and `nature` on a Windows machine of GitHub |
 | Not checked | | speed on a graphics card, sound, a match over the internet, balance against people |
 
 ## `PP0` — The repository is ready for task sessions

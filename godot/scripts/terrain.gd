@@ -15,8 +15,9 @@ var tex_a: ImageTexture
 var tex_b: ImageTexture
 var style := 0
 var mask := 0x7FFF
-var trees := {}
-var plants_at := 0.0
+# For each chunk its needle trees, leaf trees and bushes, or null where none stood yet.
+var plants: Array = []
+var plants_wait := {}
 var full := false
 
 
@@ -24,14 +25,8 @@ func _ready() -> void:
 	mat.shader = load("res://shaders/terrain.gdshader")
 	wet.shader = load("res://shaders/water.gdshader")
 	mat.set_shader_parameter("colours", PackedColorArray(Art.COLOURS))
-	for n: String in ["bush", "tree1", "tree2", "tree3"]:
-		var m := MultiMeshInstance3D.new()
-		m.multimesh = MultiMesh.new()
-		m.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		m.multimesh.mesh = Art.thing(n)
-		m.material_override = Art.material()
-		add_child(m)
-		trees[n] = m
+	Art.patterns(mat)
+	Art.patterns(wet)
 
 
 func reset() -> void:
@@ -40,10 +35,17 @@ func reset() -> void:
 	ground.clear()
 	water.clear()
 	waiting.clear()
+	for list: Array in plants:
+		for m: Node in list:
+			if m != null:
+				m.queue_free()
+	plants.clear()
+	plants_wait.clear()
 	tex_a = null
 	tex_b = null
 	var c: Vector2i = bridge.chunks()
 	for i in c.x * c.y:
+		plants.append([null, null, null])
 		for list: Array[MeshInstance3D] in [ground, water]:
 			var m := MeshInstance3D.new()
 			m.material_override = mat if list == ground else wet
@@ -66,8 +68,14 @@ func show_levels(new_style: int, new_mask: int) -> void:
 	Art.set_cut((high + 1) * Art.LH + 0.02 if style == 1 or style == 2 else 1000.0)
 	waiting.assign(range(ground.size()))
 	full = true
-	for n: String in trees:
-		trees[n].visible = style == 0 or (style == 1 and high >= 7)
+	for list: Array in plants:
+		for m: MultiMeshInstance3D in list:
+			if m != null:
+				m.visible = plants_shown()
+
+
+func plants_shown() -> bool:
+	return style == 0 or (style == 1 and high() >= 7)
 
 
 func high() -> int:
@@ -93,6 +101,8 @@ func refresh(eye: Vector3) -> void:
 			mat.set_shader_parameter("sight_a", tex_a)
 			mat.set_shader_parameter("sight_b", tex_b)
 			wet.set_shader_parameter("sight_a", tex_a)
+			wet.set_shader_parameter("sight_b", tex_b)
+			Art.plant_material().set_shader_parameter("sight_a", tex_a)
 		else:
 			tex_a.update(a)
 			tex_b.update(b)
@@ -109,10 +119,12 @@ func refresh(eye: Vector3) -> void:
 				_lay(ground[i], m[0])
 				_lay(water[i], m[1])
 		waiting = waiting.slice(n)
-	plants_at -= get_process_delta_time()
-	if plants_at <= 0.0 and bridge.plants_changed():
-		plants_at = 0.5
-		_plants()
+	for i: int in bridge.plants_dirty():
+		plants_wait[i] = true
+	# At most 6 chunks in a picture, so that a new match does not stop the picture.
+	for i: int in plants_wait.keys().slice(0, 6):
+		plants_wait.erase(i)
+		_plants(i)
 
 
 func _lay(node: MeshInstance3D, arrays: Array) -> void:
@@ -124,21 +136,26 @@ func _lay(node: MeshInstance3D, arrays: Array) -> void:
 	node.mesh = m
 
 
-func _plants() -> void:
-	var p: PackedFloat32Array = bridge.plants()
-	var lists := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
-	for i in range(0, p.size(), 5):
-		var c := int(p[i + 4])
-		var r := (c * 7919 % 628) * 0.01
-		var s := 0.88 + (c * 131 % 25) * 0.01
-		var x := p[i] + ((c * 37 % 21) - 10) * 0.012
-		var z := p[i + 2] + ((c * 53 % 21) - 10) * 0.012
-		(lists[int(p[i + 3])] as PackedFloat32Array).append_array(PackedFloat32Array([
-			cos(r) * s, 0, sin(r) * s, x, 0, s, 0, p[i + 1], -sin(r) * s, 0, cos(r) * s, z]))
-	var names := ["bush", "tree1", "tree2", "tree3"]
-	for i in 4:
-		var mm: MultiMesh = trees[names[i]].multimesh
-		mm.instance_count = 0
-		mm.instance_count = lists[i].size() / 12
-		if mm.instance_count > 0:
-			mm.buffer = lists[i]
+func _plants(chunk: int) -> void:
+	if chunk >= plants.size():
+		return
+	var lists: Array = bridge.forest(chunk)
+	for i in 3:
+		var numbers: PackedFloat32Array = lists[i]
+		var m: MultiMeshInstance3D = plants[chunk][i]
+		if m == null:
+			if numbers.is_empty():
+				continue
+			m = MultiMeshInstance3D.new()
+			m.multimesh = MultiMesh.new()
+			m.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			m.multimesh.use_colors = true
+			m.multimesh.use_custom_data = true
+			m.multimesh.mesh = Art.thing(["needle", "leaf", "bush"][i])
+			m.material_override = Art.plant_material()
+			m.visible = plants_shown()
+			add_child(m)
+			plants[chunk][i] = m
+		m.multimesh.instance_count = numbers.size() / 20
+		if not numbers.is_empty():
+			m.multimesh.buffer = numbers

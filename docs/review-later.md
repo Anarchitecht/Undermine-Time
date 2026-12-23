@@ -100,3 +100,8 @@ The GDD and the specification leave these points open, or the playable game depa
 | Eliminated players | The workers and spies of an eliminated player stand still until somebody converts them. |
 | First flight | The view follows the first glider until it lands. W, A, S and D set its direction, E lands. |
 | Next step | A box at the upper right states the next step for a new player. The match menu switches it off. |
+| Trees | Trees and bushes were known to the program but never drawn, because a list was copied before it was filled. They are drawn now: needle trees and leaf trees stand in groves, sway, and are dimmed where the player has no sight. They have no dark outline, so that figures and structures stand out before them. |
+| Relief of the ground | The ground stays grey by elevation (§18.4). Slopes towards the sun are brighter, the foot of a step is darker, and the patterns vary the grey by less than one elevation step on soil. |
+| Colours | The colours of figures and structures were darkened twice by mistake. They now have the values written in `godot/scripts/art.gd`; the combining center is a dark grey hexagon with visible edges. |
+| Levels of graphics | The match menu offers Fast (no smoothing of edges, coarse shadows), Normal and Fine (more smoothing, sharper shadows, glow). Normal is the start value. |
+| Cost of a picture | Measured on 2026-12-23 without a graphics card, 3 times in turn on the same saved match: city 309 to 259 ms, wide view 237 to 208 ms, near view 346 to 241 ms, forest 266 to 234 ms. The saving comes from one shadow picture in place of two, back faces that are not drawn, and patterns that are computed once at the start. |
