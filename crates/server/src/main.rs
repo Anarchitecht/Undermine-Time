@@ -3,7 +3,8 @@
 //! for a person and 1 to 3 for a computer player of rising strength. The match starts when every
 //! seat for a person is taken.
 use server::sim::game::view::Reader;
-use server::{Host, against, ask, tell, wire};
+use server::store::Store;
+use server::{Host, Options, against, ask, tell, wire};
 use std::time::Duration;
 
 fn main() -> std::io::Result<()> {
@@ -17,8 +18,11 @@ fn main() -> std::io::Result<()> {
     let port = g(0, 24710) as u16;
     let host = Host::start(
         against("Player 1", g(1, 1) as u32, g(2, 128), g(3, 10), &seats),
-        Some(port),
-        None,
+        Options {
+            port: Some(port),
+            store: Some(Store { dir: "saved-matches".into(), zone: 0 }),
+            ..Options::default()
+        },
     )?;
     println!("The server waits for {} players on port {port}.", seats.iter().filter(|s| s.0 == 0).count());
     let me = host.join();
@@ -26,9 +30,9 @@ fn main() -> std::io::Result<()> {
         while let Ok(m) = me.from.try_recv() {
             let mut r = Reader { b: &m, i: 0 };
             if r.byte() == tell::LOBBY {
-                let n = r.int();
-                let full = (0..n).fold(true, |ok, _| {
-                    let (ai, _, taken) = (r.int(), r.int(), r.int());
+                let v: [i32; 7] = std::array::from_fn(|_| r.int());
+                let full = (0..v[6]).fold(v[3] == 0, |ok, _| {
+                    let (ai, _, taken, _) = (r.int(), r.int(), r.int(), r.int());
                     wire::text(&mut r);
                     ok && (ai != 0 || taken == 1)
                 });
