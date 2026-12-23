@@ -51,6 +51,12 @@ impl World {
             return Err("This building is not researched yet.");
         }
         let cells = self.footprint(k, c, turn).ok_or("There is no room at the map edge.")?;
+        if k == BK::Gate
+            && let Some(b) = self.on(c).filter(|b| b.owner == p && b.kind == BK::Wall)
+        {
+            // A gate goes into a standing wall (§5.5).
+            return if b.done && !b.pending() { Ok((cells, b.base)) } else { Err("This wall is not complete.") };
+        }
         let fort = k.is_fort();
         if level.is_some() && (fort || !self.has(p, Tech::Subterranean)) {
             return Err("Only researched ordinary buildings stand in dug space.");
@@ -162,6 +168,13 @@ impl World {
     ) -> Result<u32, &'static str> {
         let (cells, base) = self.check_place(p, k, c, turn, level)?;
         let h = if k.is_fort() { h.clamp(1, TOWER_H_MAX) } else { k.data().2 };
+        let old = self.map.get(c).bld;
+        if k == BK::Gate && old != 0 {
+            let b = self.blds.get_mut(&old).unwrap();
+            (b.up, b.gate_h, b.work) = (3, h, 0);
+            b.need = site_need(b);
+            return Ok(old);
+        }
         let depth = if k == BK::Wall { depth.clamp(0, base) } else { 0 };
         let id = self.id();
         let mut b = Building {
@@ -208,6 +221,10 @@ impl World {
             pump_w: 0,
             burn: false,
             breach: 0,
+            crowd: 0,
+            hurt: 0,
+            forge_hurt: 0,
+            gate_h: 0,
             last_hit: NOBODY,
             raid_t: 0,
             seg: if level.is_some() { u32::MAX } else { seg },
@@ -215,6 +232,10 @@ impl World {
             former: NOBODY,
         };
         b.need = site_need(&b);
+        if self.gaps.get(&c).is_some_and(|g| g.owner == p) {
+            // The repair of a breach takes twice the time in which two brutes make it (§5.7).
+            b.need = b.need.max(b.max / (REPAIR * HP) * TPS * 10);
+        }
         if self.is_free(p, k) {
             b.paid = true;
         }
@@ -228,6 +249,9 @@ impl World {
 
     /// What is still to be paid for a site, or for a raise of a standing structure.
     pub fn site_cost(&self, b: &Building) -> Cost {
+        if b.up == 3 {
+            return tower_cost(b.gate_h);
+        }
         if b.up != 0 {
             return if b.up == 1 { BK::Launchpad } else { BK::University }.data().0;
         }
@@ -235,11 +259,16 @@ impl World {
             if b.kind == BK::Center && self.is_first_center(b) {
                 return [0; 4];
             }
-            return match b.kind {
+            let mut c = match b.kind {
                 BK::Wall => wall_cost(b.want_h, b.want_depth),
                 BK::Tower | BK::Gate => tower_cost(b.want_h),
                 k => k.data().0,
             };
+            // The rubble in a breach pays a part of the repair (§5.7).
+            let (r, m) = if b.paid { (0, 0) } else { self.gap_rubble(b) };
+            c[ROCK] = (c[ROCK] - r * RECYCLE_PM / 1000).max(0);
+            c[METAL] = (c[METAL] - m * RECYCLE_PM / 1000).max(0);
+            return c;
         }
         let mut c = [0; 4];
         match b.kind {
@@ -258,6 +287,42 @@ impl World {
             _ => {}
         }
         c
+    }
+
+    /// Stone and metal that the rubble under the site of a repaired breach records.
+    fn gap_rubble(&self, b: &Building) -> (i32, i32) {
+        let k = (b.cell, (b.base - 1).max(0) as u8);
+        match self.gaps.get(&b.cell) {
+            Some(g) if g.owner == b.owner => self.rubble.get(&k).copied().unwrap_or((0, 0)),
+            _ => (0, 0),
+        }
+    }
+
+    /// Lays sites for the destroyed cells of walls and gates that belong together with the one on
+    /// cell `c`: the same height and depth as before. Gives the sites.
+    pub fn rebuild(&mut self, p: u8, c: u32) -> Vec<u32> {
+        if self.gaps.get(&c).is_none_or(|g| g.owner != p) {
+            self.note(p, "Click a destroyed cell of your own wall.");
+        }
+        let mut todo = alloc::vec![c];
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < todo.len() {
+            let c = todo[i];
+            i += 1;
+            let Some(g) = self.gaps.get(&c).copied().filter(|g| g.owner == p) else { continue };
+            for q in self.grid.nbs(c) {
+                if !todo.contains(&q) && self.gaps.contains_key(&q) {
+                    todo.push(q);
+                }
+            }
+            let k = if g.gate { BK::Gate } else { BK::Wall };
+            match self.place(p, k, c, 0, g.h, g.depth, None, g.seg) {
+                Ok(b) => out.push(b),
+                Err(e) => self.note(p, e),
+            }
+        }
+        out
     }
 
     fn is_first_center(&self, b: &Building) -> bool {
@@ -285,6 +350,12 @@ impl World {
             }
         }
         self.pay(p, &c);
+        let b = &self.blds[&id];
+        if !b.done && self.gap_rubble(b) != (0, 0) {
+            let k = (b.cell, b.base as u8 - 1);
+            self.rubble.remove(&k);
+            self.map.at(k.0).mat[k.1 as usize] &= !RUBBLE;
+        }
         self.blds.get_mut(&id).unwrap().paid = true;
         true
     }
@@ -321,6 +392,10 @@ impl World {
         }
         b.work = 0;
         b.paid = false;
+        if b.up == 3 {
+            b.kind = BK::Gate;
+            (b.want_h, b.open, b.mode, b.breach, b.crowd) = (b.gate_h, 0, 2, 0, 0);
+        }
         let (p, kind, cells, base) = (b.owner, b.kind, b.cells.clone(), b.base);
         if b.done {
             // A raise, a launchpad top or a university is complete.
@@ -331,7 +406,7 @@ impl World {
                 _ => (b.h, b.depth) = (b.want_h, b.want_depth),
             }
             b.max = max_hp(kind, b.h);
-            b.hp += b.max - old;
+            b.hp = (b.hp + b.max - old).max(1);
             b.need = 0;
         } else {
             b.done = true;
@@ -383,6 +458,7 @@ impl World {
         }
         for &c in &cells {
             self.players[p as usize].breaches.remove(&c);
+            self.gaps.remove(&c);
             self.touch(c);
         }
         self.water_on = true;
@@ -561,6 +637,10 @@ impl World {
             }
             if let Prod::Forge(n) = item {
                 let b = self.blds.get_mut(&id).unwrap();
+                // The missing hit points of the held soldiers go evenly into the new units.
+                let k: i32 = n.iter().map(|x| i32::from(*x)).sum();
+                b.forge_hurt = b.hurt / b.held.iter().sum::<i32>().max(1) * k;
+                b.hurt -= b.forge_hurt;
                 for i in 0..3 {
                     b.held[i] -= i32::from(n[i]);
                 }
@@ -606,7 +686,10 @@ impl World {
                     self.make_mutant(p, parts.collect(), c, f);
                     return;
                 }
-                self.new_unit(p, UK::Soldier, n, c, f)
+                let u = self.new_unit(p, UK::Soldier, n, c, f);
+                let lost = core::mem::take(&mut self.blds.get_mut(&id).unwrap().forge_hurt);
+                self.units.get_mut(&u).unwrap().hp -= lost;
+                u
             }
         };
         if let Some(r) = rally {
@@ -684,6 +767,9 @@ impl World {
                     })
             }
         };
+        if !want && blocked && b.kind == BK::Gate {
+            self.clear_gate(id);
+        }
         let b = self.blds.get_mut(&id).unwrap();
         if want {
             b.open = (b.open + 3).min(GATE_CLOSE_T);
@@ -692,6 +778,45 @@ impl World {
         }
         if (was == 0) != (b.open == 0) {
             self.water_on = true;
+        }
+    }
+
+    /// Units of the owner and its allies that stand in the opening of a closing gate go inward
+    /// (§5.5).
+    fn clear_gate(&mut self, id: u32) {
+        let b = &self.blds[&id];
+        let (c, base, owner) = (b.cell, b.base, b.owner);
+        let who: Vec<u32> = self
+            .units
+            .values()
+            .filter(|u| u.cell == c && i32::from(u.f) == base && u.inside == 0 && !u.moving())
+            .filter(|u| self.friends(u.owner, owner) && u.kind != UK::Mutant && !matches!(u.order, Order::Regroup(_)))
+            .map(|u| u.id)
+            .collect();
+        for id in who {
+            let mut best = None;
+            for q in self.grid.nbs(c) {
+                let x = self.map.get(q);
+                if x.bld != 0 || (x.swim(x.top()) - base).abs() > 1 {
+                    continue;
+                }
+                let busy = self.units.values().any(|v| v.cell == q && v.inside == 0 && !v.moving());
+                let k = (busy, self.zone[q as usize] != owner, q);
+                if best.is_none_or(|b| k < b) {
+                    best = Some(k);
+                }
+            }
+            let Some((_, _, q)) = best else { continue };
+            let to = self.surface(q);
+            let u = self.units.get_mut(&id).unwrap();
+            if u.order == Order::Move(to) {
+                continue;
+            }
+            if u.order != Order::None {
+                let o = core::mem::replace(&mut u.order, Order::None);
+                u.queue.insert(0, o);
+            }
+            (u.order, u.path_to, u.wait, u.strike) = (Order::Move(to), 0, 0, 0);
         }
     }
 
@@ -1251,6 +1376,7 @@ impl World {
 /// Work in tenths of a tick that a site needs.
 pub fn site_need(b: &Building) -> i32 {
     let secs = match b.kind {
+        _ if b.up == 3 => 10 + 4 * b.gate_h,
         _ if b.up != 0 => if b.up == 1 { BK::Launchpad } else { BK::University }.data().1,
         BK::Tower | BK::Gate => 10 + 4 * b.want_h,
         BK::Wall => 2 + b.want_h + b.want_depth,

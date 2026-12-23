@@ -93,6 +93,8 @@ pub mod order {
     pub const JOB: i32 = 26;
     pub const RELEASE: i32 = 27;
     pub const DRY: i32 = 28;
+    /// Rebuild the breach at a cell.
+    pub const REBUILD: i32 = 29;
 }
 
 impl World {
@@ -347,6 +349,7 @@ impl World {
                         for t in 0..3 {
                             b.held[t] += i32::from(n[t]);
                         }
+                        b.hurt += core::mem::take(&mut b.forge_hurt);
                     }
                     let x = &mut self.players[p as usize];
                     for r in 0..4 {
@@ -831,6 +834,15 @@ impl World {
                     self.give(u, Order::Work(w), q);
                 }
             }
+            order::REBUILD => {
+                let Some(c) = self.cell_ok(a(2)) else { return };
+                let sites = self.rebuild(p, c);
+                for (i, u) in workers(self).into_iter().enumerate() {
+                    if !sites.is_empty() {
+                        self.give(u, Order::Work(Work::Build(sites[i % sites.len()])), q);
+                    }
+                }
+            }
             order::BUILD | order::REPAIR | order::CRANK => {
                 let b = a(2) as u32;
                 if !self.blds.get(&b).is_some_and(|b| self.friends(b.owner, p) || b.owner == NOBODY) {
@@ -953,7 +965,8 @@ impl World {
         let mut sites = Vec::new();
         let mut err = None;
         for &(c, k) in &nodes {
-            if self.map.get(c).bld != 0 || k == 0 {
+            let gate = k == 2 && self.on(c).is_some_and(|b| b.kind == BK::Wall && b.owner == p);
+            if self.map.get(c).bld != 0 && !gate || k == 0 {
                 continue;
             }
             let r = if k == 2 {

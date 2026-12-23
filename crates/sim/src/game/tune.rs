@@ -45,6 +45,8 @@ pub const RANGE: [i32; 7] = [5, 5, 5, 5, 6, 6, 7];
 pub const HEAD_START: i32 = 4;
 pub const ORDINARY_STRUCT_PCT: i32 = 25;
 pub const BRUTE_TOWER_PCT: i32 = 10;
+/// Hit points that one worker repairs in one second.
+pub const REPAIR: i32 = 30;
 pub const UNDER_ATTACK_T: u32 = 200;
 
 // ---- production (§11, open) ----

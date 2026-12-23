@@ -531,3 +531,180 @@ fn a_swap_without_room_costs_nothing() {
     m.world.swap(0, TIMBER, 200, METAL);
     assert_eq!(m.world.players[0].stock, [0, 300, 0, 295, 0]);
 }
+
+/// A straight wall of player 1 from edge to edge along the row `y`, and the wall cell at `x`.
+fn long_wall(w: &mut World, y: i32, x: i32, h: i32) -> u32 {
+    let mut id = 0;
+    for i in 0..64 {
+        let c = at(w, i, y);
+        let b = built(w, 1, BK::Wall, c, h);
+        if i == x {
+            id = b;
+        }
+    }
+    id
+}
+
+/// §5.7: the largest brute that made a breach decides which units pass it.
+#[test]
+fn a_breach_lets_units_through_by_its_size() {
+    for (n, passes) in [([3, 0, 0], true), ([4, 0, 0], true), ([6, 0, 0], false)] {
+        let mut m = arena();
+        let wall = long_wall(&mut m.world, 30, 32, 3);
+        let c = m.world.blds[&wall].cell;
+        let near = at(&m.world, 32, 29);
+        let brute = man(&mut m.world, 0, [1, 1, 1], near);
+        m.world.blds.get_mut(&wall).unwrap().hp = 100;
+        tell(&mut m, 0, order::ATTACK_BLD, wall as i32, 0, brute);
+        run(&mut m, 60);
+        assert_eq!(m.world.gaps[&c].size, 3);
+        m.world.units.remove(&brute);
+        let from = at(&m.world, 32, 27);
+        let to = at(&m.world, 32, 34);
+        let u = man(&mut m.world, 0, n, from);
+        let to = m.world.surface(to);
+        tell(&mut m, 0, order::MOVE, to as i32, 0, u);
+        run(&mut m, 20 * TPS);
+        assert_eq!(m.world.units[&u].node() == to, passes, "{n:?}");
+    }
+}
+
+/// §5.7: workers rebuild a breach; its rubble pays a part, and an enemy in it stops them.
+#[test]
+fn a_breach_is_rebuilt_from_its_rubble() {
+    let mut m = arena();
+    m.world.players[1].off = 0x7F;
+    let wall = long_wall(&mut m.world, 30, 32, 6);
+    let c = m.world.blds[&wall].cell;
+    m.world.destroy(wall);
+    let (s, _) = m.world.rubble[&(c, G - 1)];
+    assert!(s > 0);
+    let near = at(&m.world, 32, 32);
+    let u = worker(&mut m.world, 1, near);
+    let foe = man(&mut m.world, 0, [1, 0, 0], c);
+    m.world.units.get_mut(&foe).unwrap().order = Order::Hold;
+    let had = m.world.players[1].stock[ROCK];
+    tell(&mut m, 1, order::REBUILD, c as i32, 0, u);
+    m.world.units.get_mut(&foe).unwrap().stasis = u32::MAX;
+    run(&mut m, 10 * TPS);
+    let b = m.world.map.get(c).bld;
+    assert_eq!(m.world.blds[&b].work, 0);
+    let cost = wall_cost(6, 0)[ROCK] - s * RECYCLE_PM / 1000;
+    assert_eq!(m.world.players[1].stock[ROCK], had - cost);
+    m.world.units.remove(&foe);
+    // 930 hit points for each level at 30 in a second.
+    run(&mut m, 180 * TPS);
+    assert!(!m.world.blds[&b].done);
+    run(&mut m, 10 * TPS);
+    assert!(m.world.blds[&b].done);
+    assert!(m.world.gaps.is_empty());
+}
+
+/// §5.5: a gate goes into a standing wall, which stays whole until the gate is complete.
+#[test]
+fn a_gate_goes_into_a_wall() {
+    let mut m = arena();
+    m.world.players[1].off = 0x7F;
+    let wall = long_wall(&mut m.world, 30, 32, 3);
+    let c = m.world.blds[&wall].cell;
+    let near = at(&m.world, 32, 31);
+    let u = worker(&mut m.world, 1, near);
+    act(&mut m, 1, op::PLACE, vec![BK::Gate as i32, c as i32, 0, -1, 2, u as i32]);
+    run(&mut m, 2 * TPS);
+    assert_eq!(m.world.blds[&wall].kind, BK::Wall);
+    run(&mut m, 20 * TPS);
+    let b = &m.world.blds[&wall];
+    assert_eq!((b.kind, b.h, b.pending()), (BK::Gate, 2, false));
+    // The owner's worker walks through it, and an enemy finds it shut.
+    let (n, s) = (at(&m.world, 32, 27), at(&m.world, 32, 33));
+    let to = m.world.surface(n);
+    tell(&mut m, 1, order::MOVE, to as i32, 0, u);
+    run(&mut m, 10 * TPS);
+    assert_eq!(m.world.units[&u].node(), to);
+    let foe = man(&mut m.world, 0, [1, 0, 0], s);
+    m.world.units.remove(&u);
+    run(&mut m, 5 * TPS);
+    tell(&mut m, 0, order::MOVE, to as i32, 0, foe);
+    run(&mut m, 10 * TPS);
+    assert_ne!(m.world.units[&foe].node(), to);
+}
+
+/// §5.5: the owner's units do not hold a gate open against the order to close.
+#[test]
+fn own_units_leave_the_opening_of_a_closing_gate() {
+    let mut m = arena();
+    let c = at(&m.world, 30, 30);
+    let g = built(&mut m.world, 0, BK::Gate, c, 3);
+    act(&mut m, 0, op::GATE, vec![1, g as i32]);
+    run(&mut m, 2 * TPS);
+    assert_eq!(m.world.blds[&g].open, GATE_CLOSE_T);
+    let u = man(&mut m.world, 0, [1, 0, 0], c);
+    run(&mut m, TPS);
+    act(&mut m, 0, op::GATE, vec![0, g as i32]);
+    run(&mut m, 6 * TPS);
+    assert_eq!(m.world.blds[&g].open, 0);
+    assert_ne!(m.world.units[&u].cell, c);
+}
+
+/// §5.1, §10.5: a unit on an enemy wall jumps down and takes 5 % for each level.
+#[test]
+fn a_unit_jumps_from_a_wall_top() {
+    let mut m = arena();
+    let wall = long_wall(&mut m.world, 30, 32, 6);
+    let c = m.world.blds[&wall].cell;
+    let u = man(&mut m.world, 0, [1, 0, 0], c);
+    m.world.units.get_mut(&u).unwrap().f = ROOF;
+    let to = at(&m.world, 32, 33);
+    let to = m.world.surface(to);
+    tell(&mut m, 0, order::MOVE, to as i32, 0, u);
+    run(&mut m, 10 * TPS);
+    assert_eq!(m.world.units[&u].node(), to);
+    assert_eq!(m.world.units[&u].hp, SOLDIER_HP * 70 / 100);
+}
+
+/// §11.2: units walk into the combining center, which merges them; their wounds stay.
+#[test]
+fn soldiers_walk_into_the_combining_center() {
+    let mut m = arena();
+    m.world.players[0].off = 0x7F;
+    let c = at(&m.world, 30, 30);
+    let b = built(&mut m.world, 0, BK::Combining, c, 1);
+    let mut us = Vec::new();
+    for t in 0..3 {
+        let mut n = [0; 3];
+        n[t] = 1;
+        us.push(man(&mut m.world, 0, n, c + 4 + t as u32));
+    }
+    m.world.units.get_mut(&us[0]).unwrap().hp = SOLDIER_HP / 10;
+    for u in us {
+        tell(&mut m, 0, order::ENTER, b as i32, 0, u);
+    }
+    run(&mut m, 5 * TPS);
+    assert_eq!(m.world.blds[&b].held, [1, 1, 1]);
+    act(&mut m, 0, op::PRODUCE, vec![b as i32, 3, 1, 1, 1, 1]);
+    run(&mut m, 31 * TPS);
+    let u = m.world.units.values().find(|u| u.n == [1, 1, 1]).expect("a brute");
+    assert_eq!(u.hp, SOLDIER_HP * 21 / 10);
+}
+
+/// §5.7: no two units attack a wall from the same cell.
+#[test]
+fn attackers_of_a_wall_stand_on_cells_of_their_own() {
+    let mut m = arena();
+    let wall = long_wall(&mut m.world, 30, 32, 6);
+    let mut us = Vec::new();
+    for i in 0..8 {
+        let c = at(&m.world, 28 + i, 26);
+        us.push(man(&mut m.world, 0, [1, 0, 0], c));
+    }
+    let mut a = vec![order::ATTACK_BLD, 0, wall as i32, 0];
+    a.extend(us.iter().map(|u| *u as i32));
+    act(&mut m, 0, op::ORDER, a);
+    run(&mut m, 15 * TPS);
+    let mut cells: Vec<u32> = us.iter().map(|u| m.world.units[u].cell).collect();
+    cells.sort_unstable();
+    cells.dedup();
+    assert_eq!(cells.len(), 8);
+    let hit = m.world.blds.values().filter(|b| b.hp < b.max).count();
+    assert!(hit >= 3, "{hit} cells of the wall are under attack");
+}

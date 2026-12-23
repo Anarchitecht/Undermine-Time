@@ -377,6 +377,11 @@ impl World {
         if b.kind.is_fort() && b.done && b.owner != NOBODY {
             let p = &mut self.players[b.owner as usize];
             p.breaches.extend(b.cells.iter().copied());
+            if b.kind != BK::Tower {
+                let gate = b.kind == BK::Gate;
+                let g = Gap { owner: b.owner, size: 0, h: b.h, depth: b.depth, seg: b.seg, gate };
+                self.gaps.insert(b.cell, g);
+            }
         }
         if b.tube != 0 || b.kind == BK::Combining {
             self.link_tubes();

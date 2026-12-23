@@ -427,7 +427,13 @@ impl World {
                     }
                     Go::There => {}
                 }
-                self.build_on(b, pace);
+                let c = self.blds[&b].cell;
+                let held = self.gaps.contains_key(&c)
+                    && self.units.values().any(|v| v.cell == c && v.inside == 0 && self.enemies(v.owner, p));
+                // No repair while an enemy stands in the breach (§5.7).
+                if !held {
+                    self.build_on(b, pace);
+                }
             }
             Work::Repair(b) => {
                 let Some(x) = self.blds.get(&b).filter(|x| x.hp < x.max || x.broken) else {
@@ -437,10 +443,10 @@ impl World {
                 let _ = x;
                 at!(Goal::Beside(b), 1, None);
                 let x = self.blds.get_mut(&b).unwrap();
-                x.hp = (x.hp + 30 * HP / TPS * pace / 10).min(x.max);
+                x.hp = (x.hp + REPAIR * HP / TPS * pace / 10).min(x.max);
                 if x.hp == x.max && !x.flooded {
                     x.broken = false;
-                    x.breach = 0;
+                    (x.breach, x.crowd) = (0, 0);
                 }
             }
             Work::Dig { job, cell, li } => {

@@ -368,9 +368,13 @@ impl World {
                     let Some(b) = self.blds.get_mut(&b) else { continue };
                     b.hp -= s.plain;
                     b.last_hit = s.owner;
-                    if brute {
+                    if brute || size > 6 {
                         b.breach = b.breach.max(size);
+                    } else if s.n != [0; 3] {
+                        b.crowd = b.crowd.max(size);
                     }
+                    let hole = if b.breach > 0 { b.breach } else { b.crowd };
+                    let at = b.cell;
                     let (id, o, dead, wall) = (b.id, b.owner, b.hp <= 0, b.kind == BK::Wall);
                     let seen = !wall
                         || o != NOBODY && self.players[o as usize].vis[c as usize] >> 15 & 1 == 1;
@@ -379,6 +383,9 @@ impl World {
                     }
                     if dead {
                         self.destroy(id);
+                        if let Some(g) = self.gaps.get_mut(&at) {
+                            g.size = hole;
+                        }
                     }
                 }
             }
@@ -527,6 +534,26 @@ impl World {
                 };
                 if u.inside == b {
                     self.finish(id);
+                    return true;
+                }
+                if x.kind == BK::Combining {
+                    if x.owner != u.owner || u.kind != UK::Soldier {
+                        self.finish(id);
+                        return true;
+                    }
+                    match self.go(s, id, Goal::Beside(b)) {
+                        Go::There => {
+                            // The center takes the soldiers in and merges them later (§11.2).
+                            let u = self.units.remove(&id).unwrap();
+                            let b = self.blds.get_mut(&b).unwrap();
+                            for t in 0..3 {
+                                b.held[t] += i32::from(u.n[t]);
+                            }
+                            b.hurt += u.max - u.hp;
+                        }
+                        Go::No => self.finish(id),
+                        Go::Going => {}
+                    }
                     return true;
                 }
                 let own = self.friends(x.owner, u.owner);
@@ -726,6 +753,14 @@ impl World {
         {
             return;
         }
+        if u.inside == 0 && !u.moving() && u.order != Order::Hold && (self.tick + id).is_multiple_of(5) {
+            // Only one unit stands on a cell, also in a fight (§10.5).
+            self.spread(s, id);
+            if matches!(self.units[&id].order, Order::Move(_)) {
+                return;
+            }
+        }
+        let u = &self.units[&id];
         match u.order.clone() {
             Order::Attack(t) => {
                 let alive = match t {
@@ -751,6 +786,14 @@ impl World {
                     Target::Building(b, _) => Goal::Beside(b),
                 };
                 if self.go(s, id, g) == Go::No {
+                    if let Target::Building(b, c) = t
+                        && self.blds[&b].kind == BK::Wall
+                        && let Some(n) = self.other_wall(s, id, b, c)
+                    {
+                        let u = self.units.get_mut(&id).unwrap();
+                        u.order = Order::Attack(Target::Building(n, self.blds[&n].cell));
+                        return;
+                    }
                     // No way to it: fight what is in range.
                     self.guard(s, id, true);
                 }
@@ -802,6 +845,24 @@ impl World {
             }
             _ => self.finish(id),
         }
+    }
+
+    /// The nearest cell of the same wall with a free place on the unit's side of it.
+    fn other_wall(&self, s: &Scratch, id: u32, b: u32, c: u32) -> Option<u32> {
+        let owner = self.blds[&b].owner;
+        let here = self.units[&id].cell;
+        self.grid.disc(c, 8).into_iter().find_map(|q| {
+            let x = self.on(q).filter(|x| x.kind == BK::Wall && x.owner == owner && x.id != b)?;
+            let d = self.grid.dist(q, here);
+            let near = self.grid.nbs(q).any(|k| {
+                let n = self.surface(k);
+                self.map.get(k).bld == 0
+                    && self.grid.dist(k, here) < d
+                    && self.at_goal(Goal::Beside(x.id), n)
+                    && s.stand.get(s.stand.partition_point(|e| e.0 < n)).is_none_or(|e| e.0 != n || e.2 == id)
+            });
+            near.then_some(x.id)
+        })
     }
 
     /// Attacks an enemy in range and, unless the unit holds its place, follows it (§10.11).
@@ -858,6 +919,10 @@ impl World {
                 if self.go(s, id, Goal::Beside(b)) != Go::No {
                     return true;
                 }
+                if !self.room_beside(s, b) {
+                    self.units.get_mut(&id).unwrap().target = None;
+                    return false;
+                }
                 // Nobody gets to it: for some time the units choose other structures.
                 let k = (self.blds[&b].cell, ROOF);
                 self.bad.insert(k, self.tick + RETRY_T * 3);
@@ -874,6 +939,7 @@ impl World {
             if let Some(b) = self.on(c)
                 && self.enemies(u.owner, b.owner)
                 && !self.bad.contains_key(&(b.cell, ROOF))
+                && self.room_beside(s, b.id)
                 && self.players.get(u.owner as usize).is_some_and(|p| p.vis[c as usize] >> 15 == 1)
             {
                 let d = self.grid.dist(u.cell, c) + if b.kind == BK::Wall { 8 } else { 0 };
