@@ -60,11 +60,11 @@ impl Column {
     /// The number of the floor on the highest solid prism: the level index above it.
     #[inline]
     pub fn top(&self) -> i32 {
-        let mut i = LEVELS;
-        while i > 0 && self.mat[i - 1] == OPEN {
-            i -= 1;
-        }
-        i as i32
+        // The materials as one number, the lowest level in its lowest byte: the zero bytes at its
+        // upper end are the open prisms on top.
+        let mut b = [OPEN; 16];
+        b[..LEVELS].copy_from_slice(&self.mat);
+        16 - (u128::from_le_bytes(b).leading_zeros() / 8) as i32
     }
     #[inline]
     pub fn kind(&self, li: i32) -> u8 {
