@@ -23,6 +23,8 @@ const MOST: u32 = 40;
 /// What a server tells about its match.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Open {
+    /// A random number of the server, so that two matches with equal settings stay two matches.
+    pub id: i32,
     pub version: i32,
     pub port: u16,
     pub host: String,
@@ -39,6 +41,7 @@ impl Open {
     fn bytes(&self) -> Vec<u8> {
         let mut o = Out(REPLY.to_vec());
         o.list(&[
+            self.id,
             self.version,
             i32::from(self.port),
             i32::from(self.started),
@@ -55,10 +58,10 @@ impl Open {
     fn read(b: &[u8]) -> Option<Open> {
         let mut r = Reader { b: b.strip_prefix(REPLY)?, i: 0 };
         let v = crate::wire::list(&mut r);
-        let [version, port, started, seats, free, number, size, speed] = v[..] else { return None };
+        let [id, version, port, started, seats, free, number, size, speed] = v[..] else { return None };
         let host = text(&mut r).chars().filter(|c| !c.is_control()).take(24).collect();
         let port = u16::try_from(port).ok()?;
-        Some(Open { version, port, host, started: started == 1, seats, free, number, size, speed })
+        Some(Open { id, version, port, host, started: started == 1, seats, free, number, size, speed })
     }
 }
 
@@ -158,9 +161,8 @@ impl Finder {
         self.found.retain(|_, x| now - x.1 < FORGET);
         // A match on this computer answers under several addresses: one line is enough.
         let mut out: Vec<(SocketAddr, Open)> = Vec::new();
-        let same = |x: &Open, y: &Open| x == y;
         for (a, (o, _)) in self.found.iter().rev() {
-            if !out.iter().any(|(_, p)| same(p, o)) {
+            if !out.iter().any(|(_, p)| p == o) {
                 out.push((*a, o.clone()));
             }
         }
@@ -204,6 +206,14 @@ mod tests {
         };
         wait(&mut f, 1);
         assert_eq!(f.look()[0].1, *about.lock().unwrap());
+        // A second match with equal settings has a line of its own; the same match under two
+        // addresses has one.
+        let other = Open { id: 7, ..about.lock().unwrap().clone() };
+        let at = |k: &str| k.parse::<SocketAddr>().unwrap();
+        let now = Instant::now() + Duration::from_secs(1);
+        f.found.insert(at("192.168.1.9:24710"), (other.clone(), now));
+        f.found.insert(at("10.0.0.9:24710"), (other, now));
+        assert_eq!(f.look().len(), 2);
         stop.store(true, Ordering::Relaxed);
         t.join().unwrap();
         wait(&mut f, 0);
