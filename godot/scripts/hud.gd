@@ -569,6 +569,7 @@ func _worker_card() -> void:
 	_put(10, "Go inside", func() -> void: _target("Click a tower or a hospital.", func() -> void:
 		if game.hover_bld != 0: game.order(R.Do.ENTER, game.hover_bld)))
 	_put(11, "Leave", func() -> void: game.order(R.Do.LEAVE), "Leaves the structure.")
+	_put(12, "Rebuild wall", func() -> void: _target("Click a destroyed cell of your wall.", func() -> void: game.order(R.Do.REBUILD, game.hover[0], 0, ws)), "Closes a breach and all destroyed cells beside it, as they stood before. The rubble pays a part of the cost. An enemy in the breach stops the work.")
 
 
 func _soldier_card() -> void:
@@ -583,13 +584,14 @@ func _soldier_card() -> void:
 		for t in 3:
 			men[t] += game.units[i].v[2 + t]
 	var n: int = men[0] + men[1] + men[2]
-	_put(5, "Merge", func() -> void: game.act(R.Op.MERGE, ss), "Joins the units into one: %s.\nCost: %d food, timber and metal. Units of 2 to 6 soldiers stand within 3 cells of each other." % [R.army_name(men[0], men[1], men[2]), n * 10], ss.size() > 1 and n <= 6)
+	_put(5, "Merge", func() -> void: game.act(R.Op.MERGE, ss), "Joins the units into one: %s.\nCost: %d food, timber and metal. Units of 2 to 6 soldiers stand within 3 cells of each other. It takes %d s. Only the combining center joins all three types in one unit: send the soldiers into it." % [R.army_name(men[0], men[1], men[2]), n * 10, n * 20], ss.size() > 1 and n <= 6 and men.min() == 0)
 	_put(6, "Split", func() -> void:
 		for i in ss:
 			if game.units[i].v[2] + game.units[i].v[3] + game.units[i].v[4] > 1:
-				game.act(R.Op.SPLIT, [i]), "Divides each unit into single soldiers.", n > ss.size())
-	_put(7, "Go inside", func() -> void: _target("Click a tower or a hospital.", func() -> void:
-		if game.hover_bld != 0: game.order(R.Do.ENTER, game.hover_bld, 0)))
+				game.act(R.Op.SPLIT, [i]), "Divides each unit into single soldiers. It takes 5 s for each soldier.", n > ss.size())
+	_put(14, "Best merge", func() -> void: game.act(R.Op.REGROUP, ss), "Regroups the selected units, which stand within 6 cells of each other, into the units that beat the most enemy units counted by the intelligence. Cost: 10 food, timber and metal for each soldier in a new unit.", ss.size() > 1 and game.has(R.T.INTELLIGENCE))
+	_put(7, "Go inside", func() -> void: _target("Click a tower, a hospital or a combining center.", func() -> void:
+		if game.hover_bld != 0: game.order(R.Do.ENTER, game.hover_bld, 0)), "Soldiers in a combining center can be joined into larger units.")
 	_put(8, "Tower top", func() -> void: _target("Click a tower.", func() -> void:
 		if game.hover_bld != 0: game.order(R.Do.ENTER, game.hover_bld, 1)), "Climbs to the roof, where gliders start.")
 	_put(9, "Leave", func() -> void: game.order(R.Do.LEAVE))
@@ -1162,6 +1164,7 @@ func _workers() -> void:
 	for id: int in game.units:
 		if game.units[id].v[0] == game.player and game.units[id].v[1] == 0:
 			all.append(id)
+	rows.append(Look.button("Send one worker to the first work of the list", func() -> void: game.act(R.Op.SWITCH, []), "An idle worker, or the automatic worker that has brought the least. It stays at this work until it gets another order."))
 	rows.append(Look.button("Every worker takes up automatic work", func() -> void: game.order(R.Do.RELEASE, 0, 0, all)))
 	_open("workers", "Work of the workers", Look.column(rows, 6))
 

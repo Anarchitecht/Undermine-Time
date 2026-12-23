@@ -708,3 +708,136 @@ fn attackers_of_a_wall_stand_on_cells_of_their_own() {
     let hit = m.world.blds.values().filter(|b| b.hp < b.max).count();
     assert!(hit >= 3, "{hit} cells of the wall are under attack");
 }
+
+/// §10.2, §10.3: the fight results of the document.
+#[test]
+fn the_fight_model_matches_the_document() {
+    use sim::game::cmd::kept;
+    // Numbers of melee, magic and ranged soldiers.
+    assert_eq!(kept([0, 0, 1], [1, 0, 0]), 330);
+    assert_eq!(kept([0, 3, 0], [0, 0, 3]) / 10, 70);
+    assert!(kept([4, 0, 0], [0, 6, 0]) / 10 >= 54);
+    assert!(kept([0, 6, 0], [4, 0, 0]) < 0);
+    assert!(kept([2, 2, 2], [0, 0, 6]) > 0);
+}
+
+/// §10.8: the best merge answers the counted enemy units.
+#[test]
+fn the_best_merge_beats_the_counted_units() {
+    let mut m = arena();
+    let c = at(&m.world, 30, 30);
+    let mut us = Vec::new();
+    for i in 0..6 {
+        us.push(man(&mut m.world, 0, [0, 1, 0], c + i) as i32);
+    }
+    m.world.players[0].intel.insert(9001, ([0, 0, 3], 1));
+    m.world.players[0].intel.insert(9002, ([0, 0, 1], 1));
+    act(&mut m, 0, op::REGROUP, us);
+    run(&mut m, 61 * TPS);
+    let mut n: Vec<i32> = m.world.units.values().map(|u| u.soldiers()).collect();
+    n.sort_unstable();
+    assert_eq!(n, [1, 1, 1, 3]);
+}
+
+/// §9.4: the switch order sends one worker to the first kind of work of the list.
+#[test]
+fn the_switch_order_sends_one_worker() {
+    let mut m = arena();
+    m.world.players[0].off = 0x7F;
+    m.world.count_players();
+    m.world.players[0].stock = [0; 5];
+    let (a, b) = (at(&m.world, 9, 5), at(&m.world, 9, 6));
+    worker(&mut m.world, 0, a);
+    worker(&mut m.world, 0, b);
+    let t = at(&m.world, 12, 6);
+    m.world.map.at(t).tree = WILD_TREE as u16;
+    act(&mut m, 0, op::PRIORITY, vec![3, 0, 1, 2, 4, 5, 6]);
+    act(&mut m, 0, op::SWITCH, vec![]);
+    run(&mut m, 2);
+    let at_work: Vec<&Unit> = m.world.units.values().filter(|u| u.order != Order::None).collect();
+    assert_eq!(at_work.len(), 1);
+    assert!(at_work[0].assigned);
+    assert!(matches!(at_work[0].order, Order::Work(Work::Gather { res: 1, .. })));
+}
+
+/// §5.8: an enemy with a city center and a time tower inside the walls of a player that has
+/// neither takes its buildings.
+#[test]
+fn a_player_without_a_center_is_captured_inside_its_walls() {
+    let mut m = arena();
+    let c = at(&m.world, 30, 30);
+    let ring: Vec<u32> = m.world.grid.disc(c, 6).into_iter().filter(|q| m.world.grid.dist(*q, c) == 6).collect();
+    for q in ring {
+        built(&mut m.world, 1, BK::Wall, q, 3);
+    }
+    let g = built(&mut m.world, 1, BK::Granary, c, 1);
+    let old: Vec<u32> =
+        m.world.blds.values().filter(|b| b.owner == 1 && b.kind == BK::Center).map(|b| b.id).collect();
+    m.world.destroy(old[0]);
+    man(&mut m.world, 1, [1, 0, 0], c + 20);
+    m.world.zones();
+    let (a, b) = (at(&m.world, 27, 30), at(&m.world, 33, 30));
+    built(&mut m.world, 0, BK::Center, a, 1);
+    run(&mut m, 40);
+    assert_eq!(m.world.blds[&g].owner, 1);
+    built(&mut m.world, 0, BK::TimeTower, b, 1);
+    run(&mut m, 40);
+    assert_eq!(m.world.blds[&g].owner, 0);
+}
+
+/// §5.8: the crystals in a neutral time tower pass to the player who converts it.
+#[test]
+fn a_converted_neutral_time_tower_brings_its_crystals() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    let t = built(&mut m.world, 1, BK::TimeTower, c, 1);
+    let b = m.world.blds.get_mut(&t).unwrap();
+    (b.owner, b.crystals) = (NOBODY, 100);
+    m.world.players[0].stock[CRYSTALS] = 200;
+    m.world.change_owner(t, 0);
+    assert_eq!(m.world.players[0].stock[CRYSTALS], 300);
+    m.world.destroy(t);
+    assert_eq!(m.world.players[0].stock[CRYSTALS], 200);
+}
+
+/// §10.9: a hurt worker with a load is healed first and delivers afterwards.
+#[test]
+fn a_loaded_worker_is_healed_first() {
+    let mut m = arena();
+    m.world.players[0].off = 0x7F;
+    m.world.count_players();
+    m.world.players[0].stock = [0; 5];
+    let c = at(&m.world, 12, 6);
+    let h = built(&mut m.world, 0, BK::Hospital, c, 1);
+    let near = at(&m.world, 10, 6);
+    let u = worker(&mut m.world, 0, near);
+    let x = m.world.units.get_mut(&u).unwrap();
+    (x.hp, x.carry) = (SOLDIER_HP / 2, Some(Load::Res(FOOD as u8, 10)));
+    tell(&mut m, 0, order::ENTER, h as i32, 0, u);
+    run(&mut m, 5 * TPS);
+    assert_eq!(m.world.units[&u].inside, h);
+    run(&mut m, 15 * TPS);
+    assert_eq!(m.world.units[&u].hp, SOLDIER_HP);
+    assert_eq!(m.world.players[0].stock[FOOD], 10);
+}
+
+/// §5.6: units ordered across a gate wait for the brutes that break it, and go through.
+#[test]
+fn units_follow_the_brute_through_a_gate() {
+    let mut m = arena();
+    let wall = long_wall(&mut m.world, 30, 32, 3);
+    let c = m.world.blds[&wall].cell;
+    m.world.destroy(wall);
+    let gate = built(&mut m.world, 1, BK::Gate, c, 3);
+    m.world.blds.get_mut(&gate).unwrap().hp = 60 * HP;
+    let (a, b) = (at(&m.world, 32, 27), at(&m.world, 31, 27));
+    let brute = man(&mut m.world, 0, [1, 1, 1], a);
+    let u = man(&mut m.world, 0, [1, 0, 0], b);
+    let to = at(&m.world, 32, 34);
+    let to = m.world.surface(to);
+    for v in [brute, u] {
+        tell(&mut m, 0, order::CROSS, gate as i32, to as i32, v);
+    }
+    run(&mut m, 25 * TPS);
+    assert_eq!(m.world.units[&u].node(), to);
+}

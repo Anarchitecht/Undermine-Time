@@ -1259,6 +1259,9 @@ impl World {
             return;
         }
         let share: [i32; 5] = core::array::from_fn(|i| {
+            if old == NOBODY && i == CRYSTALS && b.kind == BK::TimeTower {
+                return b.crystals; // What lies in a neutral tower passes to the converter (§5.8).
+            }
             let Some(x) = self.players.get(old as usize) else { return 0 };
             if i == CRYSTALS && b.kind == BK::TimeTower {
                 b.crystals.min(x.stock[CRYSTALS].max(0))
@@ -1326,6 +1329,36 @@ impl World {
         self.zone_dirty = true;
     }
 
+    /// The enemy that has a city center and a time tower inside the walls of player `p` (§5.8).
+    fn captor(&self, p: u8) -> Option<u8> {
+        if !self.blds.values().any(|b| b.owner == p && b.kind.is_fort()) {
+            return None;
+        }
+        let most = self.grid.len() * ENCLOSED_MAX_PCT as usize / 100;
+        let br = &self.players[p as usize].breaches;
+        let within = |b: &Building| {
+            let mut seen: BTreeSet<u32> = b.cells.iter().copied().collect();
+            let mut out = b.cells.clone();
+            let mut i = 0;
+            while i < out.len() && out.len() <= most {
+                for q in self.grid.nbs(out[i]) {
+                    let ring = br.contains(&q)
+                        || self.on(q).is_some_and(|b| b.kind.is_fort() && b.done && b.owner == p);
+                    if !ring && seen.insert(q) {
+                        out.push(q);
+                    }
+                }
+                i += 1;
+            }
+            out.len() <= most
+        };
+        (0..self.players.len() as u8).filter(|q| self.enemies(*q, p) && self.players[*q as usize].alive).find(|q| {
+            [BK::Center, BK::TimeTower]
+                .iter()
+                .all(|k| self.blds.values().any(|b| b.owner == *q && b.done && b.kind == *k && within(b)))
+        })
+    }
+
     pub fn judge(&mut self) {
         for p in 0..self.players.len() as u8 {
             let x = &self.players[p as usize];
@@ -1344,6 +1377,15 @@ impl World {
                 self.eliminate(p, "It has lost everything.");
             } else {
                 // An enemy with a city center and a time tower inside its walls captures it.
+                if let Some(q) = self.captor(p) {
+                    let ids: Vec<u32> = self.blds.values().filter(|b| b.owner == p).map(|b| b.id).collect();
+                    for id in ids {
+                        self.change_owner(id, q);
+                    }
+                    self.jobs.retain(|_, j| j.owner != p);
+                    let (a, b) = (self.players[q as usize].name.clone(), self.players[p as usize].name.clone());
+                    self.note(NOBODY, &alloc::format!("{a} captures every building of {b}."));
+                }
                 let x = &mut self.players[p as usize];
                 if x.countdown < 0 {
                     x.countdown = COUNTDOWN * 10;

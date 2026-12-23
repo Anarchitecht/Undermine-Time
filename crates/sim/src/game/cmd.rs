@@ -60,6 +60,10 @@ pub mod op {
     pub const FEED: u8 = 39;
     /// The computer plays the seat (strength 1 to 3), or the person does again (0).
     pub const AUTO: u8 = 40;
+    /// Sends one worker to the kind of work at the top of the priority list (§9.4).
+    pub const SWITCH: u8 = 41;
+    /// Regroups units into the best answer to the counted enemy units (§10.8).
+    pub const REGROUP: u8 = 42;
 }
 
 /// The orders of the act `ORDER`.
@@ -701,12 +705,97 @@ impl World {
                 }
             }
             op::AUTO => self.players[p as usize].ai = a(0).clamp(0, 3) as u8,
+            op::SWITCH => self.switch_worker(p),
+            op::REGROUP => {
+                let us: Vec<u32> = self
+                    .mine(p, rest(0))
+                    .into_iter()
+                    .filter(|u| {
+                        let u = &self.units[u];
+                        u.kind == UK::Soldier && u.inside == 0 && !matches!(u.order, Order::Regroup(_))
+                    })
+                    .take(60)
+                    .collect();
+                self.best_merge(p, us);
+            }
             op::FEED => {
                 if let Some(b) = self.blds.get_mut(&(a(0) as u32)).filter(|b| b.owner == p) {
                     b.feed = a(1) == 1;
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Forms units that beat counted enemy units one against one, each at least cost of soldiers
+    /// (§10.7, §10.8). Every new unit is a merge of its own; other units stay as they are.
+    fn best_merge(&mut self, p: u8, us: Vec<u32>) {
+        if us.len() < 2 || !self.has(p, Tech::Intelligence) {
+            return;
+        }
+        let c = self.units[&us[0]].cell;
+        if us.iter().any(|u| self.grid.dist(self.units[u].cell, c) > 6) {
+            self.note(p, "Units merge only when they stand close together.");
+            return;
+        }
+        let mut foes: Vec<[u8; 3]> = self.players[p as usize].intel.values().map(|x| x.0).collect();
+        if foes.is_empty() {
+            self.note(p, "No enemy unit is counted yet.");
+            return;
+        }
+        // Small enemy units need the fewest soldiers, so most are answered in this order.
+        foes.sort_unstable_by_key(|n| (n.iter().map(|x| i32::from(*x)).sum::<i32>(), *n));
+        let (mut free, mut made) = (us, 0);
+        // Units that already beat an enemy unit answer it as they are.
+        foes.retain(|f| {
+            let i = free.iter().position(|u| kept(self.units[u].n, *f) > 0);
+            i.map(|i| free.remove(i)).is_none()
+        });
+        for f in foes {
+            // Every choice of free units, by types, up to 6 soldiers of at most two types.
+            let mut best: Option<((i32, i64), Vec<u32>)> = None;
+            for m in 0..=6u8 {
+                for g in 0..=6 - m {
+                    for r in 0..=6 - m - g {
+                        let n = [m, g, r];
+                        let k = i32::from(m + g + r);
+                        let win = kept(n, f);
+                        if win <= 0 || n.iter().all(|x| *x > 0) {
+                            continue;
+                        }
+                        if best.as_ref().is_some_and(|b| (k, -win) >= b.0) {
+                            continue;
+                        }
+                        // The units that make up exactly these soldiers, large ones first.
+                        let mut left = n;
+                        let mut take = Vec::new();
+                        let mut order = free.clone();
+                        order.sort_by_key(|u| (-self.units[u].soldiers(), *u));
+                        for u in order {
+                            let x = self.units[&u].n;
+                            if (0..3).all(|t| x[t] <= left[t]) {
+                                (0..3).for_each(|t| left[t] -= x[t]);
+                                take.push(u);
+                            }
+                        }
+                        if left == [0; 3] && take.len() > 1 {
+                            best = Some(((k, -win), take));
+                        }
+                    }
+                }
+            }
+            if let Some((_, take)) = best {
+                let mut n = [0; 3];
+                for u in &take {
+                    (0..3).for_each(|t| n[t] += self.units[u].n[t]);
+                }
+                free.retain(|u| !take.contains(u));
+                self.regroup(p, take, alloc::vec![n]);
+                made += 1;
+            }
+        }
+        if made == 0 {
+            self.note(p, "No merge of these units beats another counted enemy unit.");
         }
     }
 
@@ -1006,4 +1095,12 @@ impl World {
             }
         }
     }
+}
+
+/// Hit points, in thousandths, that a unit of soldiers `a` keeps after it beats `b` one against
+/// one (§10.2); 0 or less if it does not beat it.
+pub fn kept(a: [u8; 3], b: [u8; 3]) -> i64 {
+    let size = |n: [u8; 3]| n.iter().map(|x| i64::from(*x)).sum::<i64>();
+    let (x, y) = (i64::from(super::units::hit_on(a, b)), i64::from(super::units::hit_on(b, a)));
+    if x == 0 || size(a) == 0 { 0 } else { 1000 - 1000 * size(b) * y / (x * size(a)) }
 }

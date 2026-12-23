@@ -382,6 +382,9 @@ impl World {
                         self.alarm(o, c);
                     }
                     if dead {
+                        if wall && seen && o != NOBODY {
+                            self.note(o, "The enemy has made a breach in your wall.");
+                        }
                         self.destroy(id);
                         if let Some(g) = self.gaps.get_mut(&at) {
                             g.size = hole;
@@ -971,8 +974,15 @@ impl World {
             return;
         }
         let ladder = u.balanced() && u.mode != 2 && h <= 13 && w.kind == BK::Wall;
-        if w.kind != BK::Wall && !u.is_brute() {
-            // No ladder stands against a gate (§5.6).
+        let opens = || {
+            self.units.values().any(|v| {
+                v.owner == u.owner
+                    && v.is_brute()
+                    && matches!(v.order, Order::Cross(b, _) | Order::Attack(Target::Building(b, _)) if b == wall)
+            })
+        };
+        if w.kind != BK::Wall && !u.is_brute() && !opens() {
+            // No ladder stands against a gate, and no brute breaks it open (§5.6).
             self.finish(id);
             return;
         }

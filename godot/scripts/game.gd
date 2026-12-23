@@ -894,7 +894,7 @@ func smart() -> void:
 				mark(p, Color(0.5, 1, 0.6))
 		if rest.is_empty():
 			return
-		if v[8] == 1 and v[0] in [R.K.TOWER, R.K.HOSPITAL]:
+		if v[8] == 1 and v[0] in [R.K.TOWER, R.K.HOSPITAL, R.K.COMBINING]:
 			order(R.Do.ENTER, hover_bld, 0, rest)
 			mark(p, Color(0.5, 1, 0.6))
 			return

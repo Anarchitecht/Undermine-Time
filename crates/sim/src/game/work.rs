@@ -167,8 +167,10 @@ impl World {
             }
             Order::None if u.carry.is_some() => {
                 if u.inside != 0 {
-                    // It stays in its shelter until the danger is over.
-                    if scared {
+                    // It stays until the danger is over, and in a hospital until it is healed.
+                    let heals = u.hp < u.max
+                        && self.blds.get(&u.inside).is_some_and(|b| b.kind == BK::Hospital && b.works());
+                    if scared || heals {
                         return;
                     }
                     self.step_out(id);
@@ -927,6 +929,45 @@ impl World {
                 self.units.get_mut(&id).unwrap().assigned = false;
             }
         }
+    }
+
+    /// Sends one worker to the kind of work at the top of the priority list: an idle one, or the
+    /// free gatherer that has delivered the least (§9.4).
+    pub fn switch_worker(&mut self, p: u8) {
+        let taken = self.claims();
+        let kind = self.players[p as usize].priority[0];
+        let who = self
+            .units
+            .values()
+            .filter(|u| {
+                u.owner == p && u.kind == UK::Worker && !u.assigned && u.fly.is_none() && u.climb == 0
+            })
+            .filter(|u| match u.order {
+                Order::None => true,
+                Order::Work(Work::Gather { res, .. }) => res + 2 != kind,
+                Order::Work(Work::Farm { .. }) => kind != FOOD as u8 + 2,
+                _ => false,
+            })
+            .min_by_key(|u| (u.order != Order::None, u.delivered, u.id))
+            .map(|u| (u.id, u.cell));
+        let Some((id, at)) = who else {
+            self.note(p, "No worker is free to change its work.");
+            return;
+        };
+        let work = match kind {
+            0 => self.open_site(p, at, false),
+            1 => self.jobs.values().filter(|j| j.owner == p).find_map(|j| self.next_prism(j, at, &taken)),
+            k => self.source_for(p, usize::from(k) - 2, at, &taken),
+        };
+        let Some(w) = work else {
+            self.note(p, "There is no such work now.");
+            return;
+        };
+        if let Work::Farm { granary, farm } = w {
+            self.blds.get_mut(&granary).unwrap().farms[farm as usize].worker = id;
+        }
+        self.set_work(id, w);
+        self.units.get_mut(&id).unwrap().assigned = true;
     }
 
     /// Digs down to a known deposit that soil covers: one column at a time (§6.2).

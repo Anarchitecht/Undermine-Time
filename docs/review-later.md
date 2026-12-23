@@ -87,6 +87,12 @@ The GDD and the specification leave these points open, or the playable game depa
 | Gliders | A glider turns back at the map edge. A landed glider can only be recycled, or launched again from the top of a tower. |
 | Charge damage | A blast takes 70 % of the hit points of units, and from a structure twice the share of its prisms that was blasted. |
 | Merging in the field | Units merge only within 3 cells of each other. |
+| Breaches | A breach made by ordinary units lets units through by the size of the largest of them, as a breach made by siege brutes does. Charges, mutants and undermining leave a hole that every unit passes. The limit ends when no wall stands beside the hole. |
+| Repair of a breach | The order Rebuild wall lays the destroyed cells beside each other as they stood before. One worker repairs 30 hit points in a second, half of what two matched brutes destroy. |
+| Gates in walls | A gate that is built into a standing wall costs the full price of a gate. The wall stays until the gate is complete. |
+| Jumping from walls | A unit with an order jumps from a wall top only if no other way leads to its goal. |
+| Soldiers sent into a combining center | The missing hit points of the soldiers held there are spread evenly over the units that it makes. |
+| Best merge | The computer forms, for each counted enemy unit, the smallest unit of whole selected units that beats it, small enemy units first. It does not compare every possible grouping. |
 | Workers in danger | A worker under attack passes over a tower or city center that is full. A worker that fled keeps its load and delivers it once it was not hit for 5 s. |
 | Building sites | Plants, wrecks and farm cells under a site vanish when the work starts, not when the site is placed. Nobody builds on the farm cells of another player. |
 | Trade beyond the room | A trade with the nonplayer market that brings more than the stores have room for does not take place. |
