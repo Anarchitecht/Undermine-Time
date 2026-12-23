@@ -4,36 +4,58 @@
 //! library (N-SERVER.001): a player on the same computer and a player on the network pass the
 //! same messages, so there is one path through the code for both.
 
+pub mod lan;
+mod net;
+mod stats;
+pub mod store;
 pub mod wire;
 
+pub use net::connect;
 pub use protocol;
 pub use sim;
 
-use sim::game::cmd::Command;
-use sim::game::play::Match;
+use sim::game::cmd::{Command, op};
+use sim::game::play::{Match, digest};
 use sim::game::view::{Reader, Viewer};
 use sim::game::world::{BK, FOOD, METAL};
 use sim::game::{Seat, Setup};
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::net::TcpListener;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, TrySendError, channel, sync_channel};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+use store::Store;
 use wire::{Out, text};
 
+/// The number of this version of the rules and messages, computed by `build.rs`.
+pub const VERSION: i32 = {
+    let (b, mut i, mut v) = (env!("UT_VERSION").as_bytes(), 0, 0i32);
+    while i < b.len() {
+        v = v * 10 + (b[i] - b'0') as i32;
+        i += 1;
+    }
+    v
+};
+
 /// Messages that wait for a client. A client that falls further behind gets a whole frame later.
-const WAITING: usize = 256;
-/// The longest message that a client may send, in bytes.
-const LONGEST: usize = 1 << 20;
+const WAITING: usize = 96;
 const TICK: Duration = Duration::from_millis(50);
-/// Ticks of a replay that run in one tick of real time.
-const REPLAY_RATE: u32 = 8;
+/// Ticks of a rewind that run in one tick of real time.
+const REWIND_RATE: u32 = 8;
+/// Time in one tick of real time in which a saved match is computed.
+const CATCH_UP: Duration = Duration::from_millis(45);
+/// Automatic saves are this far apart.
+const SAVE_EVERY: Duration = Duration::from_secs(180);
+/// A connection has this time to say who it is.
+const HELLO_T: Duration = Duration::from_secs(10);
+/// Commands and questions of one client: how many at once, and how many more in each tick.
+const BURST: u32 = 300;
+const REFILL: u32 = 8;
 
 /// Messages from a client to the server.
 pub mod ask {
-    /// Name of the player.
+    /// Version, name of the player, key of the program of the player.
     pub const HELLO: u8 = 0;
     pub const COMMAND: u8 = 1;
     /// Number of the question, what is asked, numbers.
@@ -42,24 +64,48 @@ pub mod ask {
     pub const START: u8 = 3;
     /// The first client asks for the state of the match as a file.
     pub const SAVE: u8 = 4;
-    /// Ticks per tick of real time, for a player alone against computer players.
+    /// Ticks per tick of real time, for a player alone against computer players or a recording.
     pub const PACE: u8 = 5;
+    /// A text for everybody, before the match starts.
+    pub const TALK: u8 = 6;
+    /// The player is ready (1) or not (0).
+    pub const READY: u8 = 7;
+    /// Take another seat before the start; watch another player in a recording.
+    pub const SEAT: u8 = 8;
+    /// The first client changes a seat before the start: seat, strength of the computer player or
+    /// 0, team. Every player changes the team of the own seat the same way.
+    pub const SET: u8 = 9;
+    /// The first client sends the player of a seat away before the start.
+    pub const KICK: u8 = 10;
+    /// Go to an update of a recording.
+    pub const GOTO: u8 = 11;
 }
 
 /// Messages from the server to a client.
 pub mod tell {
-    /// Seats: strength of the computer player, team, taken, name.
+    /// Map number, size, speed, started, seat of the client or −1, seat of the first client or
+    /// −1, seats: strength of the computer player, team, taken, ready, name.
     pub const LOBBY: u8 = 0;
     pub const FRAME: u8 = 1;
     pub const ANSWER: u8 = 2;
     pub const WELCOME: u8 = 3;
     pub const SAVED: u8 = 4;
+    /// The client gets no seat: why.
     pub const REFUSED: u8 = 5;
+    /// The connection ends: why.
+    pub const CLOSED: u8 = 6;
+    /// A text before the start of the match: who, text.
+    pub const TALK: u8 = 7;
+    /// A saved match is computed: percent.
+    pub const LOADING: u8 = 8;
+    /// A recording: update, number of updates, pace, seat that is watched.
+    pub const RECORDING: u8 = 9;
 }
 
-enum In {
+pub(crate) enum In {
     Join(u32, SyncSender<Vec<u8>>),
-    Say(u32, Vec<u8>),
+    /// A message, and the count of messages of that connection that wait.
+    Say(u32, Vec<u8>, Option<Arc<AtomicUsize>>),
     Leave(u32),
 }
 
@@ -77,7 +123,7 @@ pub enum LinkTo {
 impl Link {
     pub fn send(&self, m: Vec<u8>) {
         match &self.to {
-            LinkTo::Here(id, h) => drop(h.tx.send(In::Say(*id, m))),
+            LinkTo::Here(id, h) => drop(h.tx.send(In::Say(*id, m, None))),
             LinkTo::Net(tx) => drop(tx.send(m)),
         }
     }
@@ -85,14 +131,16 @@ impl Link {
 
 #[derive(Clone)]
 pub struct HostHandle {
-    tx: Sender<In>,
-    stop: Arc<AtomicBool>,
+    pub(crate) tx: Sender<In>,
+    pub(crate) stop: Arc<AtomicBool>,
 }
 
 /// A running server. It ends when the value is dropped.
 pub struct Host {
     pub handle: HostHandle,
     thread: Option<thread::JoinHandle<()>>,
+    /// Connections whose last messages are still being sent.
+    writers: Arc<AtomicUsize>,
 }
 
 impl Drop for Host {
@@ -101,7 +149,26 @@ impl Drop for Host {
         if let Some(t) = self.thread.take() {
             drop(t.join());
         }
+        // The players still get the message that the match was closed.
+        let start = Instant::now();
+        while self.writers.load(Ordering::Relaxed) > 0 && start.elapsed() < Duration::from_millis(500) {
+            thread::sleep(Duration::from_millis(5));
+        }
     }
+}
+
+/// How a server starts.
+#[derive(Default)]
+pub struct Options {
+    /// The TCP port for players on the network, and the UDP port that answers those who look for
+    /// open matches.
+    pub port: Option<u16>,
+    /// The match goes on from here.
+    pub saved: Option<Record>,
+    /// The saved match is shown from its start and does not go on.
+    pub watch: bool,
+    /// Where automatic saves go.
+    pub store: Option<Store>,
 }
 
 struct Client {
@@ -110,6 +177,15 @@ struct Client {
     seat: Option<usize>,
     view: Option<Viewer>,
     events: Vec<(Vec<i32>, String)>,
+    ready: bool,
+    name: String,
+    key: String,
+    since: Instant,
+    /// Messages that the client may still send now, and messages that were too many or wrong.
+    left: u32,
+    bad: u32,
+    /// Turns without a frame, because the client does not take them.
+    skip: u32,
 }
 
 /// What a saved match holds: the setup and every command with the update at which it arrived.
@@ -118,40 +194,71 @@ struct Client {
 pub struct Record {
     pub setup: Setup,
     pub updates: u32,
+    /// The digest of the world at the last update, or 0 if it was not recorded.
+    pub digest: u64,
     pub log: Vec<(u32, u8, Command)>,
+}
+
+impl Record {
+    pub fn new(setup: Setup) -> Record {
+        Record { setup, updates: 0, digest: 0, log: Vec::new() }
+    }
 }
 
 struct Server {
     rec: Record,
     m: Option<Match>,
+    /// Updates that `m` has run, and entries of the log that it has taken in.
+    at: u32,
+    taken: usize,
+    /// The update up to which the match is computed without being shown.
+    goal: u32,
+    watch: bool,
+    /// The match runs; before that its players gather.
+    started: bool,
     clients: Vec<Client>,
     pace: u32,
     turn: u32,
+    /// A key of each seat, by which a player who comes back is known.
+    keys: Vec<String>,
+    store: Option<Store>,
+    saved_at: Instant,
+    over: bool,
+    about: Arc<Mutex<lan::Open>>,
+    stats: stats::Stats,
 }
 
 impl Host {
     /// Starts a server for a match. With a port it also accepts players over the network.
-    /// `run` restores a saved match; otherwise the match starts when the first client asks.
-    pub fn start(setup: Setup, port: Option<u16>, saved: Option<Record>) -> std::io::Result<Host> {
+    /// The match starts when the first client asks; a saved match of one person at once.
+    pub fn start(setup: Setup, o: Options) -> std::io::Result<Host> {
         let (tx, rx) = channel();
         let handle = HostHandle { tx, stop: Arc::new(AtomicBool::new(false)) };
-        if let Some(p) = port {
-            let l = TcpListener::bind(("0.0.0.0", p))?;
+        let writers = Arc::new(AtomicUsize::new(0));
+        let about = Arc::new(Mutex::new(lan::Open::default()));
+        if let Some(p) = o.port {
+            let l = TcpListener::bind(("0.0.0.0", p)).map_err(|e| match e.kind() {
+                std::io::ErrorKind::AddrInUse => std::io::Error::other(format!(
+                    "another match is already open on this computer (port {p} is in use)"
+                )),
+                _ => e,
+            })?;
             l.set_nonblocking(true)?;
-            let h = handle.clone();
-            thread::spawn(move || listen(&l, &h));
+            let (h, w) = (handle.clone(), writers.clone());
+            thread::spawn(move || net::listen(&l, &h, &w));
+            lan::serve(p, about.clone(), handle.stop.clone());
         }
         let stop = handle.stop.clone();
+        let port = o.port.unwrap_or(0);
         let thread = thread::spawn(move || {
-            let fresh = saved.is_none();
-            let rec = saved.unwrap_or(Record { setup, updates: 0, log: Vec::new() });
-            let mut s = Server { rec, m: None, clients: Vec::new(), pace: 1, turn: 0 };
-            if !fresh {
-                s.restore();
+            let mut s = Server::new(setup, o);
+            s.about = about;
+            if let Ok(mut a) = s.about.lock() {
+                a.port = port;
             }
             s.run(&rx, &stop);
         });
-        Ok(Host { handle, thread: Some(thread) })
+        Ok(Host { handle, thread: Some(thread), writers })
     }
 
     /// Joins the match from the same program.
@@ -161,94 +268,52 @@ impl Host {
 }
 
 impl HostHandle {
-    fn join(&self, id: u32) -> Link {
+    pub(crate) fn join(&self, id: u32) -> Link {
         let (tx, from) = sync_channel(WAITING);
         drop(self.tx.send(In::Join(id, tx)));
         Link { to: LinkTo::Here(id, self.clone()), from }
     }
 }
 
-/// Joins a match on another computer.
-pub fn connect(address: &str) -> std::io::Result<Link> {
-    use std::net::ToSocketAddrs;
-    let a = address
-        .to_socket_addrs()?
-        .next()
-        .ok_or_else(|| std::io::Error::other("the address is unknown"))?;
-    let s = TcpStream::connect_timeout(&a, Duration::from_secs(5))?;
-    s.set_nodelay(true)?;
-    let (tx, rx) = channel::<Vec<u8>>();
-    let (inn, from) = channel();
-    let mut w = s.try_clone()?;
-    thread::spawn(move || {
-        while let Ok(m) = rx.recv() {
-            if write(&mut w, &m).is_err() {
-                break;
-            }
-        }
-        drop(w.shutdown(std::net::Shutdown::Both));
-    });
-    let mut r = s;
-    thread::spawn(move || {
-        while let Ok(m) = read(&mut r, 1 << 26) {
-            if inn.send(m).is_err() {
-                break;
-            }
-        }
-    });
-    Ok(Link { to: LinkTo::Net(tx), from })
+fn message(kind: u8, t: &str) -> Vec<u8> {
+    let mut o = Out::new(kind);
+    o.text(t);
+    o.0
 }
 
-fn write(s: &mut TcpStream, m: &[u8]) -> std::io::Result<()> {
-    s.write_all(&(m.len() as u32).to_le_bytes())?;
-    s.write_all(m)
-}
-
-fn read(s: &mut TcpStream, longest: usize) -> std::io::Result<Vec<u8>> {
-    let mut n = [0; 4];
-    s.read_exact(&mut n)?;
-    let n = u32::from_le_bytes(n) as usize;
-    if n > longest {
-        return Err(std::io::Error::other("the message is too long"));
-    }
-    let mut m = vec![0; n];
-    s.read_exact(&mut m)?;
-    Ok(m)
-}
-
-fn listen(l: &TcpListener, h: &HostHandle) {
-    let mut id = 1;
-    while !h.stop.load(Ordering::Relaxed) {
-        let Ok((s, _)) = l.accept() else {
-            thread::sleep(Duration::from_millis(50));
-            continue;
-        };
-        id += 1;
-        let ok = s.set_nonblocking(false).and_then(|()| s.set_nodelay(true));
-        let Ok(mut w) = ok.and_then(|()| s.try_clone()) else { continue };
-        drop(w.set_write_timeout(Some(Duration::from_secs(10))));
-        let Link { from, .. } = h.join(id);
-        thread::spawn(move || {
-            while let Ok(m) = from.recv() {
-                if write(&mut w, &m).is_err() {
-                    break;
-                }
-            }
-            drop(w.shutdown(std::net::Shutdown::Both));
-        });
-        let (h, mut r) = (h.clone(), s);
-        thread::spawn(move || {
-            while let Ok(m) = read(&mut r, LONGEST) {
-                if h.tx.send(In::Say(id, m)).is_err() {
-                    return;
-                }
-            }
-            drop(h.tx.send(In::Leave(id)));
-        });
-    }
+/// A text of a player without control characters.
+fn clean(t: &str, most: usize) -> String {
+    t.chars().filter(|c| !c.is_control()).take(most).collect::<String>().trim().to_string()
 }
 
 impl Server {
+    fn new(setup: Setup, o: Options) -> Server {
+        let loaded = o.saved.is_some();
+        let rec = o.saved.unwrap_or_else(|| Record::new(setup));
+        let people = rec.setup.seats.iter().filter(|s| s.ai == 0).count();
+        let mut s = Server {
+            m: loaded.then(|| Match::new(&rec.setup)),
+            at: 0,
+            taken: 0,
+            goal: if loaded && !o.watch { rec.updates } else { 0 },
+            watch: loaded && o.watch,
+            // With several people a saved match waits until they are back.
+            started: loaded && (o.watch || people <= 1 || o.port.is_none()),
+            clients: Vec::new(),
+            pace: 1,
+            turn: 0,
+            keys: vec![String::new(); rec.setup.seats.len()],
+            store: o.store.filter(|_| !o.watch),
+            saved_at: Instant::now(),
+            over: false,
+            about: Arc::default(),
+            stats: stats::Stats::default(),
+            rec,
+        };
+        s.tell_about();
+        s
+    }
+
     fn run(&mut self, rx: &Receiver<In>, stop: &AtomicBool) {
         let mut next = Instant::now();
         while !stop.load(Ordering::Relaxed) {
@@ -265,45 +330,161 @@ impl Server {
                 next = now;
             }
         }
-    }
-
-    /// Runs a saved match up to the moment at which it was saved.
-    fn restore(&mut self) {
-        let mut m = Match::new(&self.rec.setup);
-        let mut log = self.rec.log.iter().peekable();
-        for i in 0..self.rec.updates {
-            while let Some((_, p, c)) = log.next_if(|x| x.0 <= i) {
-                m.push(*p, c.clone());
-            }
-            m.update();
+        // What was played since the last automatic save is kept.
+        if self.at > 0 && self.saved_at.elapsed() > Duration::from_secs(20) {
+            self.keep();
         }
-        self.m = Some(m);
+        let m = message(tell::CLOSED, "The host closed the match.");
+        for c in self.clients.iter().filter(|c| c.id != 1) {
+            drop(c.out.try_send(m.clone()));
+        }
     }
 
-    fn update(&mut self) {
+    /// True while a saved match is computed up to the moment that was asked for.
+    fn loading(&self) -> bool {
+        self.m.is_some() && self.at < self.goal
+    }
+
+    /// Writes an automatic save.
+    fn keep(&mut self) {
+        self.saved_at = Instant::now();
+        if self.loading() || self.watch || self.over || !self.started {
+            return;
+        }
+        self.write(store::AUTOMATIC, store::KEEP);
+    }
+
+    fn write(&mut self, end: &str, most: usize) {
+        let Some(s) = self.store.clone() else { return };
+        let b = self.file();
+        if let Err(e) = s.keep(&b, self.rec.setup.number, end, most) {
+            let t = format!("The automatic save failed: {e}");
+            self.note(&t);
+            // The next saves would fail the same way.
+            self.store = None;
+        }
+    }
+
+    /// The match as a file.
+    fn file(&mut self) -> Vec<u8> {
+        self.rec.digest = self.m.as_ref().map_or(0, |m| digest(&m.world));
+        let mut o = Out(Vec::new());
+        o.record(&self.rec);
+        o.0
+    }
+
+    /// A line for the first client among the reports of the match.
+    fn note(&mut self, t: &str) {
+        if let Some(c) = self.clients.iter_mut().find(|c| c.id == 1) {
+            c.events.push((vec![0], t.into()));
+        }
+    }
+
+    /// One update. A saved match takes its commands from the log.
+    fn update(&mut self, show: bool) {
         let Some(m) = &mut self.m else { return };
+        while let Some((_, p, c)) = self.rec.log.get(self.taken).filter(|x| x.0 <= self.at) {
+            m.push(*p, c.clone());
+            self.taken += 1;
+        }
         m.update();
-        self.rec.updates += 1;
-        for c in &mut self.clients {
-            if let Some(v) = &c.view {
-                c.events.extend(v.events(m));
+        self.stats.take(m);
+        self.at += 1;
+        if !self.watch && self.at > self.goal {
+            self.rec.updates = self.at;
+        }
+        if show {
+            for c in &mut self.clients {
+                if let Some(v) = &c.view {
+                    c.events.extend(v.events(m));
+                }
             }
+        }
+    }
+
+    /// Computes a saved match for the time of one tick, up to the update that was asked for.
+    fn catch_up(&mut self) {
+        let start = Instant::now();
+        while self.at < self.goal && start.elapsed() < CATCH_UP {
+            self.update(false);
+        }
+        self.turn += 1;
+        if self.turn.is_multiple_of(4) || !self.loading() {
+            let mut o = Out::new(tell::LOADING);
+            o.int((u64::from(self.at) * 100 / u64::from(self.goal.max(1))) as i32);
+            for i in (0..self.clients.len()).rev() {
+                self.tell(i, o.0.clone());
+            }
+        }
+        if self.loading() {
+            return;
+        }
+        self.saved_at = Instant::now();
+        if self.started {
+            (0..self.clients.len()).rev().for_each(|i| self.welcome(i));
+        }
+        let now = self.m.as_ref().map_or(0, |m| digest(&m.world));
+        if !self.watch && self.rec.digest != 0 && self.rec.digest != now {
+            self.note("The rules have changed since this match was saved: it does not stand exactly as you left it.");
         }
     }
 
     fn tick(&mut self) {
+        for c in &mut self.clients {
+            c.left = (c.left + REFILL).min(BURST);
+        }
+        for i in (0..self.clients.len()).rev() {
+            let c = &self.clients[i];
+            if c.seat.is_none() && c.id != 1 && c.since.elapsed() > HELLO_T {
+                self.dismiss(i, "The program did not say who it is.");
+            }
+        }
+        if self.loading() {
+            return self.catch_up();
+        }
+        if !self.started {
+            return;
+        }
         let Some(m) = &self.m else { return };
-        let n = if m.replay.is_some() { REPLAY_RATE } else { self.pace };
+        let n = if m.replay.is_some() { self.pace.min(1) * REWIND_RATE.max(self.pace) } else { self.pace };
+        let start = Instant::now();
         for _ in 0..n {
-            self.update();
+            if self.watch && self.at >= self.rec.updates {
+                self.pace = 0;
+                break;
+            }
+            self.update(true);
+            // A pace that the computer cannot keep must not hold up the messages.
+            if start.elapsed() > TICK * 2 {
+                break;
+            }
+        }
+        if !self.over && self.m.as_ref().is_some_and(|m| m.world.over) {
+            // The last update of a recording is the end of the match.
+            if !self.watch {
+                self.write(store::FINISHED, store::KEEP_FINISHED);
+            }
+            self.over = true;
+            self.tell_about();
+        }
+        if self.saved_at.elapsed() >= SAVE_EVERY {
+            self.keep();
         }
         self.turn += 1;
         if self.turn % 2 == 1 {
             return;
         }
+        if self.watch && self.turn.is_multiple_of(4) {
+            self.tell_recording();
+        }
         let Some(m) = &mut self.m else { return };
         for c in &mut self.clients {
             let Some(v) = &mut c.view else { continue };
+            if c.skip > 0 {
+                c.skip -= 1;
+                c.events.clear();
+                continue;
+            }
             let f = v.frame(m);
             let mut o = Out::new(tell::FRAME);
             o.int(f.len() as i32);
@@ -315,107 +496,365 @@ impl Server {
             }
             if let Err(TrySendError::Full(_)) = c.out.try_send(o.0) {
                 v.fresh = true;
+                c.skip = 10;
+            }
+        }
+        // The list of changed cells of a player without a client would grow without end.
+        for (p, d) in m.scratch.dirty.iter_mut().enumerate() {
+            if !self.clients.iter().any(|c| c.view.is_some() && c.seat == Some(p)) {
+                d.clear();
             }
         }
     }
 
-    fn lobby(&self) {
-        let mut o = Out::new(tell::LOBBY);
-        o.int(self.rec.setup.seats.len() as i32);
-        for (i, s) in self.rec.setup.seats.iter().enumerate() {
-            o.int(i32::from(s.ai));
-            o.int(i32::from(s.team));
-            o.int(i32::from(self.clients.iter().any(|c| c.seat == Some(i))));
-            o.text(&s.name);
+    /// Sends a message that must arrive. A client that has not taken anything for so long that
+    /// its queue is full is sent away.
+    fn tell(&mut self, i: usize, m: Vec<u8>) {
+        if let Err(TrySendError::Full(_)) = self.clients[i].out.try_send(m)
+            && self.clients[i].id != 1
+        {
+            self.dismiss(i, "");
         }
-        for c in &self.clients {
-            drop(c.out.try_send(o.0.clone()));
+    }
+
+    /// Ends a connection and says why.
+    fn dismiss(&mut self, i: usize, why: &str) {
+        let c = self.clients.remove(i);
+        drop(c.out.try_send(message(tell::CLOSED, why)));
+        if c.seat.is_some() {
+            self.lobby();
+        }
+    }
+
+    fn lobby(&mut self) {
+        self.tell_about();
+        let s = &self.rec.setup;
+        let of = |k: usize| self.clients.iter().find(|c| c.seat == Some(k));
+        let host = self.clients.iter().find(|c| c.id == 1).and_then(|c| c.seat);
+        let code = |x: Option<usize>| x.map_or(-1, |x| x as i32);
+        let all: Vec<Vec<u8>> = self
+            .clients
+            .iter()
+            .map(|c| {
+                let mut o = Out::new(tell::LOBBY);
+                for v in [s.number as i32, s.w, s.speed, i32::from(self.started), code(c.seat), code(host)] {
+                    o.int(v);
+                }
+                o.int(s.seats.len() as i32);
+                for (k, x) in s.seats.iter().enumerate() {
+                    o.int(i32::from(x.ai));
+                    o.int(i32::from(x.team));
+                    o.int(i32::from(of(k).is_some()));
+                    o.int(i32::from(of(k).is_some_and(|c| c.ready)));
+                    o.text(&x.name);
+                }
+                o.0
+            })
+            .collect();
+        // Not `tell`: a client that is sent away here would start another round.
+        for (c, m) in self.clients.iter().zip(all) {
+            drop(c.out.try_send(m));
+        }
+    }
+
+    /// What those who look for a match on the own network are told.
+    fn tell_about(&mut self) {
+        let s = &self.rec.setup;
+        let used = |k: usize| self.clients.iter().any(|c| c.seat == Some(k));
+        if let Ok(mut a) = self.about.lock() {
+            a.version = VERSION;
+            a.host = self.clients.iter().find(|c| c.id == 1).map_or("Server".into(), |c| c.name.clone());
+            a.started = self.started;
+            a.seats = s.seats.len() as i32;
+            a.free = if self.over {
+                0
+            } else {
+                (0..s.seats.len()).filter(|k| s.seats[*k].ai == 0 && !used(*k)).count() as i32
+            };
+            (a.number, a.size, a.speed) = (s.number as i32, s.w, s.speed);
+        }
+    }
+
+    fn tell_recording(&mut self) {
+        for i in (0..self.clients.len()).rev() {
+            let mut o = Out::new(tell::RECORDING);
+            let seat = self.clients[i].seat.map_or(-1, |s| s as i32);
+            for v in [self.at as i32, self.rec.updates as i32, self.pace as i32, seat] {
+                o.int(v);
+            }
+            self.tell(i, o.0);
         }
     }
 
     fn hear(&mut self, x: In) {
         match x {
             In::Join(id, out) => {
-                self.clients.push(Client { id, out, seat: None, view: None, events: Vec::new() });
+                self.clients.push(Client {
+                    id,
+                    out,
+                    seat: None,
+                    view: None,
+                    events: Vec::new(),
+                    ready: false,
+                    name: String::new(),
+                    key: String::new(),
+                    since: Instant::now(),
+                    left: BURST,
+                    bad: 0,
+                    skip: 0,
+                });
             }
             In::Leave(id) => {
-                self.clients.retain(|c| c.id != id);
-                self.lobby();
-            }
-            In::Say(id, m) => {
-                if let Some(i) = self.clients.iter().position(|c| c.id == id) {
-                    self.answer(i, &m);
+                let Some(i) = self.clients.iter().position(|c| c.id == id) else { return };
+                let c = self.clients.remove(i);
+                if c.seat.is_some() {
+                    let t = format!("{} has left.", c.name);
+                    self.report(&t);
+                    self.lobby();
                 }
             }
+            In::Say(id, m, n) => {
+                if let Some(n) = n {
+                    n.fetch_sub(1, Ordering::Relaxed);
+                }
+                let Some(i) = self.clients.iter().position(|c| c.id == id) else { return };
+                let c = &mut self.clients[i];
+                if c.left == 0 {
+                    c.bad += 1;
+                } else {
+                    c.left -= 1;
+                    let known = m.first().is_some_and(|k| *k <= ask::GOTO);
+                    c.bad += u32::from(!known);
+                    if known {
+                        self.answer(i, &m);
+                    }
+                }
+                // Sending too much or nonsense ends a connection, but never the host's own.
+                if let Some(i) = self.clients.iter().position(|c| c.id == id && id != 1 && c.bad > 1000) {
+                    self.dismiss(i, "The program sent too many messages.");
+                }
+            }
+        }
+    }
+
+    /// Tells every player that somebody came or left.
+    fn report(&mut self, t: &str) {
+        if self.started {
+            self.clients.iter_mut().for_each(|c| c.events.push((vec![0], t.into())));
+        } else {
+            self.talk("", t);
+        }
+    }
+
+    fn talk(&mut self, who: &str, t: &str) {
+        let mut o = Out::new(tell::TALK);
+        o.text(who);
+        o.text(t);
+        for i in (0..self.clients.len()).rev() {
+            self.tell(i, o.0.clone());
         }
     }
 
     fn welcome(&mut self, i: usize) {
+        if !self.started || self.m.is_none() || self.loading() {
+            return;
+        }
         let c = &mut self.clients[i];
-        let (Some(s), true) = (c.seat, self.m.is_some()) else { return };
+        let Some(s) = c.seat else { return };
         c.view = Some(Viewer::new(s as u8));
-        c.events.clear();
+        c.skip = 0;
         let mut o = Out::new(tell::WELCOME);
         o.int(s as i32);
         o.int(self.rec.setup.number as i32);
-        drop(c.out.try_send(o.0));
+        self.tell(i, o.0);
+    }
+
+    fn hello(&mut self, i: usize, r: &mut Reader) {
+        let (version, name, key) = (r.int(), clean(&text(r), 24), clean(&text(r), 40));
+        if self.clients[i].seat.is_some() {
+            return;
+        }
+        let refuse = |s: &mut Server, why: &str| {
+            let c = s.clients.remove(i);
+            drop(c.out.try_send(message(tell::REFUSED, why)));
+        };
+        if version != VERSION {
+            return refuse(self, "The host plays another version of the game. Both need the same version.");
+        }
+        let name = if name.is_empty() { "Player".to_string() } else { name };
+        let used = |k: usize| self.clients.iter().any(|c| c.seat == Some(k));
+        let seats = &self.rec.setup.seats;
+        let free: Vec<usize> = (0..seats.len()).filter(|k| (seats[*k].ai == 0 || self.watch) && !used(*k)).collect();
+        // A player who lost the connection gets the seat back by the key, or by the name.
+        let find = |f: &dyn Fn(usize) -> bool| free.iter().copied().find(|k| f(*k));
+        let old = find(&|k| !key.is_empty() && self.keys[k] == key).or(find(&|k| seats[k].name == name));
+        // Others get a seat that nobody has had yet, before the seat of a player who may return.
+        let new = find(&|k| self.keys[k].is_empty()).or(free.first().copied());
+        // In a running match the seat of a player who is away belongs to that player alone.
+        let new = new.filter(|_| !self.started || self.watch || self.clients[i].id == 1);
+        let Some(k) = old.or(new) else {
+            return refuse(self, if self.started && !free.is_empty() {
+                "This match has started. Only a player who was in it can come back, under the same name."
+            } else {
+                "There is no free seat in this match."
+            });
+        };
+        let mut name = name;
+        if self.m.is_none() {
+            // Two players with one name could not be told apart.
+            let same = |n: &str| self.rec.setup.seats.iter().enumerate().any(|(q, s)| q != k && s.name == n);
+            let first = name.clone();
+            let mut n = 2;
+            while same(&name) {
+                name = format!("{first} {n}");
+                n += 1;
+            }
+            self.rec.setup.seats[k].name = name.clone();
+        } else if !self.watch {
+            name = self.rec.setup.seats[k].name.clone();
+        }
+        self.keys[k] = key.clone();
+        let c = &mut self.clients[i];
+        (c.seat, c.name, c.key) = (Some(k), name, key);
+        c.ready = c.id == 1;
+        if c.id != 1 {
+            let t = format!("{} is here.", c.name);
+            self.report(&t);
+        }
+        self.lobby();
+        if let Some(i) = self.clients.iter().position(|c| c.seat == Some(k)) {
+            self.welcome(i);
+        }
     }
 
     fn answer(&mut self, i: usize, m: &[u8]) {
         let mut r = Reader { b: m, i: 0 };
-        let kind = r.byte();
-        match kind {
-            ask::HELLO => {
-                let name: String = text(&mut r).chars().filter(|c| !c.is_control()).take(24).collect();
-                let used = |s: &Server, k: usize| s.clients.iter().any(|c| c.seat == Some(k));
-                let seats = &self.rec.setup.seats;
-                // A player who lost the connection gets the seat back by its name.
-                let free: Vec<usize> =
-                    (0..seats.len()).filter(|k| seats[*k].ai == 0 && !used(self, *k)).collect();
-                let k = free.iter().copied().find(|k| seats[*k].name == name).or(free.first().copied());
-                let Some(k) = k.filter(|_| self.clients[i].seat.is_none()) else {
-                    let o = Out::new(tell::REFUSED);
-                    drop(self.clients[i].out.try_send(o.0));
-                    return;
-                };
-                self.clients[i].seat = Some(k);
-                if self.m.is_none() && !name.is_empty() {
-                    self.rec.setup.seats[k].name = name;
-                }
-                self.lobby();
-                self.welcome(i);
-            }
-            ask::START if self.clients[i].id == 1 && self.m.is_none() => {
-                // A seat without a person goes to a computer player.
-                for k in 0..self.rec.setup.seats.len() {
-                    if self.rec.setup.seats[k].ai == 0 && !self.clients.iter().any(|c| c.seat == Some(k)) {
-                        self.rec.setup.seats[k].ai = 2;
-                    }
-                }
-                self.m = Some(Match::new(&self.rec.setup));
-                (0..self.clients.len()).for_each(|i| self.welcome(i));
-            }
-            ask::COMMAND => {
+        let host = self.clients[i].id == 1;
+        let gather = !self.started;
+        match r.byte() {
+            ask::HELLO => self.hello(i, &mut r),
+            ask::START if host && gather && !self.loading() => self.begin(),
+            ask::COMMAND if !self.watch && self.started && !self.loading() => {
                 let c = wire::command(&mut r);
-                if let (Some(s), Some(m)) = (self.clients[i].seat, &mut self.m)
-                    && c.op < 200
-                {
-                    self.rec.log.push((self.rec.updates, s as u8, c.clone()));
-                    m.push(s as u8, c);
+                let fits = wire::whole(&r) && c.op < 200 && c.a.len() <= wire::NUMBERS && c.text.len() <= 1000;
+                if !fits {
+                    self.clients[i].bad += 10;
+                } else if let Some(s) = self.clients[i].seat {
+                    self.command(s, c);
                 }
             }
             ask::QUERY => self.query(i, &mut r),
-            ask::PACE if self.clients[i].id == 1 => {
+            ask::PACE if host => {
                 let people = self.rec.setup.seats.iter().filter(|s| s.ai == 0).count();
-                self.pace = if people <= 1 { r.int().clamp(1, 64) as u32 } else { 1 };
+                let n = r.int();
+                self.pace = match (self.watch, people) {
+                    (true, _) => n.clamp(0, 64) as u32,
+                    (_, 0..=1) => n.clamp(1, 64) as u32,
+                    _ => 1,
+                };
             }
-            ask::SAVE if self.clients[i].id == 1 && self.m.is_some() => {
+            ask::SAVE if host && self.m.is_some() && !self.watch && !self.loading() => {
                 let mut o = Out::new(tell::SAVED);
-                o.record(&self.rec);
-                drop(self.clients[i].out.try_send(o.0));
+                o.bytes(&self.file());
+                self.tell(i, o.0);
+            }
+            ask::TALK if gather && self.clients[i].seat.is_some() => {
+                let t = clean(&text(&mut r), 200);
+                let who = self.clients[i].name.clone();
+                if !t.is_empty() {
+                    self.talk(&who, &t);
+                }
+            }
+            ask::READY if gather => {
+                self.clients[i].ready = r.int() == 1;
+                self.lobby();
+            }
+            ask::SEAT => self.change_seat(i, r.int()),
+            ask::SET if gather && self.m.is_none() => {
+                let (k, ai, team) = (r.int() as usize, r.int(), r.int());
+                let own = self.clients[i].seat == Some(k);
+                let taken = self.clients.iter().any(|c| c.seat == Some(k));
+                let Some(s) = self.rec.setup.seats.get_mut(k).filter(|_| host || own) else { return };
+                if !taken {
+                    s.ai = ai.clamp(0, 3) as u8;
+                }
+                s.team = team.clamp(0, 8) as u8;
+                self.lobby();
+            }
+            ask::KICK if gather && host => {
+                let k = r.int();
+                let who = self.clients.iter().position(|c| c.id != 1 && c.seat.is_some_and(|s| s as i32 == k));
+                if let Some(q) = who {
+                    self.dismiss(q, "The host sent you away.");
+                }
+            }
+            ask::GOTO if self.watch && host => {
+                let to = r.int().clamp(0, self.rec.updates as i32) as u32;
+                if to < self.at {
+                    self.m = Some(Match::new(&self.rec.setup));
+                    self.stats = stats::Stats::default();
+                    (self.at, self.taken, self.over) = (0, 0, false);
+                }
+                self.goal = to;
+                self.clients.iter_mut().for_each(|c| c.view = None);
+                if !self.loading() {
+                    (0..self.clients.len()).rev().for_each(|i| self.welcome(i));
+                }
             }
             _ => {}
         }
+    }
+
+    fn command(&mut self, s: usize, c: Command) {
+        if let Some(m) = &mut self.m {
+            self.rec.log.push((self.at, s as u8, c.clone()));
+            self.taken = self.rec.log.len();
+            m.push(s as u8, c);
+        }
+    }
+
+    /// The match begins. A seat without a person goes to a computer player.
+    fn begin(&mut self) {
+        let empty: Vec<usize> = (0..self.rec.setup.seats.len())
+            .filter(|k| self.rec.setup.seats[*k].ai == 0 && !self.clients.iter().any(|c| c.seat == Some(*k)))
+            .collect();
+        if self.m.is_none() {
+            for k in &empty {
+                self.rec.setup.seats[*k].ai = 2;
+            }
+            self.m = Some(Match::new(&self.rec.setup));
+        } else {
+            for k in &empty {
+                self.command(*k, Command { op: op::AUTO, a: vec![2], text: String::new() });
+            }
+        }
+        self.started = true;
+        self.saved_at = Instant::now();
+        self.lobby();
+        (0..self.clients.len()).rev().for_each(|i| self.welcome(i));
+    }
+
+    fn change_seat(&mut self, i: usize, to: i32) {
+        let n = self.rec.setup.seats.len();
+        let Some(to) = usize::try_from(to).ok().filter(|k| *k < n) else { return };
+        let Some(old) = self.clients[i].seat else { return };
+        if self.watch {
+            self.clients[i].seat = Some(to);
+            self.welcome(i);
+            return;
+        }
+        let taken = self.clients.iter().any(|c| c.seat == Some(to));
+        if self.started || taken || self.rec.setup.seats[to].ai != 0 {
+            return;
+        }
+        if self.m.is_none() {
+            // The names go with the players; the teams stay with the seats.
+            let name = std::mem::take(&mut self.rec.setup.seats[old].name);
+            self.rec.setup.seats[old].name = std::mem::replace(&mut self.rec.setup.seats[to].name, name);
+        }
+        self.keys.swap(old, to);
+        self.clients[i].seat = Some(to);
+        self.lobby();
     }
 
     /// Questions about the rules that only the server can answer.
@@ -461,9 +900,14 @@ impl Server {
                 o.list(&[n]);
                 o.text("");
             }
+            // The numbers of the match for the page at its end.
+            2 => {
+                o.list(&self.stats.list(s, w.over || self.watch));
+                o.text("");
+            }
             _ => return,
         }
-        drop(self.clients[i].out.try_send(o.0));
+        self.tell(i, o.0);
     }
 }
 
@@ -488,76 +932,4 @@ pub fn against(name: &str, number: u32, size: i32, speed: i32, seats: &[(u8, u8)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use sim::game::play::digest;
-
-    fn wait(l: &Link, kind: u8) -> Vec<u8> {
-        for _ in 0..200 {
-            if let Ok(m) = l.from.recv_timeout(Duration::from_millis(100))
-                && m[0] == kind
-            {
-                return m;
-            }
-        }
-        panic!("no message of kind {kind}");
-    }
-
-    fn hello(name: &str) -> Vec<u8> {
-        let mut o = Out::new(ask::HELLO);
-        o.text(name);
-        o.0
-    }
-
-    /// Two players, one on the network, get a seat, see the match start and receive frames.
-    #[test]
-    fn a_match_over_the_network() {
-        let port = 24_917;
-        let h = Host::start(against("A", 3, 64, 10, &[(0, 0), (0, 0), (1, 0)]), Some(port), None).unwrap();
-        let a = h.join();
-        a.send(hello("Ana"));
-        wait(&a, tell::LOBBY);
-        let b = connect(&format!("127.0.0.1:{port}")).unwrap();
-        b.send(hello("Ben"));
-        wait(&b, tell::LOBBY);
-        let c = connect(&format!("127.0.0.1:{port}")).unwrap();
-        c.send(hello("Cem"));
-        wait(&c, tell::REFUSED);
-        b.send(vec![ask::START]);
-        a.send(vec![ask::START]);
-        for (l, seat) in [(&a, 0), (&b, 1)] {
-            let m = wait(l, tell::WELCOME);
-            assert_eq!(Reader { b: &m, i: 1 }.int(), seat);
-            wait(l, tell::FRAME);
-        }
-        // A message of random bytes does not stop the server.
-        b.send(vec![ask::COMMAND, 255, 255, 255, 255, 255, 1, 7, 200]);
-        b.send(vec![]);
-        wait(&b, tell::FRAME);
-    }
-
-    /// §19.4: a saved match, run again, is the same match.
-    #[test]
-    fn a_saved_match_is_restored() {
-        let setup = against("A", 2, 96, 10, &[(0, 0), (2, 0)]);
-        let rec = Record { setup, updates: 0, log: Vec::new() };
-        let mut s = Server { rec, m: None, clients: Vec::new(), pace: 1, turn: 0 };
-        s.m = Some(Match::new(&s.rec.setup));
-        for i in 0..6000u32 {
-            if i % 50 == 0 {
-                let c = Command { op: 21, a: vec![1], text: String::new() };
-                s.rec.log.push((s.rec.updates, 0, c.clone()));
-                s.m.as_mut().unwrap().push(0, c);
-            }
-            s.update();
-        }
-        let mut o = Out(Vec::new());
-        o.record(&s.rec);
-        let back = wire::record(&o.0).unwrap();
-        assert_eq!(back, s.rec);
-        let mut t = Server { rec: back, m: None, clients: Vec::new(), pace: 1, turn: 0 };
-        t.restore();
-        assert_eq!(digest(&t.m.unwrap().world), digest(&s.m.unwrap().world));
-        assert!(wire::record(&o.0[..o.0.len() - 3]).is_none());
-    }
-}
+mod tests;

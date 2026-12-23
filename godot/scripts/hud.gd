@@ -377,7 +377,7 @@ func refresh(delta: float) -> void:
 		text = "You have won the match." if won else ("The match is over." if st[4] == 1 and me[17] == 1 else "You have lost the match.")
 		if not finished:
 			finished = true
-			game.sound.play("win" if won else "fall")
+			game.sound.play("win" if won else "lose")
 			results_in = 2.5
 	elif back:
 		text = "Time runs back: %s watched again" % R.clock(st[2])

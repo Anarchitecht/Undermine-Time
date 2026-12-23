@@ -8,6 +8,7 @@ const Terrain := preload("res://scripts/terrain.gd")
 const Cam := preload("res://scripts/camera.gd")
 const Sound := preload("res://scripts/sound.gd")
 const Bits := preload("res://scripts/bits.gd")
+const Recording := preload("res://scripts/recording.gd")
 const Quality := preload("res://scripts/quality.gd")
 const Settings := preload("res://scripts/settings.gd")
 const LH := Art.LH
@@ -73,6 +74,7 @@ var card_dirty := true
 var fallen: Array = []
 var picture_at := 0.0
 var sun: DirectionalLight3D
+var recording: Recording  # the bar of a recording, or nothing
 var mouse_override := Vector2.INF
 
 
@@ -111,8 +113,8 @@ func _ready() -> void:
 	add_child(land)
 	bits = Bits.new()
 	add_child(bits)
-	sound = Sound.new()
-	add_child(sound)
+	sound = Sound.here
+	sound.game = self
 	ghosts = _cells_node()
 	marks = _cells_node()
 	rings = _crowd(Art.thing("ring"), false)
@@ -152,9 +154,16 @@ func _step(delta: float) -> void:
 	if m.has("lobby"):
 		hud.lobby(m.lobby)
 	if m.has("refused"):
-		hud.stop("There is no free seat in this match.")
+		hud.stop(m.refused)
 	if m.has("lost"):
-		hud.stop("The connection to the server ended.")
+		hud.stop(m.lost + " You can join again from the main menu.")
+	if m.has("loading"):
+		hud.banner.text = "The saved match is computed: %d %%" % m.loading if m.loading < 100 else ""
+	if m.has("recording") or recording != null:
+		if recording == null:
+			recording = Recording.new()
+			recording.setup(bridge, hud)
+		recording.take(m, table(R.It.PLAYER))
 	if m.has("saved"):
 		saved.emit(m.saved)
 	if m.has("welcome"):
@@ -333,10 +342,12 @@ func unit(id: int, v: PackedInt32Array) -> void:
 		u.fly.mesh = Art.glider(v[0], maxi(1, v[2] + v[3] + v[4]))
 		u.fly.material_override = Art.material()
 		u.node.add_child(u.fly)
+		sound.at("launch", to, cam)
 		u.fly.position.y = 0.9 + 0.2 * (v[2] + v[3] + v[4])
 	elif not (fl & R.FLIES) and u.fly != null:
 		u.fly.queue_free()
 		u.fly = null
+		sound.at("land", to, cam)
 	var way: Vector3 = to - u.from
 	if fl & R.FLIES:
 		u.face = [PI * 0.5, 0.0, -PI * 0.5, PI][v[17]]
@@ -562,6 +573,7 @@ func thing(kind: int, id: int, v: PackedInt32Array) -> void:
 		n.position = at
 		if kind == R.It.PORTAL:
 			n.scale = Vector3(1.4, 1.4, 1.4)
+			sound.at("portal", at, cam)
 		add_child(n)
 		things[key] = n
 	elif kind == R.It.WORM:
@@ -600,13 +612,13 @@ func event(v: PackedInt32Array, text: String) -> void:
 			bits.throw(Bits.DEBRIS, p, 42, Color(0.50, 0.46, 0.42), 4.5 * big, 0.17, 1.3, 0.5, 1.4)
 			bits.throw(Bits.DUST, p, 26, Color(0.52, 0.50, 0.48), 4.0 * big, 0.62 * big, 2.0, 0.6, 0.6)
 			cam.shake = clampf(1.4 - p.distance_to(cam.target) * 0.03, 0.0, 1.0)
-			sound.at("blast", p, cam)
+			sound.at("stasis" if v[2] >= 200 else "blast", p, cam, v[3])
 		4:
 			var p := place(v[1], bridge.cell(v[1])[1])
 			bits.throw(Bits.DEBRIS, p, 36, Color(0.62, 0.6, 0.56), 2.6, 0.20, 1.2, 0.8, 1.2)
 			bits.throw(Bits.DUST, p, 34, Color(0.68, 0.66, 0.62), 4.2, 0.70, 2.2, 0.9, 0.35)
 			cam.shake = maxf(cam.shake, clampf(0.7 - p.distance_to(cam.target) * 0.03, 0.0, 0.6))
-			sound.at("fall", p, cam)
+			sound.fall(v[1], v[2], p, cam)
 		5:
 			var p := place(v[1], bridge.cell(v[1])[1])
 			bits.throw(Bits.DEBRIS, p + Vector3(0, 0.5, 0), 8, Color(0.7, 0.12, 0.12), 1.2, 0.07, 0.7, 0.15)
@@ -615,12 +627,13 @@ func event(v: PackedInt32Array, text: String) -> void:
 		6:
 			var p := place(v[1], bridge.cell(v[1])[1])
 			bits.throw(Bits.DUST, p, 30, Color(0.5, 0.9, 1.0), 4.0, 0.3, 1.2)
-			sound.at("rewind", p, cam)
+			sound.at("portal", p, cam)
 		7:
 			hud.rewinding(v[1], v[2])
 			sound.play("rewind")
 		8:
 			hud.chat(v[1], v[2] == 1, text)
+			sound.play("chat")
 		9:
 			hud.over()
 
@@ -641,7 +654,7 @@ func shot(v: PackedInt32Array) -> void:
 	add_child(n)
 	if Vector2(a.x - b.x, a.z - b.z).length() > 0.1:
 		n.look_at(b, Vector3.UP, true)
-	shots.append({node = n, a = a, b = b, t = 0.0, span = maxf(0.08, v[6] * 0.05), arc = 0.12 * a.distance_to(b) if v[5] == 2 else 0.0})
+	shots.append({hit = "hit_stone" if blds.has(v[2]) else ["hit_whip", "hit_spell", "hit_arrow"][clampi(v[5], 0, 2)], node = n, a = a, b = b, t = 0.0, span = maxf(0.08, v[6] * 0.05), arc = 0.12 * a.distance_to(b) if v[5] == 2 else 0.0})
 	sound.at(["whip", "spell", "arrow"][clampi(v[5], 0, 2)], a, cam)
 
 
@@ -653,6 +666,7 @@ func effects(delta: float) -> void:
 		s.node.position = p
 		if s.t >= 1.0:
 			s.node.queue_free()
+			sound.at(s.hit, s.b, cam)
 	shots = shots.filter(func(s: Dictionary) -> bool: return s.t < 1.0)
 	bits.step(delta)
 	dust_at -= delta

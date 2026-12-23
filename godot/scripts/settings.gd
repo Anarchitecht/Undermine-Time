@@ -8,7 +8,7 @@ const Sound := preload("res://scripts/sound.gd")
 const Guide := preload("res://scripts/guide.gd")
 
 const FILE := "user://settings.cfg"
-const START := {volume = 0.7, music = 0.5, ambience = 0.6, edge = true, camera = 1.0, wheel = 1.0, full = false, text = 1.0, bars = false, facts = true}
+const START := {edge = true, camera = 1.0, wheel = 1.0, full = false, text = 1.0, bars = false, facts = true}
 const SIZES := [0.85, 1.0, 1.15, 1.3]
 
 # Every key of the game that can be changed: its usual key, and what it does. The program asks
@@ -131,14 +131,6 @@ static func use(window: Window) -> void:
 	var now := window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 	if now != values.full:
 		window.mode = Window.MODE_FULLSCREEN if values.full else Window.MODE_MAXIMIZED
-	var s: GDScript = Sound
-	for k: String in ["volume", "music", "ambience"]:
-		if _has_static(s, k):
-			s.set(k, values[k])
-
-
-static func _has_static(s: GDScript, name: String) -> bool:
-	return s.get(name) != null
 
 
 # ---- the page ----
@@ -185,11 +177,6 @@ static func page(window: Window, quality := Callable(), steps := Callable()) -> 
 		l.custom_minimum_size.x = 190
 		g.add_child(l)
 		g.add_child(c)
-	line.call("Sound", _slider("volume", 0.0, 1.0, 0.05, window))
-	if _has_static(Sound, "music"):
-		line.call("Music", _slider("music", 0.0, 1.0, 0.05, window))
-	if _has_static(Sound, "ambience"):
-		line.call("Wind and water", _slider("ambience", 0.0, 1.0, 0.05, window))
 	line.call("Graphics", Look.pick(Quality.NAMES, Quality.level(), func(i: int) -> void:
 		Quality.keep(i)
 		if quality.is_valid():
@@ -202,7 +189,12 @@ static func page(window: Window, quality := Callable(), steps := Callable()) -> 
 		use(window)))
 	line.call("Speed of the view", _slider("camera", 0.4, 2.5, 0.1, window))
 	line.call("Speed of the zoom", _slider("wheel", 0.4, 2.5, 0.1, window))
-	return Look.column([g,
+	# The three volumes are kept by the script of the sounds.
+	var sounds: Array = Sound.here.rows() if Sound.here != null else []
+	for r: Control in sounds:
+		r.get_child(0).custom_minimum_size.x = 208
+		r.get_child(1).custom_minimum_size.x = 200
+	return Look.column(sounds + [g,
 		_check("The view moves at the edge of the screen", value("edge"), func(x: bool) -> void: put("edge", x), "edge"),
 		_check("Bars of hit points on every unit and structure", value("bars"), func(x: bool) -> void: put("bars", x), "bars"),
 		_check("Facts beside the mouse", value("facts"), func(x: bool) -> void: put("facts", x), "facts"),

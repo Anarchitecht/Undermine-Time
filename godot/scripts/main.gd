@@ -9,6 +9,9 @@ const Designer := preload("res://scripts/designer.gd")
 const Art := preload("res://scripts/art.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Backdrop := preload("res://scripts/backdrop.gd")
+const Sound := preload("res://scripts/sound.gd")
+const Lobby := preload("res://scripts/lobby.gd")
+const Finder := preload("res://scripts/finder.gd")
 const PORT := 24710
 const SAVES := "user://saves"
 
@@ -18,7 +21,7 @@ var game: Game
 var hud: Hud
 var set_up := {name = "Player", number = 1, size = 96, speed = 10, seats = [[1, 0]], team = 0, online = false, address = ""}
 var status: Label
-var lobby_box: VBoxContainer
+var lobby: Lobby
 var waiting := false
 var hosting := false
 var sizes := [64, 80, 96, 128, 160, 200]
@@ -36,6 +39,8 @@ func _ready() -> void:
 	get_window().min_size = Vector2i(1100, 680)
 	DirAccess.make_dir_recursive_absolute(SAVES)
 	_load_options()
+	add_child(Sound.new())
+	bridge.keep_in(ProjectSettings.globalize_path(SAVES), Time.get_time_zone_from_system().bias)
 	var args := OS.get_cmdline_user_args()
 	if not args.has("--test"):
 		Settings.use(get_window())
@@ -58,11 +63,17 @@ func _load_options() -> void:
 		var seats: Variant = c.get_value("match", "seats", [[1, 0]])
 		if seats is Array and seats.size() in range(1, 8) and seats.all(func(x: Variant) -> bool: return x is Array and x.size() == 2 and x[0] is int and x[1] is int):
 			set_up.seats = seats.map(func(x: Array) -> Array: return [clampi(x[0], 0, 3), clampi(x[1], 0, 4)])
+		bridge.key = c.get_value("player", "key", "")
+	if bridge.key == "":
+		# A match knows a returning player by this text.
+		bridge.key = Crypto.new().generate_random_bytes(12).hex_encode()
+		_save_options()
 
 
 func _save_options() -> void:
 	var c := ConfigFile.new()
 	c.set_value("player", "name", set_up.name)
+	c.set_value("player", "key", bridge.key)
 	for k: String in ["number", "size", "speed", "address", "team", "seats"]:
 		c.set_value("match", k, set_up[k])
 	c.save("user://options.cfg")
@@ -282,42 +293,25 @@ func _start() -> void:
 
 func lobby_page() -> void:
 	waiting = true
-	lobby_box = VBoxContainer.new()
-	var items := [_title("Waiting for players"), lobby_box]
-	if hosting:
-		var ips := []
-		for a: String in IP.get_local_addresses():
-			if a.count(".") == 3 and not a.begins_with("127."):
-				ips.append(a)
-		var l := Look.label("Others join with your address. In your own network: %s. Over the internet the router must forward TCP port %d to this computer, and others use your public address." % [", ".join(ips), PORT], 14, Look.DIM)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		items += [l, _big("Start the match", func() -> void: bridge.begin(), "Seats without a person go to the computer.")]
-	else:
-		items.append(Look.label("The player who opened the match starts it.", 14, Look.DIM))
+	lobby = Lobby.new()
+	lobby.setup(bridge, hosting, PORT)
 	var go := func() -> void:
 		bridge.leave()
 		menu()
-	items.append(Look.button("Leave (Esc)", go))
-	_panel(items, 520, go)
+	_panel([_title("Waiting for players"), lobby, Look.button("Leave (Esc)", go)], 640, go)
 
 
 func _process(_d: float) -> void:
 	if not waiting:
 		return
 	var m: Dictionary = bridge.poll()
-	if m.has("lobby"):
-		for c in lobby_box.get_children():
-			c.queue_free()
-		for i in m.lobby.size():
-			var v: PackedInt32Array = m.lobby[i][0]
-			var who: String = m.lobby[i][1] if v[2] == 1 else ("free" if v[0] == 0 else "Computer")
-			lobby_box.add_child(Look.label("%d.  %s%s" % [i + 1, who, "   Team %d" % v[1] if v[1] > 0 else ""], 17, Art.owner_colour(i).lightened(0.3)))
+	lobby.take(m)
 	if m.has("refused"):
 		bridge.leave()
-		menu("There is no free seat in this match.")
+		menu(m.refused)
 	elif m.has("lost"):
 		bridge.leave()
-		menu("The connection ended.")
+		menu(m.lost)
 	elif m.has("welcome"):
 		waiting = false
 		play()
@@ -339,18 +333,18 @@ func join_page() -> void:
 		var a: String = set_up.address
 		if not a.contains(":"):
 			a += ":%d" % PORT
-		if bridge.join(set_up.name, a):
-			lobby_page()
-		else:
-			menu("No connection to %s: %s" % [a, bridge.error])
+		bridge.join(set_up.name, a)
+		lobby_page()
 	box.text_submitted.connect(go)
 	box.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
 			box.accept_event()
 			menu())
-	_panel([_title("Join a match"), Look.row([Look.label("Address"), box]), _big("Join", go),
+	var finder := Finder.new()
+	finder.bridge = bridge
+	finder.chosen.connect(func(a: String) -> void: box.text = a; go.call())
+	_panel([_title("Join a match"), finder, Look.row([Look.label("Address"), box]), _big("Join", go),
 		Look.label("Whoever lost the connection joins again under the same name.", 14, Look.DIM), _back()], 520, menu)
-	box.grab_focus()
 
 
 func _saves() -> Array:
@@ -363,10 +357,16 @@ func _saves() -> Array:
 func _open_save(name: String) -> void:
 	hosting = true
 	set_up.online = false
-	if bridge.restore(set_up.name, FileAccess.get_file_as_bytes(SAVES + "/" + name + ".match"), 0):
-		play()
-	else:
+	var bytes := FileAccess.get_file_as_bytes(SAVES + "/" + name + ".match")
+	var about: Array = bridge.about(bytes)
+	# A match of several people waits until they are back.
+	var several: bool = about.size() > 0 and about[0][4] > 1
+	if not bridge.restore(set_up.name, bytes, PORT if several else 0):
 		menu(bridge.error)
+	elif several:
+		lobby_page()
+	else:
+		play()
 
 
 func load_page() -> void:
@@ -377,9 +377,14 @@ func load_page() -> void:
 	for f: String in files:
 		var b := _big(f.get_basename(), _open_save.bind(f.get_basename()))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		list.add_child(Look.row([b, Look.button("Delete", func() -> void:
-			DirAccess.remove_absolute(SAVES + "/" + f)
-			load_page())]))
+		list.add_child(Look.row([b, Look.button("Watch", func() -> void:
+			if bridge.watch(set_up.name, FileAccess.get_file_as_bytes(SAVES + "/" + f)):
+				play()
+			else:
+				menu(bridge.error), "Shows the match from its start, at any speed."),
+			Look.button("Delete", func() -> void:
+				DirAccess.remove_absolute(SAVES + "/" + f)
+				load_page())]))
 	var s := ScrollContainer.new()
 	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	s.custom_minimum_size = Vector2(620, minf(420, 54 * maxi(1, files.size())))
