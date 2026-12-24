@@ -39,6 +39,10 @@ pub enum Goal {
     Reach(u32, i32),
     /// Within a number of steps of a cell.
     Within(u32, i32),
+    /// Beside a cell and under open sky: where a worker puts soil on a pile.
+    Pile(u32),
+    /// The nearest place with air (§7.6).
+    Air,
 }
 
 impl Goal {
@@ -47,6 +51,8 @@ impl Goal {
             Goal::Node(n) => n,
             Goal::Beside(b) => 0x4000_0000 | b,
             Goal::Reach(c, l) => 0x8000_0000 | (c * 16 + (l + 1).clamp(0, 15) as u32),
+            Goal::Pile(c) => 0x2000_0000 | c,
+            Goal::Air => 0x3000_0000,
             Goal::Within(c, r) => 0xC000_0000 | (c * 32 + r.clamp(0, 31) as u32),
         }
     }
@@ -66,12 +72,18 @@ pub struct Body {
     pub n: i32,
     pub kind: UK,
     pub ghost: bool,
+    /// A disguised spy: the players that know it, and the tick until which all do. A cloaked spy
+    /// opens no gate.
+    pub known: u8,
+    pub seen_until: u32,
 }
 
 impl Unit {
     pub fn body(&self) -> Body {
         let ghost = self.kind == UK::Mutant;
-        Body { owner: self.owner, n: self.soldiers().max(1), kind: self.kind, ghost }
+        let known = if self.cloak { u8::MAX } else { self.known };
+        let seen_until = self.seen_until;
+        Body { owner: self.owner, n: self.soldiers().max(1), kind: self.kind, ghost, known, seen_until }
     }
 }
 
@@ -88,8 +100,19 @@ pub fn squeeze(n: i32, g: i32) -> Option<i32> {
 }
 
 impl World {
-    pub fn can_open(&self, b: &Building, owner: u8) -> bool {
-        b.open >= GATE_CLOSE_T || (b.mode == 2 && self.friends(b.owner, owner))
+    /// True if an automatic gate opens for the unit. It opens for a spy too that its owner takes
+    /// for a worker (§12.2).
+    pub fn opens_for(&self, b: &Building, u: &Body) -> bool {
+        self.friends(b.owner, u.owner)
+            || u.kind == UK::Spy
+                && b.owner != NOBODY
+                && u.owner != NOBODY
+                && u.seen_until <= self.tick
+                && u.known >> b.owner.min(7) & 1 == 0
+    }
+
+    pub fn can_open(&self, b: &Building, u: &Body) -> bool {
+        b.open >= GATE_CLOSE_T || (b.mode == 2 && self.opens_for(b, u))
     }
 
     /// Every step from a node, with the progress that it needs.
@@ -117,7 +140,7 @@ impl World {
                 {
                     let pass = match b.kind {
                         BK::Gate if b.done => {
-                            if !self.can_open(b, u.owner) {
+                            if !self.can_open(b, &u) {
                                 return;
                             }
                             squeeze(u.n, b.h)
@@ -187,6 +210,11 @@ impl World {
         match g {
             Goal::Node(m) => m == n,
             Goal::Within(q, r) => self.grid.dist(c, q) <= r,
+            Goal::Pile(q) => {
+                let (x, y) = (self.map.get(c), self.map.get(q));
+                self.grid.dist(c, q) <= 1 && x.sky(i32::from(f)) && (x.top() - y.top()).abs() <= 3
+            }
+            Goal::Air => !self.drowned(c, i32::from(f)),
             Goal::Beside(b) => self.blds.get(&b).is_some_and(|b| {
                 let z = self.level_of(n);
                 z >= b.base - 2
@@ -217,7 +245,8 @@ impl World {
         match g {
             Goal::Node(n) => split(n).0,
             Goal::Beside(b) => self.blds.get(&b).map_or(0, |b| b.cell),
-            Goal::Reach(c, _) | Goal::Within(c, _) => c,
+            Goal::Reach(c, _) | Goal::Within(c, _) | Goal::Pile(c) => c,
+            Goal::Air => 0,
         }
     }
 
@@ -234,7 +263,8 @@ impl World {
         s.run += 1;
         let run = s.run;
         let to = self.goal_cell(g);
-        let est = |n: u32| self.grid.dist(n / 17, to) as u32 * 85;
+        let blind = g == Goal::Air;
+        let est = |n: u32| if blind { 0 } else { self.grid.dist(n / 17, to) as u32 * 85 };
         let mut heap = BinaryHeap::new();
         s.cost[from as usize] = 0;
         s.from[from as usize] = from;
@@ -399,8 +429,39 @@ impl World {
             if let Some((c, f)) = u.next.take() {
                 u.cell = c;
                 u.f = f;
+                u.prog = 0;
+                self.arrive(id);
+                return;
             }
             u.prog = 0;
+        }
+    }
+
+    /// The ground may have changed during the step: a unit that arrives inside soil stands on it,
+    /// and one that arrives over a hole falls (§10.5).
+    fn arrive(&mut self, id: u32) {
+        let u = &self.units[&id];
+        let (c, f) = (u.cell, u.f);
+        let x = *self.map.get(c);
+        let mut g = f;
+        if f == ROOF {
+            if self.map.get(c).bld == 0 {
+                g = x.top() as u8;
+            }
+        } else {
+            while g < LEVELS as u8 && x.solid(i32::from(g)) {
+                g += 1;
+            }
+        }
+        let hole = g != ROOF && !x.solid(i32::from(g) - 1);
+        if g != f || hole {
+            let u = self.units.get_mut(&id).unwrap();
+            u.f = g;
+            u.path.clear();
+            u.path_to = 0;
+        }
+        if hole {
+            self.lower_units(c);
         }
     }
 

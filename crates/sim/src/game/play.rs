@@ -102,7 +102,13 @@ impl Match {
                 let t = self.world.tick + 1;
                 let cmds = self.log.get(&t).cloned().unwrap_or_default();
                 self.run(&cmds);
-                self.pending.retain(|c| matches!(c.1.op, op::PAUSE | op::RESUME));
+                for (p, c) in core::mem::take(&mut self.pending) {
+                    match c.op {
+                        op::PAUSE | op::RESUME => self.pending.push((p, c)),
+                        op::CHAT => self.world.apply(p, &c),
+                        _ => {}
+                    }
+                }
                 return;
             }
             let r = self.replay.take().unwrap();
@@ -145,6 +151,7 @@ impl Match {
     /// Carries out the longest of the rewinds that were asked for in one tick (§15.4).
     fn start_rewind(&mut self, asked: &[(u8, Command)]) -> bool {
         let mut best: Option<(i32, u8)> = None;
+        let mut same = 0u64;
         for (p, c) in asked {
             let Some(x) = self.world.players.get(*p as usize) else { continue };
             let n = c.a.first().copied().unwrap_or(0);
@@ -163,8 +170,13 @@ impl Match {
             };
             if let Some(e) = err {
                 self.world.note(*p, e);
-            } else if best.is_none_or(|b| n > b.0) {
-                best = Some((n, *p));
+            } else {
+                // Of equally long requests one is picked at random.
+                same = if best.is_some_and(|b| n == b.0) { same + 1 } else { 1 };
+                let lot = (u64::from(self.clock) * 0x9E37_79B9 >> 8) % same;
+                if best.is_none_or(|b| n > b.0 || n == b.0 && lot == 0) {
+                    best = Some((n, *p));
+                }
             }
         }
         let Some((n, p)) = best else { return false };
@@ -177,9 +189,6 @@ impl Match {
         self.window.push((self.clock, n));
         let sum: i32 = self.window.iter().map(|w| w.1).sum();
         let tear = sum > WORM_LIMIT;
-        if tear {
-            self.window.clear();
-        }
         self.snaps.truncate(i + 1);
         self.log.retain(|t, _| *t <= to);
         self.world = self.snaps[i].clone();
@@ -244,6 +253,7 @@ pub fn digest(w: &World) -> u64 {
     let mut h = 0xCBF2_9CE4_8422_2325u64;
     let mut add = |v: i64| h = (h ^ v as u64).wrapping_mul(0x100_0000_01B3).rotate_left(23);
     add(i64::from(w.tick));
+    add(i64::from(w.spring_acc) << 32 | i64::from(w.spring_at));
     add(w.rng as i64);
     for u in w.units.values() {
         for v in [u.id as i32, i32::from(u.owner), u.hp, u.cell as i32, i32::from(u.f), u.prog, u.t] {

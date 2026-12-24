@@ -2,6 +2,7 @@
 
 use super::path::Scratch;
 use super::tune::*;
+use super::view::item;
 use super::world::*;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
@@ -145,7 +146,12 @@ impl World {
                     vis[c as usize] |= 1 << l;
                 }
                 let mut go = |q: u32, k: i32, next: &mut Vec<(u32, i32)>| {
-                    if (0..LEVELS as i32).contains(&k)
+                    // A structure on the surface is seen and hides what lies behind it.
+                    let wall = q != c
+                        && self.on(q).is_some_and(|b| b.done && !b.under() && k >= b.base && k < b.top());
+                    if wall {
+                        vis[q as usize] |= TOP;
+                    } else if (0..LEVELS as i32).contains(&k)
                         && !self.map.get(q).solid(k)
                         && k <= self.map.get(q).top() + 1
                         && seen.insert((q, k))
@@ -166,7 +172,7 @@ impl World {
     /// Computes what one player sees, and what it remembers from then on.
     pub fn sight(&mut self, s: &mut Scratch, p: u8) {
         let n = self.grid.len();
-        let tall = self.skyline(s);
+        let mut tall = self.skyline(s);
         let low = i32::from(s.tops.iter().copied().min().unwrap_or(0));
         let mut vis = alloc::vec![0u16; n];
         if self.over {
@@ -196,6 +202,16 @@ impl World {
                 *e = (*e).max(u.sight());
             }
         }
+        // A player sees through a spy that works in its zone as through a worker (§12.2).
+        for u in self.units.values().filter(|u| u.kind == UK::Spy && !u.cloak && u.inside == 0) {
+            if self.zone[u.cell as usize] == p && self.fooled(p, u) && u.fly.is_none() {
+                let x = self.map.get(u.cell);
+                if u.f == ROOF || x.sky(i32::from(u.f)) {
+                    let e = eyes.entry((u.cell, self.level_of(u.node()) + 1)).or_insert(0);
+                    *e = (*e).max(5);
+                }
+            }
+        }
         for b in self.blds.values().filter(|b| self.friends(b.owner, p) && b.kind != BK::Wall) {
             for c in &b.cells {
                 vis[*c as usize] |= TOP;
@@ -212,7 +228,10 @@ impl World {
             } else if b.kind != BK::Gate
                 && self.zone[b.cell as usize] == b.owner {
                     // An empty building sees only cells of its zone.
+                    // The building itself does not stand in the way of its own look.
+                    b.cells.iter().for_each(|c| tall[*c as usize] = b.base as u8);
                     self.look(s, &mut vis, b.cell, b.base + 2, 5, b.base, &tall, Some(b.owner));
+                    b.cells.iter().for_each(|c| tall[*c as usize] = b.top() as u8);
                 }
         }
         for ((c, e), r) in eyes {
@@ -233,12 +252,11 @@ impl World {
         self.players[p as usize].vis = vis;
     }
 
-    fn sees_with(&self, vis: &[u16], _p: u8, u: &Unit) -> bool {
+    fn sees_with(&self, vis: &[u16], p: u8, u: &Unit) -> bool {
         if u.inside != 0 && self.blds.get(&u.inside).is_none_or(|b| b.garrison != u.id) {
-            return false;
+            return self.looks_into(p, u.inside);
         }
-        let top = u.f == ROOF || u.fly.is_some() || u.inside != 0 || self.map.get(u.cell).sky(i32::from(u.f));
-        vis[u.cell as usize] >> if top { 15 } else { u.f } & 1 == 1
+        vis[u.cell as usize] >> self.sight_bit(u) & 1 == 1
     }
 
     fn remember(&mut self, s: &mut Scratch, p: u8, vis: &[u16]) {
@@ -308,6 +326,28 @@ impl World {
                 *self.players[p as usize].mem.at(c) = new;
                 s.dirty[p as usize].push(c);
             }
+        }
+        // Zones, and things that lie on the ground.
+        let zone = &self.zone;
+        let pl = &mut self.players[p as usize];
+        for (c, z) in pl.zones.iter_mut().enumerate() {
+            if vis[c] != 0 {
+                *z = zone[c];
+            }
+        }
+        let see = |c: u32| vis[c as usize] >> 15 & 1 == 1;
+        pl.left.retain(|_, v| !see(v.0));
+        for (c, d) in self.drops.iter().filter(|x| see(*x.0)) {
+            pl.left.insert((item::DROP, *c), (*c, d.to_vec()));
+        }
+        for r in self.ruins.values().filter(|r| see(r.cells[0])) {
+            let mut v = r.goods.to_vec();
+            v.push(r.time_tower.map_or(-1, i32::from));
+            v.extend(r.cells.iter().map(|c| *c as i32));
+            pl.left.insert((item::RUIN, r.id), (r.cells[0], v));
+        }
+        for (c, s) in self.scrap.iter().filter(|x| see(*x.0)) {
+            pl.left.insert((item::SCRAP, *c), (*c, alloc::vec![i32::from(s.0), i32::from(s.1)]));
         }
         // Structures.
         let mut gone = Vec::new();

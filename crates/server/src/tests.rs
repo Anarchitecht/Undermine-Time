@@ -509,3 +509,42 @@ fn a_server_without_a_host_is_announced() {
     lobby(&b, |s| s.0 == 0);
     assert_eq!(find(&mut f, 1).host, "Server");
 }
+
+/// Many commands that claim more than they hold, and many that ask for as much work as a message
+/// can, hold up the match for less than the time in which a client gives the host up.
+#[test]
+fn a_burst_of_costly_commands_does_not_stop_the_match() {
+    let mut s = play(against("A", 2, 96, 10, &[(0, 0), (2, 0)]), 3000);
+    let (tx, rx) = sync_channel(WAITING);
+    s.hear(In::Join(2, tx));
+    s.hear(In::Say(2, hello("A"), None));
+    assert_eq!(s.clients[0].seat, Some(0));
+    let ids: Vec<i32> =
+        s.m.as_ref().unwrap().world.units.values().filter(|u| u.owner == 0).map(|u| u.id as i32).collect();
+    assert!(!ids.is_empty());
+    let mut wide = vec![0, 0, -1, 7000];
+    wide.extend((0..7000).flat_map(|c| [c, 0x7FFF]));
+    wide.extend(&ids);
+    let again: Vec<i32> = [1, 0, 4000 * 17, 0].into_iter().chain((0..16000).map(|i| ids[i % ids.len()])).collect();
+    for m in [
+        act(12, &[0, 0, 0, i32::MAX, 1, 1], ""),
+        act(16, &[ids[0], 0, 0, 0, 0, i32::MAX], ""),
+        act(12, &wide, ""),
+        act(0, &again, ""),
+        act(14, &again[4..], ""),
+        act(21, &[ids[0]], ""),
+    ] {
+        let start = Instant::now();
+        for _ in 0..BURST {
+            s.clients[0].left = BURST;
+            s.hear(In::Say(2, m.clone(), None));
+        }
+        for _ in 0..40 {
+            s.tick();
+            while rx.try_recv().is_ok() {}
+        }
+        let t = start.elapsed();
+        println!("command {} of {} bytes, {BURST} times: {t:?}", m[1] >> 1, m.len());
+        assert!(t < Duration::from_secs(8), "command {}: {t:?}", m[1] >> 1);
+    }
+}
