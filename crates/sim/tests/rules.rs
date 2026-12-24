@@ -934,20 +934,26 @@ fn a_slide_is_reported() {
 fn a_site_gets_a_builder_from_the_gatherers() {
     let mut m = arena();
     m.world.count_players();
+    m.world.players[0].stock = [300, 60, 300, 300, 300];
+    for i in 0..40 {
+        let tree = at(&m.world, 8 + i % 8, 11 + i / 8);
+        m.world.map.at(tree).tree = WILD_TREE as u16;
+        let column = *m.world.map.get(tree);
+        *m.world.players[0].mem.at(tree) = Memory { column, known: u16::MAX };
+    }
     for i in 0..4 {
         let c = at(&m.world, 8 + i, 9);
-        let tree = at(&m.world, 8 + i, 11);
-        m.world.map.at(tree).tree = WILD_TREE as u16;
-        m.world.map.at(tree).forage = 0;
-        let u = worker(&mut m.world, 0, c);
-        m.world.players[0].stock = [100; 5];
-        m.world.set_work(u, Work::Gather { cell: tree, li: SURFACE, res: TIMBER as u8 });
-        m.world.units.get_mut(&u).unwrap().assigned = false;
+        worker(&mut m.world, 0, c);
     }
+    run(&mut m, 8 * TPS);
+    let gather = |m: &Match| {
+        m.world.units.values().filter(|u| matches!(u.order, Order::Work(Work::Gather { .. }))).count()
+    };
+    assert_eq!(gather(&m), 4);
     let c = at(&m.world, 14, 8);
     let b = m.world.place(0, BK::Granary, c, 0, 1, 0, None, 7).unwrap();
-    run(&mut m, 60 * TPS);
+    run(&mut m, 45 * TPS);
     assert!(m.world.blds[&b].done, "nobody built it");
-    let left = m.world.units.values().filter(|u| matches!(u.order, Order::Work(Work::Gather { .. }))).count();
+    let left = gather(&m);
     assert!(left >= 2, "only {left} still gather");
 }
