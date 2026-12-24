@@ -49,7 +49,9 @@ static func next(g: Node, designs: int) -> String:
 	if not g.has(R.T.STANDARD):
 		return "Research Granary and Standard farming. Berries run out; farms do not."
 	if _done(g, R.K.GRANARY) == 0:
-		return "Build a granary on flat ground, click it, and set its farm cells."
+		return "Build a granary on flat ground: farms grow around it."
+	if not g.own.values().any(func(o: PackedInt32Array) -> bool: return o.size() > 15 and o[15] > 0):
+		return "Click the granary and press Farm +7 cells 3 times. One worker farms 7 cells."
 	if not g.has(R.T.TOWER) or not g.has(R.T.QUARRY):
 		return "Research Quarry and Tower."
 	if _done(g, R.K.TOWER) == 0:
