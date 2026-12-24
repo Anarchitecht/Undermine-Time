@@ -130,3 +130,8 @@ The GDD and the specification leave these points open, or the playable game depa
 | Open sluice gates | Water passes an open sluice gate as fast as it passes any open cell, up to 5 prisms a second. The formula of §7.8 is not used: with a difference of 1 to 4 levels it gives 2 to 4 prisms a second. |
 | Sound | The GDD names only the attack alert (§18.8). The game also has sounds for selection and orders by kind of unit, work, fights, explosions by size, time, surroundings and music, all computed by formulas. The menu has a volume for effects, for surroundings and for music. Nobody has listened to them: they were checked by numbers only. |
 | Sound of a cave-in | The simulation tells a cave-in only when a structure loses its support, so only then is it heard. |
+| Groups | Ctrl with 1 to 8, or with F1 to F8, sets a group of units or structures. F1 to F8, or Alt with 1 to 8, selects it, and a second press moves the view there. The numbers 0 to 7 alone show levels (§18.5). A unit belongs to one group. |
+| Level of a unit | Key 8 cuts the ground at the level of the selected unit and goes back (§18.5). |
+| Keys | Every key except the numbers 0 to 7 and F1 to F8 can be changed in Settings, Keys. |
+| Numbers of a match | The server keeps 9 numbers of each player every 5 s: people, workers, soldiers, structures, cells of ground, goods in store, research, units lost, structures lost. During the match a player gets only its own; at the end every player sees all of them as a table and as curves. |
+| Hidden messages | A player can hide the messages of another player in the window Players. The other player is not told. |

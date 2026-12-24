@@ -2,6 +2,8 @@
 # screen edge move it, the wheel zooms, the middle button turns it, Insert and Delete turn it.
 extends Camera3D
 
+const Settings := preload("res://scripts/settings.gd")
+
 var target := Vector3(20, 4, 20)
 var goal := target
 var yaw := 0.0
@@ -9,7 +11,7 @@ var pitch := 0.95
 var dist := 26.0
 var goal_dist := 26.0
 var limit := Vector2(96, 83)
-var edge := true
+var edge := true      # false holds the view still in the check runs
 var shake := 0.0
 
 
@@ -27,20 +29,20 @@ func jump(p: Vector3) -> void:
 func _process(delta: float) -> void:
 	var mv := Vector2.ZERO
 	if get_viewport().gui_get_focus_owner() == null:
-		mv.x = float(Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_LEFT))
-		mv.y = float(Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_UP))
-		if Input.is_key_pressed(KEY_INSERT):
+		mv.x = float(Settings.held(KEY_RIGHT)) - float(Settings.held(KEY_LEFT))
+		mv.y = float(Settings.held(KEY_DOWN)) - float(Settings.held(KEY_UP))
+		if Settings.held(KEY_INSERT):
 			yaw += 1.6 * delta
-		if Input.is_key_pressed(KEY_DELETE):
+		if Settings.held(KEY_DELETE):
 			yaw -= 1.6 * delta
-	if edge and mv == Vector2.ZERO and get_window().has_focus():
+	if edge and Settings.value("edge") and mv == Vector2.ZERO and get_window().has_focus():
 		var m := get_viewport().get_mouse_position()
 		var s := get_viewport().get_visible_rect().size
 		if Rect2(Vector2(-2, -2), s + Vector2(4, 4)).has_point(m):
 			mv.x = float(m.x >= s.x - 3) - float(m.x <= 2)
 			mv.y = float(m.y >= s.y - 3) - float(m.y <= 2)
 	if mv != Vector2.ZERO:
-		pan(mv.normalized() * goal_dist * 1.05 * delta)
+		pan(mv.normalized() * goal_dist * 1.05 * Settings.value("camera") * delta)
 	goal.x = clampf(goal.x, 0, limit.x)
 	goal.z = clampf(goal.z, 0, limit.y)
 	target = target.lerp(goal, 1.0 - exp(-18.0 * delta))
@@ -57,7 +59,7 @@ func pan(mv: Vector2) -> void:
 
 
 func zoom(steps: float) -> void:
-	goal_dist = clampf(goal_dist * pow(0.87, steps), 5.0, 110.0)
+	goal_dist = clampf(goal_dist * pow(0.87, steps * Settings.value("wheel")), 5.0, 110.0)
 
 
 func drag(rel: Vector2) -> void:

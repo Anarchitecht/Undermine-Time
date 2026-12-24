@@ -47,17 +47,18 @@ A combining center with a university makes spies; with a time tower they can car
 A time tower and crystals let you turn the whole match back, 1 crystal for each second.
 
 [b][color=#ffd16b]Mouse and keys[/color][/b]
-Left click or box selects, double click selects all of the same kind, right click gives the natural order, [b]Shift[/b] adds orders.
+Left click or box selects; a double click, or [b]Ctrl[/b] with a click, selects all of the same kind in view; right click gives the natural order; [b]Shift[/b] adds units to the selection and orders to the queue.
 Arrow keys, the screen edge or [b]Ctrl[/b] with the middle button move the view, the wheel zooms, the middle button turns it.
-[b]Ctrl[/b] with [b]F1[/b]–[b]F8[/b] sets a group, [b]F1[/b]–[b]F8[/b] selects it, twice jumps there. [b].[/b] finds an idle worker, [b]Space[/b] goes to the last alarm, [b]Home[/b] to your city, [b]Enter[/b] writes a message, [b]F10[/b] pauses.
-The letters on the card at the lower right press its buttons."""
+[b]Ctrl[/b] with [b]1[/b]–[b]8[/b] or [b]F1[/b]–[b]F8[/b] sets a group of units or structures, [b]Shift[/b] with [b]F1[/b]–[b]F8[/b] adds to it, [b]F1[/b]–[b]F8[/b] selects it, twice moves the view there. The numbers alone show levels.
+[b].[/b] finds the next idle worker, [b]Space[/b] goes to the last alarm, again to the one before, [b]Home[/b] to your city, [b]8[/b] shows the level of the selected unit, [b]Enter[/b] writes a message, [b]F10[/b] pauses.
+The letters on the card at the lower right press its buttons. Every key can be changed: Settings, Keys."""
 
 
-static func page() -> Control:
+static func page(high := 560.0) -> Control:
 	var t := RichTextLabel.new()
 	t.bbcode_enabled = true
 	t.text = TEXT
-	t.custom_minimum_size = Vector2(860, 560)
+	t.custom_minimum_size = Vector2(860, high)
 	t.add_theme_font_size_override("normal_font_size", 15)
 	t.add_theme_font_size_override("bold_font_size", 15)
 	return t

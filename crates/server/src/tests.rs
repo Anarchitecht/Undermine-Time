@@ -418,3 +418,94 @@ fn a_closed_match_is_saved() {
     assert_eq!(wire::record(&std::fs::read(f).unwrap()).unwrap(), s.rec);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// A connection that breaks without an end does not keep its player away until it is given up.
+#[test]
+fn a_player_returns_while_the_old_connection_hangs() {
+    let h = open(24_923, &[(0, 0), (0, 0)]);
+    let a = h.join();
+    a.send(hello("Ana"));
+    // A client on the network that falls silent, but whose connection never ends.
+    let raw = |m: Vec<u8>| {
+        use std::io::Write;
+        let mut s = std::net::TcpStream::connect("127.0.0.1:24923").unwrap();
+        s.write_all(&(m.len() as u32).to_le_bytes()).unwrap();
+        s.write_all(&m).unwrap();
+        s
+    };
+    let old = raw(hello("Ben"));
+    lobby(&a, |s| s.1[1].0[2] == 1);
+    a.send(vec![ask::START]);
+    seat(&a);
+    let join = || {
+        let l = connect("127.0.0.1:24923");
+        l.send(hello("Ben"));
+        l
+    };
+    // As long as the old connection may be alive, nobody pushes it out.
+    assert!(why(&join(), tell::REFUSED).contains("still open"));
+    std::thread::sleep(SILENT + Duration::from_millis(300));
+    assert_eq!(seat(&join()), 1);
+    drop(old);
+}
+
+/// Many texts of one player before the start do not send the others away.
+#[test]
+fn a_flood_of_texts_sends_nobody_away() {
+    let mut s = Server::new(against("A", 3, 64, 10, &[(0, 0), (0, 0), (0, 0)]), Options::default());
+    let mut ends = Vec::new();
+    for id in 1..=3 {
+        let (tx, rx) = sync_channel(WAITING);
+        s.hear(In::Join(id, tx));
+        s.hear(In::Say(id, hello(&format!("P{id}")), None));
+        ends.push(rx);
+    }
+    let mut o = Out::new(ask::TALK);
+    o.text("x");
+    for _ in 0..290 {
+        s.hear(In::Say(3, o.0.clone(), None));
+    }
+    assert_eq!(s.clients.len(), 3);
+}
+
+/// A finished match that is opened again is not written a second time.
+#[test]
+fn a_finished_match_is_kept_once() {
+    let dir = std::env::temp_dir().join(format!("ut-end-{}", std::process::id()));
+    let files = || std::fs::read_dir(&dir).map_or(0, Iterator::count);
+    let store = Some(Store { dir: dir.clone(), zone: 0 });
+    let mut s = play(against("A", 2, 64, 10, &[(0, 0), (2, 0)]), 100);
+    s.store = store.clone();
+    s.command(0, Command { op: op::SURRENDER, a: Vec::new(), text: String::new() });
+    (0..60).for_each(|_| s.tick());
+    assert!(s.over && files() == 1);
+    let rec = wire::record(&s.file()).unwrap();
+    let mut t = Server::new(rec.setup.clone(), Options { saved: Some(rec), store, ..Options::default() });
+    std::thread::sleep(Duration::from_millis(1100));
+    (0..60).for_each(|_| t.tick());
+    assert!(t.over && !t.loading() && files() == 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A server without a player of its own is announced with everything a player needs to join.
+#[test]
+fn a_server_without_a_host_is_announced() {
+    let h = open(24_924, &[(0, 0), (0, 0), (1, 0)]);
+    let _me = h.join();
+    let mut f = lan::Finder::new(&[], 24_924);
+    let find = |f: &mut lan::Finder, free: i32| {
+        for _ in 0..100 {
+            std::thread::sleep(T);
+            if let Some((_, o)) = f.look().iter().find(|x| x.1.free == free) {
+                return o.clone();
+            }
+        }
+        panic!("the match is not found");
+    };
+    let o = find(&mut f, 2);
+    assert_eq!((o.version, o.host.as_str(), o.seats, o.free, o.port), (VERSION, "Server", 3, 2, 24_924));
+    let b = connect("127.0.0.1:24924");
+    b.send(hello("Ben"));
+    lobby(&b, |s| s.0 == 0);
+    assert_eq!(find(&mut f, 1).host, "Server");
+}
