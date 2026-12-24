@@ -640,7 +640,8 @@ impl Server {
                 } else if c.left == 0 {
                     c.bad += 1;
                 } else {
-                    c.left -= 1;
+                    // A long message is as much work as several short ones.
+                    c.left = c.left.saturating_sub(1 + m.len() as u32 / 512);
                     let known = m.first().is_some_and(|k| *k <= ask::GOTO);
                     c.bad += u32::from(!known);
                     if known {

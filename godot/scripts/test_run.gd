@@ -318,7 +318,7 @@ func run_play() -> void:
 	check(g.tool.get("kind", "") == "place", "the tool for a tower starts")
 	var spot := -1
 	for c: int in g.bridge.disc(home, 26):
-		if g.bridge.dist(c, home) > 5 and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0):
+		if g.bridge.dist(c, home) > 5 and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0 and g.bridge.cell(q)[2] == 0):
 			spot = c
 			break
 	check(spot >= 0, "a free place exists")
@@ -380,7 +380,7 @@ func run_spy() -> void:
 			g.act(R.Op.RESEARCH, [R.T.SHAPED])
 			var k: int = mine(R.K.COMBINING)[0]
 			if g.blds[k].v[15] == 1 and men(2).is_empty() and g.own[k][31] == 0:
-				g.act(R.Op.PRODUCE, [k, 2, 1, 0, 0, 1])
+				g.act(R.Op.PRODUCE, [k, 2, 0, 0, 0, 1])
 		if not men(2).is_empty() and g.has(R.T.SHAPED):
 			break
 	main.bridge.pace(1)
@@ -415,7 +415,7 @@ func run_spy() -> void:
 	var home: int = g.blds[mine(R.K.CENTER)[0]].v[2]
 	var spot := -1
 	for c: int in g.bridge.disc(home, 26):
-		if g.bridge.dist(c, home) > 6 and g.bridge.cell(c)[1] > 3 and Array(g.bridge.disc(c, 5)).all(func(q: int) -> bool: return g.bridge.on(q) == 0):
+		if g.bridge.dist(c, home) > 6 and g.bridge.cell(c)[1] > 3 and Array(g.bridge.disc(c, 5)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[2] == 0):
 			spot = c
 			break
 	check(spot >= 0, "a free place exists")
@@ -1055,13 +1055,23 @@ func run_sound_match() -> void:
 	var s: Node = main.Sound.here
 	# No picture is drawn, so that the mixture is measured on an even clock.
 	RenderingServer.render_loop_enabled = false
-	await begin(3, 80, 2)
 	while s.made_in == 0:
 		await wait(0.1)
+	# The arrival: a glider that already flies is heard in flight, and makes no sound of a take-off.
+	await begin(0, 80, 2)
 	var g: Node = main.game
+	await wait(2.0)
+	check(s.loops.glider.p.playing and s.loops.glider.now > 0.3, "the glider of the arrival is heard: %.2f" % s.loops.glider.now)
+	check(not s.last.has("launch"), "a glider that is already in the air makes no sound of a take-off")
+	g.act(R.Op.LAND, [g.pilots()[0]])
+	await wait(2.5)
+	check(s.last.has("land") and s.loops.glider.goal == 0.0, "its landing is heard, and its flight no more")
+	g.act(R.Op.AUTO, [3])
 	main.bridge.pace(16)
-	while g.status[6] < 420:
-		await get_tree().process_frame
+	# Until the player knows a piece of water, at most 15 minutes.
+	while g.status[6] < 420 or (g.status[6] < 900 and water_cell(g) < 0):
+		await wait(0.2)
+	print("clock ", R.clock(g.status[6]))
 	main.bridge.pace(1)
 	g.arriving = false
 	g.go_home()
@@ -1106,6 +1116,8 @@ func run_sound_match() -> void:
 	g.show_level(99)
 	await wait(1.5)
 	check(not s.below and s.muffle.cutoff_hz > 10000.0, "and clear above it")
+	await _loops(g, s, c)
+	g.cam.jump(c)
 	# The music follows a fight.
 	s.set_volume("music", 1.0)
 	s.fight = 0.0
@@ -1151,3 +1163,71 @@ func run_sound_match() -> void:
 	for k: String in s.KINDS:
 		s.set_volume(k, s.START[k])
 	s.keep()
+
+
+# Sounds that go on: the camera goes to real water; a portal, a worm and a burning forest are put
+# into the picture of a paused match, as if a frame had brought them.
+func _loops(g: Node, s: Node, c: Vector3) -> void:
+	var wet := water_cell(g)
+	check(wet >= 0, "the map shows water")
+	var heard := {}
+	if wet >= 0:
+		g.cam.jump(g.place(wet, g.bridge.cell(wet)[1]))
+		await wait(3.0)
+		heard.water = await _alone(s, "water")
+	g.cam.jump(c)
+	await wait(1.5)
+	var cell: int = g.bridge.cell_at(c.x, c.z)
+	var now := Time.get_ticks_msec()
+	g.changed(R.It.PORTAL, cell, PackedInt32Array([99999]))
+	check(s.last.get("portal", -1) >= now, "the opening of a portal is heard")
+	await wait(2.5)
+	heard.hum = await _alone(s, "hum")
+	now = Time.get_ticks_msec()
+	await wait(0.2)
+	g.gone(R.It.PORTAL, cell)
+	g.whole = true
+	g.changed(R.It.PORTAL, cell, PackedInt32Array([99999]))
+	g.whole = false
+	check(s.last.get("portal", -1) < now, "a portal that was open before a whole frame is not heard to open")
+	g.gone(R.It.PORTAL, cell)
+	g.changed(R.It.WORM, 0, PackedInt32Array([cell]))
+	await wait(2.5)
+	heard.crawl = await _alone(s, "crawl")
+	g.gone(R.It.WORM, 0)
+	for id: int in g.units:
+		var v: PackedInt32Array = g.units[id].v
+		if v.size() > 19 and v[1] == 0 and v[12] & R.WORKS:
+			g.cam.jump(g.units[id].node.position)
+			var before := v[19]
+			g.units[id].v[19] = 32
+			await wait(2.5)
+			heard.fire = await _alone(s, "fire")
+			g.units[id].v[19] = before
+			break
+	print("loops alone, [left, right, peak]: ", heard)
+	check(heard.size() == 4 and heard.values().all(func(x: Array) -> bool: return x[0] + x[1] > 0.004 and x[2] < 0.95), "water, a portal, a worm and a fire are heard in the match")
+	await wait(3.0)
+	check(not s.loops.hum.p.playing and not s.loops.crawl.p.playing and not s.loops.fire.p.playing, "they end when their cause is gone")
+
+
+# What one loop alone sends to the loudspeakers.
+func _alone(s: Node, name: String) -> Array:
+	if not s.loops[name].p.playing:
+		return [0.0, 0.0, 0.0]
+	s.bird_in = 9.0
+	for n: String in s.loops:
+		s.loops[n].p.stream_paused = n != name
+	var out: Array = await hear(1.0, func() -> void: pass)
+	for n: String in s.loops:
+		s.loops[n].p.stream_paused = false
+	return out
+
+
+# A cell whose ground lies under water, as far as the player knows, or −1.
+func water_cell(g: Node) -> int:
+	for i in g.bridge.size().x * g.bridge.size().y:
+		var v: PackedInt32Array = g.bridge.cell(i)
+		if v[2] != 0 and v[2] >> mini(v[1], 14) & 1 == 1:
+			return i
+	return -1

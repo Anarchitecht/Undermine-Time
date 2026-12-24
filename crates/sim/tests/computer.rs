@@ -51,10 +51,13 @@ fn a_lost_city_is_rewound() {
     let mut m = start(1, &[3, 1]);
     for _ in 0..30 {
         run(&mut m, 60);
-        if has(&m.world, 0, BK::TimeTower) && m.world.players[0].stock[CRYSTALS] >= 120 {
+        if has(&m.world, 0, BK::TimeTower) {
             break;
         }
     }
+    // The crystals are there before the time to which the rewind goes.
+    m.world.players[0].stock[CRYSTALS] = 200;
+    run(&mut m, 120);
     let centers: Vec<u32> =
         m.world.blds.values().filter(|b| b.owner == 0 && b.kind == BK::Center).map(|b| b.id).collect();
     assert!(!centers.is_empty() && has(&m.world, 0, BK::TimeTower));

@@ -531,3 +531,22 @@ fn a_swap_without_room_costs_nothing() {
     m.world.swap(0, TIMBER, 200, METAL);
     assert_eq!(m.world.players[0].stock, [0, 300, 0, 295, 0]);
 }
+
+/// Soil that slides is reported once for each update, with the number of prisms (§6.3).
+#[test]
+fn a_slide_is_reported() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let c = at(w, 30, 30);
+    *w.map.at(c) = Column::ground(i32::from(G) + 5);
+    w.touch(c);
+    w.events.clear();
+    w.settle();
+    let slides: Vec<u16> =
+        w.events.iter().filter_map(|e| if let Event::Slide { n, .. } = e { Some(*n) } else { None }).collect();
+    assert_eq!(slides.len(), 1);
+    assert!(slides[0] >= 4, "{slides:?}");
+    w.events.clear();
+    w.settle();
+    assert!(!w.events.iter().any(|e| matches!(e, Event::Slide { .. })), "ground at rest is silent");
+}

@@ -85,15 +85,18 @@ impl World {
             return;
         };
         let ground = self.map.get(c).swim(self.map.get(c).top());
-        let on = self.on(c).filter(|b| b.done || b.work > 0);
+        let on = self.on(c).filter(|b| !b.under() && (b.done || b.work > 0));
         let built = on.is_some();
         let (top, fort) = on.map_or((ground, false), |b| (b.top(), b.kind.is_fort()));
         let u = self.units.get_mut(&id).unwrap();
         if f.alt < top && built {
             // It hits the structure and falls at its foot.
-            let fall = f.alt - self.map.get(old).top();
             u.cell = old;
-            self.touch_down(id, old, self.map.get(old).top() as u8, false);
+            // Over a wall or tower it falls onto its top, over a house beside it.
+            let foot = self.foot(old);
+            let (c, g) = split(foot);
+            let fall = f.alt - self.level_of(foot);
+            self.touch_down(id, c, g, false);
             if fall > 1 {
                 self.hurt(id, fall * FALL_PCT, None);
             }
@@ -107,8 +110,7 @@ impl World {
             let g = self.map.get(c).top() as u8;
             self.touch_down(id, c, g, true);
         } else if f.alt <= top {
-            // Over the roof of a building: it slides on at this height.
-            u_alt(self, id, top + 1);
+            // Over the roof of a building it glides on.
         }
     }
 
@@ -199,8 +201,3 @@ impl World {
     }
 }
 
-fn u_alt(w: &mut World, id: u32, alt: i32) {
-    if let Some(f) = &mut w.units.get_mut(&id).unwrap().fly {
-        f.alt = f.alt.max(alt);
-    }
-}

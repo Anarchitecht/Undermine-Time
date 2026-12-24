@@ -5,7 +5,7 @@ use super::base::site_need;
 use super::tune::*;
 use super::work::SURFACE;
 use super::world::*;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -100,10 +100,11 @@ pub mod order {
 impl World {
     /// The units of a list that the player may order.
     fn mine(&self, p: u8, ids: &[i32]) -> Vec<u32> {
+        let mut once = BTreeSet::new();
         ids.iter()
             .map(|i| *i as u32)
             .filter(|i| {
-                self.units.get(i).is_some_and(|u| {
+                once.insert(*i) && self.units.get(i).is_some_and(|u| {
                     let own = u.owner == p && !(u.kind == UK::Spy && u.enemy_control);
                     let trick = u.kind == UK::Spy
                         && u.enemy_control
@@ -280,6 +281,10 @@ impl World {
                 for i in rest(0) {
                     let id = *i as u32;
                     let Some(b) = self.blds.get(&id).filter(|b| b.owner == p) else { continue };
+                    if b.back.is_some() {
+                        self.note(p, "A converted building returns to its owner; it cannot be demolished.");
+                        continue;
+                    }
                     if !b.done {
                         // A site that is given up returns what was paid.
                         if b.paid {
@@ -310,15 +315,15 @@ impl World {
                     return;
                 }
                 let k = |i: usize| a(i).clamp(0, 12) as u8;
-                let crystals = [Tech::Cloaking, Tech::Phasing, Tech::Stasis, Tech::Warp]
-                    .iter()
-                    .filter(|t| self.has(p, **t))
-                    .count() as u8;
+                if a(1) == 2 && a(2) > 0 && !self.has_link(p) {
+                    self.note(p, "A spy gets its time crystals from a time tower. Without one, train a spy without crystals.");
+                    return;
+                }
                 let b = self.blds.get_mut(&(a(0) as u32)).unwrap();
                 let item = match (a(1), b.kind) {
                     (0, BK::Center) => Prod::Worker,
                     (1, BK::MeleeB | BK::MagicB | BK::RangedB) => Prod::Soldier,
-                    (2, BK::Combining) if b.uni => Prod::Spy(k(2).min(crystals.max(4))),
+                    (2, BK::Combining) if b.uni => Prod::Spy(k(2).min(4)),
                     (3, BK::Combining) if a(2) + a(3) + a(4) > 0 => Prod::Forge([k(2), k(3), k(4)]),
                     _ => return,
                 };
@@ -434,8 +439,12 @@ impl World {
                 let mut prisms = BTreeMap::new();
                 for i in 0..n {
                     if let Some(c) = self.cell_ok(a(4 + 2 * i)) {
-                        let m = a(5 + 2 * i) as u16 & 0x7FFF;
-                        if m != 0 && self.map.get(c).bld == 0 {
+                        let mut m = a(5 + 2 * i) as u16 & self.diggable(c);
+                        if a(0) != 1 {
+                            // There is nothing to dig above the ground.
+                            m &= (1u16 << self.map.get(c).top()) - 1;
+                        }
+                        if m != 0 {
                             prisms.insert(c, m);
                         }
                     }
@@ -445,9 +454,11 @@ impl World {
                 }
                 let id = self.id();
                 let pile = self.cell_ok(a(2)).unwrap_or(u32::MAX);
+                let fill = a(0) == 1;
+                let whole = if fill { BTreeMap::new() } else { prisms.clone() };
                 self.jobs.insert(
                     id,
-                    Job { id, owner: p, fill: a(0) == 1, mine: a(1) == 1, prisms, pile, blocked_until: 0 },
+                    Job { id, owner: p, fill, mine: a(1) == 1, prisms, whole, pile, blocked_until: 0 },
                 );
                 let us = self.mine(p, rest(4 + 2 * n));
                 self.put_to_job(&us, id, false);
@@ -514,7 +525,7 @@ impl World {
                 // Spy, 0 instant or 1 timed or 2 proximity, seconds, warp centre or −1, queue,
                 // number of cells, cells with masks.
                 let us = self.mine(p, &c.a[..c.a.len().min(1)]);
-                let Some(&u) = us.first().filter(|u| self.units[u].kind == UK::Spy) else { return };
+                let Some(&u) = us.first().filter(|u| self.units[u].kind == UK::Spy && self.units[u].owner == p) else { return };
                 let n = (a(5).max(0) as usize).min(c.a.len().saturating_sub(6) / 2);
                 let mut prisms = BTreeMap::new();
                 for i in 0..n {
@@ -536,7 +547,7 @@ impl World {
             op::STASIS => {
                 // Spy, cell, radius, seconds, delay in seconds.
                 let us = self.mine(p, &c.a[..c.a.len().min(1)]);
-                let Some(&u) = us.first().filter(|u| self.units[u].kind == UK::Spy) else { return };
+                let Some(&u) = us.first().filter(|u| self.units[u].kind == UK::Spy && self.units[u].owner == p) else { return };
                 let Some(cell) = self.cell_ok(a(1)) else { return };
                 let m = BTreeMap::from([(cell, 1u16 << self.map.get(cell).top().min(14))]);
                 let s = Some((a(2).clamp(0, 6), a(3).clamp(1, 60)));
@@ -885,7 +896,7 @@ impl World {
             | order::JOIN | order::TOGGLE => {
                 let t = a(2) as u32;
                 for u in us {
-                    if self.units[&u].kind != UK::Spy {
+                    if self.units[&u].kind != UK::Spy || self.units[&u].owner != p {
                         continue;
                     }
                     let o = match kind {
@@ -893,7 +904,7 @@ impl World {
                         order::CONVERT_BLD => Order::Convert(Target::Building(t, 0), a(3).max(1) as u32),
                         order::HEAL => Order::Heal(t),
                         order::INSPECT => Order::Inspect,
-                        order::PHASE => match self.cell_ok(a(2) / 17) {
+                        order::PHASE => match self.cell_ok(a(2) / 17).filter(|_| a(2) >= 0) {
                             Some(_) => Order::Phase(t),
                             None => continue,
                         },
