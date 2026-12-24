@@ -188,6 +188,11 @@ pub const AI_PEACE: i32 = 15;
 pub const AI_VISIT: i32 = 240;
 pub const AI_NOTICE: i32 = 60;
 pub const AI_EASY_WAR: i32 = 28;
+/// Most soldiers of strength 1: minute and number, with a straight line between two entries.
+pub const AI_EASY_ARMY: [(i32, i32); 4] = [(5, 2), (15, 6), (25, 12), (40, 20)];
+/// Workers of strength 1, and the population that its towers are built for.
+pub const AI_EASY_WORKERS: i32 = 16;
+pub const AI_EASY_PEOPLE: i32 = 44;
 /// A computer player without a city center surrenders after this many seconds without an army.
 pub const AI_HOPE: i32 = 120;
 /// A wave holds at most this many soldiers before it goes; strength 3 adds one each 3 minutes.

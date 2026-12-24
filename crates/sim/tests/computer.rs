@@ -61,7 +61,12 @@ fn a_lost_city_is_rewound() {
     assert!(!centers.is_empty() && has(&m.world, 0, BK::TimeTower));
     centers.iter().for_each(|b| m.world.destroy(*b));
     let lost = m.world.tick;
-    run(&mut m, 3);
+    // The replay itself can take less than a second.
+    for _ in 0..3 * TPS {
+        if m.replay.is_none() {
+            m.update();
+        }
+    }
     let to = m.replay.as_ref().expect("a rewind starts").to;
     assert!(to < lost);
     while m.replay.is_some() {
@@ -129,4 +134,26 @@ fn walls_enclose_the_city() {
         false
     });
     assert!(ring);
+}
+
+/// Easy is for a new player: its army grows by the clock up to a limit, in units of at most two
+/// soldiers, but there is one to fight against.
+#[test]
+fn easy_keeps_a_small_army() {
+    for number in 1..4 {
+        let mut m = start(number, &[1, 1]);
+        for half in 1..=90 {
+            run(&mut m, 30);
+            if m.world.over {
+                break;
+            }
+            for p in 0..2 {
+                let men = |u: &&Unit| u.owner == p && u.kind == UK::Soldier;
+                let k: i32 = m.world.units.values().filter(men).map(Unit::soldiers).sum();
+                assert!(k <= ai::easy_army(half / 2), "map {number}, minute {}: {k} soldiers", half / 2);
+                assert!(m.world.units.values().filter(men).all(|u| u.soldiers() <= 2), "a large unit");
+                assert!(half != 50 || k >= 4, "map {number}: only {k} soldiers at minute 25");
+            }
+        }
+    }
 }
