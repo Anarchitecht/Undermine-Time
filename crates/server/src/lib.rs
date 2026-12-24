@@ -6,6 +6,7 @@
 
 pub mod lan;
 mod net;
+mod stats;
 pub mod store;
 pub mod wire;
 
@@ -18,6 +19,8 @@ use sim::game::play::{Match, digest};
 use sim::game::view::{Reader, Viewer};
 use sim::game::world::{BK, FOOD, METAL};
 use sim::game::{Seat, Setup};
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, TrySendError, channel, sync_channel};
@@ -48,6 +51,9 @@ const CATCH_UP: Duration = Duration::from_millis(45);
 const SAVE_EVERY: Duration = Duration::from_secs(180);
 /// A connection has this time to say who it is.
 const HELLO_T: Duration = Duration::from_secs(10);
+/// A program that runs sends something every 3 s. After this time without a message the player may
+/// come back over a new connection.
+const SILENT: Duration = Duration::from_millis(4500);
 /// Commands and questions of one client: how many at once, and how many more in each tick.
 const BURST: u32 = 300;
 const REFILL: u32 = 8;
@@ -180,6 +186,8 @@ struct Client {
     name: String,
     key: String,
     since: Instant,
+    /// When the last message arrived, also an empty one.
+    heard: Instant,
     /// Messages that the client may still send now, and messages that were too many or wrong.
     left: u32,
     bad: u32,
@@ -224,6 +232,7 @@ struct Server {
     saved_at: Instant,
     over: bool,
     about: Arc<Mutex<lan::Open>>,
+    stats: stats::Stats,
 }
 
 impl Host {
@@ -253,7 +262,9 @@ impl Host {
             s.about = about;
             if let Ok(mut a) = s.about.lock() {
                 a.port = port;
+                a.id = RandomState::new().hash_one(port) as i32;
             }
+            s.tell_about();
             s.run(&rx, &stop);
         });
         Ok(Host { handle, thread: Some(thread), writers })
@@ -305,6 +316,7 @@ impl Server {
             saved_at: Instant::now(),
             over: false,
             about: Arc::default(),
+            stats: stats::Stats::default(),
             rec,
         };
         s.tell_about();
@@ -385,6 +397,7 @@ impl Server {
             self.taken += 1;
         }
         m.update();
+        self.stats.take(m);
         self.at += 1;
         if !self.watch && self.at > self.goal {
             self.rec.updates = self.at;
@@ -416,6 +429,11 @@ impl Server {
             return;
         }
         self.saved_at = Instant::now();
+        if !self.watch && self.m.as_ref().is_some_and(|m| m.world.over) {
+            // The match ended before it was saved: it has its file.
+            self.over = true;
+            self.tell_about();
+        }
         if self.started {
             (0..self.clients.len()).rev().for_each(|i| self.welcome(i));
         }
@@ -559,7 +577,7 @@ impl Server {
         let used = |k: usize| self.clients.iter().any(|c| c.seat == Some(k));
         if let Ok(mut a) = self.about.lock() {
             a.version = VERSION;
-            a.host = self.clients.iter().find(|c| c.id == 1).map_or("Server".into(), |c| c.name.clone());
+            a.host = self.clients.iter().find(|c| c.id == 1 && !c.name.is_empty()).map_or("Server".into(), |c| c.name.clone());
             a.started = self.started;
             a.seats = s.seats.len() as i32;
             a.free = if self.over {
@@ -595,6 +613,7 @@ impl Server {
                     name: String::new(),
                     key: String::new(),
                     since: Instant::now(),
+                    heard: Instant::now(),
                     left: BURST,
                     bad: 0,
                     skip: 0,
@@ -615,7 +634,10 @@ impl Server {
                 }
                 let Some(i) = self.clients.iter().position(|c| c.id == id) else { return };
                 let c = &mut self.clients[i];
-                if c.left == 0 {
+                c.heard = Instant::now();
+                if m.is_empty() {
+                    // It only says that the client still runs.
+                } else if c.left == 0 {
                     c.bad += 1;
                 } else {
                     c.left -= 1;
@@ -646,8 +668,9 @@ impl Server {
         let mut o = Out::new(tell::TALK);
         o.text(who);
         o.text(t);
-        for i in (0..self.clients.len()).rev() {
-            self.tell(i, o.0.clone());
+        // Not `tell`: many messages of one player must not send the others away.
+        for c in &self.clients {
+            drop(c.out.try_send(o.0.clone()));
         }
     }
 
@@ -665,17 +688,27 @@ impl Server {
         self.tell(i, o.0);
     }
 
-    fn hello(&mut self, i: usize, r: &mut Reader) {
+    fn hello(&mut self, mut i: usize, r: &mut Reader) {
         let (version, name, key) = (r.int(), clean(&text(r), 24), clean(&text(r), 40));
         if self.clients[i].seat.is_some() {
             return;
         }
-        let refuse = |s: &mut Server, why: &str| {
+        let refuse = |s: &mut Server, i: usize, why: &str| {
             let c = s.clients.remove(i);
             drop(c.out.try_send(message(tell::REFUSED, why)));
         };
         if version != VERSION {
-            return refuse(self, "The host plays another version of the game. Both need the same version.");
+            return refuse(self, i, "The host plays another version of the game. Both need the same version.");
+        }
+        // A connection that broke without an end holds the seat until it is given up. The player
+        // who comes back does not wait for that.
+        if self.started && !key.is_empty() {
+            let same = |c: &Client| c.id != 1 && c.seat.is_some() && c.key == key;
+            if let Some(k) = self.clients.iter().position(|c| same(c) && c.heard.elapsed() > SILENT) {
+                let c = self.clients.remove(k);
+                drop(c.out.try_send(message(tell::CLOSED, "You came back over another connection.")));
+                i -= usize::from(k < i);
+            }
         }
         let name = if name.is_empty() { "Player".to_string() } else { name };
         let used = |k: usize| self.clients.iter().any(|c| c.seat == Some(k));
@@ -689,7 +722,10 @@ impl Server {
         // In a running match the seat of a player who is away belongs to that player alone.
         let new = new.filter(|_| !self.started || self.watch || self.clients[i].id == 1);
         let Some(k) = old.or(new) else {
-            return refuse(self, if self.started && !free.is_empty() {
+            let back = !key.is_empty() && self.clients.iter().any(|c| c.seat.is_some() && c.key == key);
+            return refuse(self, i, if self.started && back {
+                "Your earlier connection is still open. Try again in a few seconds."
+            } else if self.started && !free.is_empty() {
                 "This match has started. Only a player who was in it can come back, under the same name."
             } else {
                 "There is no free seat in this match."
@@ -788,6 +824,7 @@ impl Server {
                 let to = r.int().clamp(0, self.rec.updates as i32) as u32;
                 if to < self.at {
                     self.m = Some(Match::new(&self.rec.setup));
+                    self.stats = stats::Stats::default();
                     (self.at, self.taken, self.over) = (0, 0, false);
                 }
                 self.goal = to;
@@ -893,6 +930,11 @@ impl Server {
                     0
                 };
                 o.list(&[n]);
+                o.text("");
+            }
+            // The numbers of the match for the page at its end.
+            2 => {
+                o.list(&self.stats.list(s, w.over || self.watch));
                 o.text("");
             }
             _ => return,

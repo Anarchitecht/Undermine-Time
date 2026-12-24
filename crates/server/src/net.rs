@@ -31,24 +31,20 @@ fn write(s: &mut TcpStream, m: &[u8]) -> std::io::Result<()> {
     s.write_all(&b)
 }
 
-/// The next message that is not empty.
+/// The next message. An empty one only says that the sender still runs.
 fn read(s: &mut TcpStream, longest: usize) -> std::io::Result<Vec<u8>> {
-    loop {
-        let mut n = [0; 4];
-        s.read_exact(&mut n)?;
-        let n = u32::from_le_bytes(n) as usize;
-        if n > longest {
-            return Err(Error::new(ErrorKind::InvalidData, "the message is too long"));
-        }
-        // The memory grows with the bytes that arrive, not with the length that is claimed.
-        let mut m = Vec::new();
-        if s.take(n as u64).read_to_end(&mut m)? < n {
-            return Err(ErrorKind::UnexpectedEof.into());
-        }
-        if n > 0 {
-            return Ok(m);
-        }
+    let mut n = [0; 4];
+    s.read_exact(&mut n)?;
+    let n = u32::from_le_bytes(n) as usize;
+    if n > longest {
+        return Err(Error::new(ErrorKind::InvalidData, "the message is too long"));
     }
+    // The memory grows with the bytes that arrive, not with the length that is claimed.
+    let mut m = Vec::new();
+    if s.take(n as u64).read_to_end(&mut m)? < n {
+        return Err(ErrorKind::UnexpectedEof.into());
+    }
+    Ok(m)
 }
 
 fn ready(s: &TcpStream) -> std::io::Result<()> {
@@ -109,6 +105,7 @@ pub fn connect(address: &str) -> Link {
         let mut r = s;
         loop {
             match read(&mut r, FROM_SERVER) {
+                Ok(m) if m.is_empty() => {}
                 Ok(m) => {
                     if inn.send(m).is_err() {
                         return;

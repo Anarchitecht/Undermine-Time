@@ -10,6 +10,7 @@ const Sound := preload("res://scripts/sound.gd")
 const Bits := preload("res://scripts/bits.gd")
 const Recording := preload("res://scripts/recording.gd")
 const Quality := preload("res://scripts/quality.gd")
+const Settings := preload("res://scripts/settings.gd")
 const LH := Art.LH
 
 signal ended
@@ -44,9 +45,13 @@ var hover_unit := 0
 var hover_bld := 0
 var see := 0
 var view_style := 1     # the style of level views: 1 cut, 2 the level alone, 3 all
-var last_level := -2
+var own_level := false   # the view shows the level of the selected unit
+var alarms: Array = []  # where and when the player was attacked, the newest last
+var alarm_at := -1
+var alarm_seen := 0
+var chosen_job := 0     # the selected digging order, or 0
+var watched := {}       # the last order to go somewhere: whether the units get there
 var formation := 0
-var last_alarm := Vector3.ZERO
 var rally_mark: MeshInstance3D
 var ghosts: MultiMeshInstance3D
 var marks: MultiMeshInstance3D
@@ -198,6 +203,7 @@ func _step(delta: float) -> void:
 
 func take(m: Dictionary) -> void:
 	tick = m.tick
+	var first := units.is_empty()
 	if m.whole:
 		for u: int in units:
 			units[u].node.queue_free()
@@ -214,7 +220,6 @@ func take(m: Dictionary) -> void:
 		var s: Vector2i = bridge.size()
 		cam.limit = Vector2(s.x, s.y * 0.866)
 		land.reset()
-	var first := units.is_empty()
 	for g: Array in m.gone:
 		gone(g[0], g[1])
 	for c: Array in m.changed:
@@ -225,9 +230,13 @@ func take(m: Dictionary) -> void:
 				cam.jump(units[id].to)
 				break
 	selection = selection.filter(func(i: int) -> bool: return units.has(i) and units[i].v[0] == player)
+	chosen_more = chosen_more.filter(func(i: int) -> bool: return blds.has(i))
 	if chosen != 0 and not blds.has(chosen):
 		chosen = 0
-	chosen_more = chosen_more.filter(func(i: int) -> bool: return blds.has(i))
+		chosen_more.clear()
+	if chosen_job != 0 and not table(R.It.JOB).has(chosen_job):
+		chosen_job = 0
+	watch_way()
 	card_dirty = true
 
 
@@ -464,7 +473,7 @@ func building(id: int, v: PackedInt32Array) -> void:
 		var n := MeshInstance3D.new()
 		n.material_override = Art.material()
 		add_child(n)
-		blds[id] = {v = v, node = n, key = "", tube = null}
+		blds[id] = {v = v, node = n, key = "", tube = null, tube_to = 0}
 	var b: Dictionary = blds[id]
 	b.v = v
 	var cells := v.slice(20)
@@ -490,12 +499,17 @@ func building(id: int, v: PackedInt32Array) -> void:
 	b.links = links
 	_mesh(id)
 	b.node.material_override = Art.material(solid, clampf(1.0 - float(v[6]) / maxf(1.0, v[7]), 0.0, 1.0) if v[8] == 1 else 0.0, part)
+	if b.tube != null and b.tube_to != v[16]:
+		b.tube.queue_free()
+		b.tube = null
 	if v[16] != 0 and b.tube == null and blds.has(v[16]):
 		var t := MeshInstance3D.new()
 		t.mesh = Art.thing("tube")
 		t.material_override = Art.material()
 		add_child(t)
-		b.node.tree_exited.connect(t.queue_free)
+		b.node.tree_exited.connect(func() -> void:
+			if is_instance_valid(t):
+				t.queue_free())
 		var a: Vector3 = b.node.position + Vector3(0, 0.35, 0)
 		var c: Vector3 = blds[v[16]].node.position + Vector3(0, 0.35, 0)
 		t.position = a
@@ -503,6 +517,7 @@ func building(id: int, v: PackedInt32Array) -> void:
 			t.look_at_from_position(a, c, Vector3.UP, true)
 			t.scale = Vector3(1, 1, a.distance_to(c))
 		b.tube = t
+		b.tube_to = v[16]
 
 
 func _mesh(id: int) -> void:
@@ -581,7 +596,10 @@ func event(v: PackedInt32Array, text: String) -> void:
 			if "complete" in text:
 				sound.play("done")
 		1:
-			last_alarm = place(v[1], bridge.cell(v[1])[1])
+			alarms.append({p = place(v[1], bridge.cell(v[1])[1]), t = Time.get_ticks_msec()})
+			if alarms.size() > 6:
+				alarms.pop_front()
+			alarm_at = -1
 			hud.alarm(v[1])
 			sound.play("alarm")
 		2:
@@ -748,15 +766,15 @@ func digits(delta: float) -> void:
 
 
 func _level_index(digit: int) -> int:
-	return 7 + digit if Input.is_physical_key_pressed(KEY_U) else 7 - digit
+	return 7 + digit if Settings.held(KEY_U) else 7 - digit
 
 
 func show_level(level: int) -> void:
 	# `level` runs from −7 to +7; the surface view is 99.
+	own_level = false
 	if level == 99:
 		land.show_levels(0, 0x7FFF)
 	else:
-		last_level = level
 		land.show_levels(view_style, 1 << (level + 7))
 	sound.play("click")
 
@@ -776,6 +794,25 @@ func order(what: int, p1 := 0, p2 := 0, ids: Array[int] = selection) -> void:
 		return
 	var flags := (1 if Input.is_key_pressed(KEY_SHIFT) else 0) | formation << 1
 	act(R.Op.ORDER, [what, flags, p1, p2] + ids)
+	watched = {}
+	if what in [R.Do.MOVE, R.Do.SWEEP] and flags & 1 == 0:
+		watched = {ids = ids.duplicate(), cell = p1 / 17, tick = tick}
+
+
+# Says so when units that were sent somewhere stop before they are there.
+func watch_way() -> void:
+	if watched.is_empty() or tick < watched.tick + 12:
+		return
+	var late := 0
+	for id: int in watched.ids:
+		if units.has(id) and units[id].v.size() > 19 and units[id].v[0] == player:
+			if units[id].v[19] in [1, 2]:
+				return
+			if units[id].v[19] == 0 and bridge.dist(units[id].v[6], watched.cell) > 2 + watched.ids.size() / 3:
+				late += 1
+	watched = {}
+	if late > 0:
+		hud.refuse("No way leads there for %s. Walls, water, steep ground or a low tunnel can be in the way." % ("this unit" if late == 1 else "%d units" % late))
 
 
 func ask(what: int, a: Array, then: Callable) -> void:
@@ -974,6 +1011,8 @@ func mark(p: Vector3, col: Color) -> void:
 
 func choose(ids: Array[int], add := false) -> void:
 	hud.page = "main"
+	chosen_job = 0
+	hud.inspect(0)
 	if not add:
 		selection.clear()
 	for i in ids:
@@ -988,6 +1027,8 @@ func choose(ids: Array[int], add := false) -> void:
 
 func click_at(m: Vector2, twice: bool) -> void:
 	var add := Input.is_key_pressed(KEY_SHIFT)
+	# Ctrl with a click selects the same kind too, like a double click.
+	twice = twice or Input.is_key_pressed(KEY_CTRL)
 	look_under_mouse()
 	if hover_unit != 0 and units[hover_unit].v[0] == player:
 		if twice:
@@ -1006,11 +1047,14 @@ func click_at(m: Vector2, twice: bool) -> void:
 	if not add:
 		selection.clear()
 	hud.inspect(hover_unit)
+	chosen_job = 0
 	if hover_unit != 0:
 		chosen = 0
+		chosen_more.clear()
 	elif hover_bld != 0 and blds.has(hover_bld):
 		if add and chosen != 0 and blds[hover_bld].v[0] == blds[chosen].v[0]:
-			chosen_more.append(hover_bld)
+			if hover_bld != chosen and not chosen_more.has(hover_bld):
+				chosen_more.append(hover_bld)
 		else:
 			chosen = hover_bld
 			chosen_more.clear()
@@ -1022,6 +1066,8 @@ func click_at(m: Vector2, twice: bool) -> void:
 	else:
 		chosen = 0
 		chosen_more.clear()
+		if hover.size() == 3:
+			chosen_job = _job_on(hover[0])
 	card_dirty = true
 
 
@@ -1046,25 +1092,113 @@ func box(r: Rect2) -> void:
 	if men.is_empty() and others.is_empty() and not Input.is_key_pressed(KEY_SHIFT):
 		chosen = 0
 		chosen_more.clear()
+		# A box without units selects the structures in it, all of the kind that is there most.
+		var kinds_in := {}
+		for id: int in own:
+			if blds.has(id) and not cam.is_position_behind(blds[id].node.position) and r.has_point(cam.unproject_position(blds[id].node.position)):
+				var k: int = blds[id].v[0]
+				if not kinds_in.has(k):
+					kinds_in[k] = []
+				kinds_in[k].append(id)
+		var best := []
+		for k: int in kinds_in:
+			if kinds_in[k].size() > best.size():
+				best = kinds_in[k]
+		if not best.is_empty():
+			chosen = best[0]
+			chosen_more.assign(best.slice(1))
+			sound.play("select")
 
 
-func group_key(i: int, assign: bool) -> void:
-	if assign:
-		groups[i] = {units = selection.duplicate(), bld = chosen}
-		hud.note("Group %d is set." % (i + 1))
+# Keeps the selection as a group, adds it to the group, or selects the group. A group that is
+# selected already is brought into view.
+func group_key(i: int, assign: bool, add := false) -> void:
+	if assign or add:
+		if selection.is_empty() and chosen == 0:
+			groups.erase(i)
+			hud.note("Group %d is empty again." % (i + 1))
+			return
+		var old: Dictionary = groups.get(i, {}) if add else {}
+		var us: Array = old.get("units", []).duplicate()
+		for u in selection:
+			if not us.has(u):
+				us.append(u)
+		# A unit belongs to one group.
+		for g: int in groups:
+			if g != i:
+				groups[g].units = groups[g].units.filter(func(u: int) -> bool: return not selection.has(u))
+		groups[i] = {units = us, blds = ([chosen] + chosen_more) if chosen != 0 and own.has(chosen) else old.get("blds", [])}
+		hud.note("Group %d: %s." % [i + 1, hud.many(group_units(i).size(), "unit") if not us.is_empty() else hud.many(group_blds(i).size(), "structure")])
 	elif groups.has(i):
-		var g: Dictionary = groups[i]
-		var ids: Array[int] = []
-		ids.assign((g.units as Array).filter(func(u: int) -> bool: return units.has(u)))
-		var same := ids == selection and not ids.is_empty()
-		choose(ids)
-		if ids.is_empty() and blds.has(g.bld):
-			chosen = g.bld
-			same = true
+		var ids := group_units(i)
+		var bs := group_blds(i)
+		var same := false
+		if not ids.is_empty():
+			same = ids == selection
+			choose(ids)
+		elif not bs.is_empty():
+			same = selection.is_empty() and chosen == bs[0]
+			choose([])
+			chosen = bs[0]
+			chosen_more.assign(bs.slice(1))
+			sound.play("select")
 		if same:
-			var p := where(ids[0] if not ids.is_empty() else chosen)
-			if p != Vector3.INF:
-				cam.goal = p
+			show_selected()
+	card_dirty = true
+
+
+func group_units(i: int) -> Array[int]:
+	var out: Array[int] = []
+	if groups.has(i):
+		out.assign((groups[i].units as Array).filter(func(u: int) -> bool: return units.has(u) and units[u].v[0] == player))
+	return out
+
+
+func group_blds(i: int) -> Array[int]:
+	var out: Array[int] = []
+	if groups.has(i):
+		out.assign((groups[i].blds as Array).filter(func(b: int) -> bool: return blds.has(b) and own.has(b)))
+	return out
+
+
+# Moves the view to the middle of what is selected.
+func show_selected() -> void:
+	var ids: Array = selection if not selection.is_empty() else ([chosen] if chosen != 0 else [])
+	var p := Vector3.ZERO
+	for i: int in ids:
+		p += where(i)
+	if not ids.is_empty():
+		cam.goal = p / ids.size()
+
+
+# Cuts the ground at the level of the selected unit, and goes back.
+func unit_level() -> void:
+	if own_level and land.style != 0:
+		show_level(99)
+		return
+	var f := -1
+	if not selection.is_empty():
+		f = units[selection[0]].v[7]
+	elif chosen != 0:
+		f = blds[chosen].v[3]
+	if f < 0:
+		hud.refuse("Select a unit first: this key shows the level it stands on.")
+		return
+	if not selection.is_empty():
+		cam.goal = units[selection[0]].node.position
+	show_level(clampi(f, 0, 14) - 7 if f < 15 else bridge.cell(units[selection[0]].v[6])[1] - 7)
+	own_level = true
+
+
+# Goes to the last place of an attack; pressed again soon, to the one before.
+func next_alarm() -> void:
+	if alarms.is_empty():
+		hud.note("Nobody has attacked you yet.")
+		return
+	var now := Time.get_ticks_msec()
+	alarm_at = alarm_at - 1 if alarm_at > 0 and now - alarm_seen < 4000 else alarms.size() - 1
+	alarm_seen = now
+	cam.goal = alarms[alarm_at].p
 
 
 # ---- tools (§18.9) ----
@@ -1182,7 +1316,7 @@ func draw_tool() -> void:
 			var seen := {}
 			for i in pts.size():
 				if pts[i][1] > 0 and bridge.on(pts[i][0]) == 0:
-					var gate: bool = pts[i][1] == 2 or (i == pts.size() - 1 and on and Input.is_physical_key_pressed(KEY_G))
+					var gate: bool = pts[i][1] == 2 or (i == pts.size() - 1 and on and Settings.held(KEY_G))
 					var h: int = tool.h if gate else tool.th
 					var cells: PackedInt32Array = bridge.footprint(R.K.GATE if gate else R.K.TOWER, pts[i][0], 0)
 					for c in cells:
@@ -1207,12 +1341,12 @@ func draw_tool() -> void:
 				var p := tunnel(tool.points + [[hover[0], tunnel_level()]])
 				tool.good = p.ok
 				prisms_cells(p.prisms, Color(1.0, 0.85, 0.3, 0.7) if p.ok else bad, list)
-				tool.text = "Tunnel %d wide, %d high, next point at level %d: %d prisms.%s" % [tool.w, tool.h, tunnel_level() - 7, count(p.prisms), "" if p.ok else " The slope is too steep."]
+				tool.text = "Tunnel %d wide, %d high%s, next point at level %+d: %s%s" % [tool.w, tool.h, _fits(tool.h), tunnel_level() - 7, volume_text(p.prisms), "" if p.ok else " The slope is too steep."]
 		"dig", "fill":
 			var d := volume()
 			prisms_cells(d, Color(1.0, 0.85, 0.3, 0.7) if tool.kind == "dig" else Color(0.4, 0.7, 1.0, 0.7), list)
 			var word := "deep" if tool.kind == "dig" else "high"
-			tool.text = "%d cells, %d levels %s: %d prisms. The wheel changes the levels." % [d.size(), tool.deep, word, count(d)]
+			tool.text = "%d cells, %d level%s %s: %s The wheel changes the levels." % [d.size(), tool.deep, "" if tool.deep == 1 else "s", word, volume_text(d)]
 		"charge":
 			if on:
 				var d := charge_prisms(hover[0], charge_base())
@@ -1228,6 +1362,33 @@ func draw_tool() -> void:
 	if list.size() > 1500:
 		list = list.slice(0, 1500)
 	show_cells(ghosts, list)
+
+
+# The largest unit that walks upright through a tunnel of this height (§18.2).
+func _fits(h: int) -> String:
+	return " (%s)" % ["", "for 1 soldier", "up to 3 soldiers", "for every unit", "for every unit"][clampi(h, 1, 4)]
+
+
+# How many prisms an order holds, what is known of them, and the timber that shores them (§6.2).
+func volume_text(prisms: Dictionary) -> String:
+	var n := 0
+	var kinds_of := {}
+	var timber := 0
+	for c: int in prisms:
+		var x := bridge.cell(c) as PackedInt32Array
+		for l in 15:
+			if prisms[c] >> l & 1:
+				n += 1
+				kinds_of[x[11 + l]] = kinds_of.get(x[11 + l], 0) + 1
+				if l < x[1] - 1:
+					timber += 1
+	var out := "%d prism%s" % [n, "" if n == 1 else "s"]
+	if tool.kind == "fill":
+		return out + "."
+	for k: Array in [[2, "stone"], [3, "ore"], [4, "crystal"], [7, "rubble"], [6, "unknown"]]:
+		if kinds_of.has(k[0]):
+			out += ", %d %s" % [kinds_of[k[0]], k[1]]
+	return out + ". Cost: %s." % ("%d timber" % timber if timber > 0 else "none")
 
 
 func tunnel_level() -> int:
@@ -1355,8 +1516,7 @@ func use_tool(twice: bool) -> void:
 	match tool.kind:
 		"place":
 			if not tool.good:
-				hud.note(tool.text)
-				sound.play("no")
+				hud.refuse(tool.text)
 				return
 			act(R.Op.PLACE, [tool.what, hover[0], tool.turn, tool.level, tool.h] + workers())
 			sound.play("place")
@@ -1364,7 +1524,7 @@ func use_tool(twice: bool) -> void:
 			if not keep:
 				end_tool()
 		"wall":
-			var gate := Input.is_physical_key_pressed(KEY_G)
+			var gate := Settings.held(KEY_G)
 			if tool.points.size() > 2 and hover[0] == tool.points[0][0]:
 				finish_wall(true)
 				return
@@ -1383,7 +1543,9 @@ func use_tool(twice: bool) -> void:
 		"dig", "fill":
 			if tool.points.size() == 2:
 				var d := volume()
-				if not d.is_empty():
+				if d.is_empty():
+					hud.refuse("There is nothing to %s in this volume." % tool.kind)
+				else:
 					act(R.Op.JOB, [1 if tool.kind == "fill" else 0, 1 if tool.mine else 0, -1, d.size()] + flat_prisms(d) + workers())
 					sound.play("place")
 				var deep: int = tool.deep
@@ -1395,8 +1557,7 @@ func use_tool(twice: bool) -> void:
 		"charge":
 			var d := charge_prisms(hover[0], charge_base())
 			if count(d) > tool.room:
-				hud.note("The charge holds more prisms than the spy has explosive for.")
-				sound.play("no")
+				hud.refuse("The charge holds %d prisms. The spy has explosive for %d." % [count(d), tool.room])
 				return
 			if tool.warp and not tool.has("spot"):
 				tool.spot = flat_prisms(d)
@@ -1439,7 +1600,7 @@ func finish_tunnel() -> void:
 			act(R.Op.JOB, [0, 1 if tool.mine else 0, -1, p.prisms.size()] + flat_prisms(p.prisms) + workers())
 			sound.play("place")
 		else:
-			hud.note("The tunnel climbs more than 1 level in a cell.")
+			hud.refuse("The tunnel climbs more than 1 level in a cell." if not p.ok else "There is nothing to dig on this way.")
 	end_tool()
 
 
@@ -1469,6 +1630,8 @@ func wheel(steps: int) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not started:
+		if e is InputEventKey and e.pressed and e.physical_keycode == KEY_ESCAPE:
+			hud.pause_menu()
 		return
 	if e is InputEventMouseButton:
 		button(e)
@@ -1512,7 +1675,8 @@ func button(e: InputEventMouseButton) -> void:
 			smart()
 		MOUSE_BUTTON_LEFT:
 			if e.pressed:
-				drag_from = e.position
+				# The click that uses a tool selects nothing when it is let go.
+				drag_from = e.position if tool.is_empty() else Vector2.INF
 				dragging = false
 				if not tool.is_empty():
 					look_under_mouse()
@@ -1540,7 +1704,11 @@ func button(e: InputEventMouseButton) -> void:
 
 
 func key(e: InputEventKey) -> void:
-	var k := e.physical_keycode
+	var k := Settings.canon(e.physical_keycode)
+	# Ctrl with a number sets a group, Alt with a number selects it: the numbers alone show levels.
+	if k >= KEY_1 and k <= KEY_8 and (e.ctrl_pressed or e.alt_pressed):
+		group_key(k - KEY_1, e.ctrl_pressed)
+		return
 	if k >= KEY_1 and k <= KEY_7:
 		held_digits[k - KEY_0] = 0.0
 		show_level(_level_index(k - KEY_0) - 7)
@@ -1549,7 +1717,7 @@ func key(e: InputEventKey) -> void:
 		show_level(99)
 		return
 	if k >= KEY_F1 and k <= KEY_F8:
-		group_key(k - KEY_F1, e.ctrl_pressed)
+		group_key(k - KEY_F1, e.ctrl_pressed, e.shift_pressed)
 		return
 	if not tool.is_empty():
 		match k:
@@ -1586,15 +1754,18 @@ func key(e: InputEventKey) -> void:
 		return
 	match k:
 		KEY_ESCAPE:
-			if not selection.is_empty() or chosen != 0:
+			if not selection.is_empty() or chosen != 0 or chosen_job != 0:
 				selection.clear()
 				chosen = 0
+				chosen_more.clear()
+				chosen_job = 0
 				card_dirty = true
 			else:
 				hud.pause_menu()
 		KEY_SPACE:
-			if last_alarm != Vector3.ZERO:
-				cam.goal = last_alarm
+			next_alarm()
+		KEY_8:
+			unit_level()
 		KEY_HOME:
 			go_home()
 		KEY_TAB:
@@ -1614,22 +1785,47 @@ func key(e: InputEventKey) -> void:
 			show_level(-1 if l == 99 else maxi(-7, l - 1))
 
 
+# Goes to a city center of the player; pressed again there, to the next one.
 func go_home() -> void:
+	var all := []
 	for id: int in blds:
 		if blds[id].v[0] == R.K.CENTER and blds[id].v[1] == player:
-			cam.goal = blds[id].node.position
-			return
+			all.append(blds[id].node.position)
+	if not all.is_empty():
+		var i := 0
+		for j in all.size():
+			if (all[j] as Vector3).distance_to(cam.goal) < 0.5:
+				i = (j + 1) % all.size()
+		cam.goal = all[i]
+		return
 	for id: int in units:
 		if units[id].v[0] == player:
 			cam.goal = units[id].node.position
 			return
 
 
-func idle_worker() -> void:
+func idle_workers() -> Array[int]:
+	var out: Array[int] = []
 	for id: int in units:
 		var v: PackedInt32Array = units[id].v
-		if v[0] == player and v[1] == 0 and v.size() > 19 and v[19] == 0:
-			choose([id])
-			cam.goal = units[id].node.position
-			return
-	hud.note("Every worker has work.")
+		if v[0] == player and v[1] == 0 and v.size() > 19 and v[19] == 0 and v[12] & (R.HIDDEN | R.FLIES) == 0:
+			out.append(id)
+	out.sort()
+	return out
+
+
+# Selects the next worker without work, or all of them.
+func idle_worker(all := false) -> void:
+	var ids := idle_workers()
+	if ids.is_empty():
+		hud.note("Every worker has work.")
+		return
+	if all:
+		choose(ids)
+	else:
+		var i := 0
+		if selection.size() == 1:
+			while i < ids.size() and ids[i] <= selection[0]:
+				i += 1
+		choose([ids[i % ids.size()]])
+	show_selected()
