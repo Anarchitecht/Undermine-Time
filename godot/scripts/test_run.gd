@@ -59,15 +59,18 @@ func begin(ai: int, size: int, number := 1, enemy := 2) -> void:
 		main.game.act(R.Op.AUTO, [ai])
 
 
-# The computer builds a city for the person until `done` holds, at the latest at minute 14. The
-# opponent is easy and attacks nobody before minute 15, so no match depends on luck, and the time
-# is that of the match, so a slow machine changes nothing. Then the person has the seat.
+# The computer builds a city for the person until `done` holds, at the latest at minute 20. The
+# opponent is easy: before minute 15 it attacks nobody, and until minute 20 it has too few
+# soldiers for an attack. So no match depends on luck. The time is that of the match, so a slow
+# machine changes nothing. Then the person has the seat.
 func city(number: int, done: Callable) -> void:
 	await begin(3, 80, number, 1)
 	var g: Node = main.game
 	main.bridge.pace(64)
-	while not done.call() and g.status[6] < 840 and g.status[4] == 0:
+	while not done.call() and g.status[6] < 1200 and g.status[4] == 0:
 		var now: int = g.status[6]
+		# Near the end the match runs slower, because a slow machine draws few pictures.
+		main.bridge.pace(64 if now < 1080 else 16)
 		while g.status[6] == now:
 			await get_tree().process_frame
 	main.bridge.pace(1)
@@ -313,7 +316,10 @@ func men(kind: int) -> Array[int]:
 
 # The computer builds a city for the person, then the person takes over.
 func run_play() -> void:
-	await city(2, func() -> bool: return ready_made(R.K.TIME_TOWER))
+	await city(2, func() -> bool:
+		if main.game.has(R.T.QUARRY):
+			main.game.act(R.Op.RESEARCH, [R.T.TIME_TOWER])
+		return ready_made(R.K.TIME_TOWER))
 	var g: Node = main.game
 	var h: Node = main.hud
 	check(ready_made(R.K.TIME_TOWER), "a time tower stands")
@@ -333,7 +339,7 @@ func run_play() -> void:
 	check(g.tool.get("kind", "") == "place", "the tool for a tower starts")
 	var spot := -1
 	for c: int in g.bridge.disc(home, 26):
-		if g.bridge.dist(c, home) > 5 and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0):
+		if g.bridge.dist(c, home) > 5 and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[2] == 0 and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0):
 			spot = c
 			break
 	check(spot >= 0, "a free place exists")
@@ -386,6 +392,10 @@ func run_play() -> void:
 func run_spy() -> void:
 	await city(2, func() -> bool:
 		var g: Node = main.game
+		if g.status[6] > 420:
+			# What the city gathers from now on is for the spy, and all kinds of work are on.
+			g.act(R.Op.AUTO, [0])
+			g.act(R.Op.OFF, [0])
 		for k: int in mine(R.K.COMBINING):
 			if not g.own.has(k):
 				continue
