@@ -227,7 +227,7 @@ impl<'a> Mind<'a> {
             if self.minute < AI_EASY_WAR {
                 return;
             }
-            8 + waves * 2
+            (6 + waves * 2).min(12)
         };
         if self.ai >= 3 {
             // More enemies seen lately call for a larger wave, within limits.
@@ -268,7 +268,7 @@ impl<'a> Mind<'a> {
         if self.ai >= 3 {
             towers.sort_by_key(|b| (-b.h, b.id));
         }
-        for (n, b) in towers.into_iter().take(2 + self.ai as usize).enumerate() {
+        for (n, b) in towers.into_iter().take(if self.ai >= 2 { 2 + self.ai as usize } else { 1 }).enumerate() {
             if b.garrison != 0 || b.pad {
                 continue;
             }

@@ -475,7 +475,7 @@ impl Mind<'_> {
         let (w, p) = (self.w, self.p);
         let me = &w.players[p as usize];
         let workers = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count() as i32;
-        let want = 14 + i32::from(me.ai) * 8 + if me.ai >= 2 { self.plan.workers } else { 0 };
+        let want = if me.ai >= 2 { 14 + i32::from(me.ai) * 8 + self.plan.workers } else { AI_EASY_WORKERS };
         // Soldiers who wait for a merge cost housing and do not fight: the food goes to the merge.
         let mut waiting = [0i32; 3];
         for b in w.blds.values().filter(|b| b.owner == p && b.kind == BK::Combining) {
@@ -491,6 +491,8 @@ impl Mind<'_> {
         // A type that the next units do not need waits with fewer soldiers.
         let most = |t: usize| if mix[t] == 0 { 1 } else { AI_WAITING };
         let first = if self.plan.early && me.ai >= 3 { 9 } else { 12 };
+        // Strength 1 stops at a number of soldiers that a new player can meet.
+        let mut room = if me.ai >= 2 { i32::MAX } else { easy_army(self.minute) - self.soldiers() };
         let foes = self.seen_foes(AI_RECALL);
         // Research that waits for food comes before soldiers, unless enemies are near.
         let next = me.research_queue.first().map_or(0, |t| TECHS[*t as usize].1[FOOD]);
@@ -505,12 +507,17 @@ impl Mind<'_> {
                     let t = b.kind.barracks().unwrap_or(0);
                     // Only the combining center makes units of all three types (§10.8), so every
                     // barracks feeds it, except in the first minutes of an early attack.
-                    let feed = me.ai < 2 || !(self.plan.early && self.minute < AI_SMALL);
+                    let feed = if me.ai >= 2 {
+                        !(self.plan.early && self.minute < AI_SMALL)
+                    } else {
+                        self.minute >= AI_PEACE
+                    };
                     if b.feed != feed {
                         self.say(op::FEED, alloc::vec![b.id as i32, i32::from(feed)]);
                     }
                     let full = if feed && b.tube != 0 { waiting[t] >= most(t) * centers } else { ones[t] >= most(t) * 2 };
-                    if b.queue.is_empty() && workers >= first && me.pop < me.cap && !full && me.stock[FOOD] >= save {
+                    if b.queue.is_empty() && workers >= first && me.pop < me.cap && !full && me.stock[FOOD] >= save && room > 0 {
+                        room -= 1;
                         self.say(op::PRODUCE, alloc::vec![b.id as i32, 1, 0, 0, 0, 1]);
                     }
                 }
@@ -518,13 +525,16 @@ impl Mind<'_> {
                     let h = b.held;
                     let sets = h.iter().copied().min().unwrap_or(0);
                     let sum: i32 = h.iter().sum();
-                    let n = if me.ai >= 2 && sum >= 6 && self.minute >= AI_SMALL {
+                    let n = if me.ai < 2 {
+                        // Strength 1 makes only pairs, of two types if it can.
+                        pair(h)
+                    } else if sum >= 6 && self.minute >= AI_SMALL {
                         self.answer(h, 6, &foes, false)
-                    } else if sets >= 2 && me.ai >= 2 {
+                    } else if sets >= 2 {
                         Some([2, 2, 2])
                     } else if sets >= 1 && (me.ai < 3 || self.minute < AI_SMALL) {
                         Some([1, 1, 1])
-                    } else if sum >= 4 && (me.ai < 2 || self.minute < AI_SMALL) {
+                    } else if sum >= 4 && self.minute < AI_SMALL {
                         // One type is missing: use what is there.
                         Some(core::array::from_fn(|i| h[i].min(3) as u8))
                     } else {
@@ -538,6 +548,22 @@ impl Mind<'_> {
                 _ => {}
             }
         }
+    }
+
+    /// All soldiers of the player: outside, in structures, and in training.
+    fn soldiers(&self) -> i32 {
+        let (w, p) = (self.w, self.p);
+        let men: i32 =
+            w.units.values().filter(|u| u.owner == p && u.kind == UK::Soldier).map(|u| u.soldiers()).sum();
+        let more = |b: &Building| {
+            let queue = b.queue.iter().map(|q| match q {
+                Prod::Forge(n) => n.iter().map(|x| i32::from(*x)).sum(),
+                _ => 1,
+            });
+            let men = if b.kind.barracks().is_some() || b.kind == BK::Combining { queue.sum() } else { 0 };
+            men + b.held.iter().sum::<i32>()
+        };
+        men + w.blds.values().filter(|b| b.owner == p).map(more).sum::<i32>()
     }
 
     fn research(&mut self) {
@@ -639,10 +665,11 @@ impl Mind<'_> {
         // Housing: a tower whenever the population comes near the cap.
         // Low towers house people at less cost, and are up sooner.
         let tower_h = if me.ai >= 2 && me.cap < 45 { 3 } else { 4 + i32::from(me.ai) };
-        let mut most = 60 + 40 * i32::from(me.ai);
-        if me.ai >= 2 {
-            most = most.min(AI_PEOPLE / w.players.len() as i32);
-        }
+        let most = if me.ai >= 2 {
+            (60 + 40 * i32::from(me.ai)).min(AI_PEOPLE / w.players.len() as i32)
+        } else {
+            AI_EASY_PEOPLE
+        };
         let spare = if rich { 14 } else { 4 };
         if self.has(Tech::Tower) && me.pop + spare >= me.cap && me.cap < most {
             let c = tower_cost(tower_h);
@@ -742,4 +769,30 @@ impl Mind<'_> {
             }
         }
     }
+}
+
+/// Most soldiers of strength 1 in a minute of the match.
+pub fn easy_army(minute: i32) -> i32 {
+    let t = AI_EASY_ARMY;
+    if minute < t[0].0 {
+        return 0;
+    }
+    for x in t.windows(2) {
+        let ((a, n), (b, m)) = (x[0], x[1]);
+        if minute < b {
+            return n + (m - n) * (minute - a) / (b - a);
+        }
+    }
+    t[t.len() - 1].1
+}
+
+/// Two of the soldiers that wait in a combining center, of different types if possible.
+fn pair(mut held: [i32; 3]) -> Option<[u8; 3]> {
+    let mut n = [0; 3];
+    for _ in 0..2 {
+        let t = (0..3).filter(|t| held[*t] > 0).max_by_key(|t| (n[*t] == 0, held[*t]))?;
+        held[t] -= 1;
+        n[t] += 1;
+    }
+    Some(n)
 }
