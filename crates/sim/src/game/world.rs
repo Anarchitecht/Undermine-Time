@@ -750,6 +750,8 @@ pub struct Player {
     pub won: bool,
     /// Crystals spent since the start; a rewind takes back none of them (§15.3).
     pub spent: i32,
+    /// What a computer player keeps in mind (`ai::mind`).
+    pub mind: [i32; super::ai::mind::SLOTS],
 }
 
 /// What players see and hear happen.

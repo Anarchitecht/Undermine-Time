@@ -1,0 +1,131 @@
+//! Tests of the computer players: what they know, and how they answer to losses and offers.
+use sim::game::ai::{self, mind};
+use sim::game::cmd::{Command, op};
+use sim::game::{Seat, Setup, play::*, tune::*, world::*};
+
+fn start(number: u32, ai: &[u8]) -> Match {
+    let seat = |(i, x): (usize, &u8)| Seat { name: format!("P{i}"), ai: *x, team: 0 };
+    let seats = ai.iter().enumerate().map(seat).collect();
+    Match::new(&Setup { number, w: 96, h: 96, spring: 19, speed: 10, seats })
+}
+
+fn run(m: &mut Match, seconds: i32) {
+    for _ in 0..seconds * TPS {
+        m.update();
+    }
+}
+
+fn has(w: &World, p: u8, k: BK) -> bool {
+    w.blds.values().any(|b| b.owner == p && b.kind == k && b.works())
+}
+
+/// A computer player gives the same commands when everything that its player does not see is gone.
+#[test]
+fn a_computer_player_knows_only_what_its_player_sees() {
+    for number in 1..5 {
+        let mut m = start(number, &[3, 2]);
+        for _ in 0..13 {
+            run(&mut m, 120);
+            if m.world.over {
+                break;
+            }
+            for p in 0..2u8 {
+                let mut w = m.world.clone();
+                let sees = |u: &Unit| u.owner == p || m.world.sees(p, u);
+                w.units.retain(|_, u| sees(u));
+                let vis = &m.world.players[p as usize].vis;
+                let hidden = |b: &Building| b.owner != p && b.cells.iter().all(|c| vis[*c as usize] == 0);
+                w.blds.retain(|_, b| !hidden(b));
+                let foe = &mut w.players[1 - p as usize];
+                (foe.stock, foe.tech, foe.pop) = ([0; 5], 0, 0);
+                assert_eq!(ai::think(&m.world, p), ai::think(&w, p), "map {number}, player {p}");
+            }
+        }
+    }
+}
+
+/// §15.4: a computer player that loses its last city center goes back to a time before the attack
+/// and keeps its army at home after it.
+#[test]
+fn a_lost_city_is_rewound() {
+    let mut m = start(1, &[3, 1]);
+    for _ in 0..30 {
+        run(&mut m, 60);
+        if has(&m.world, 0, BK::TimeTower) && m.world.players[0].stock[CRYSTALS] >= 120 {
+            break;
+        }
+    }
+    let centers: Vec<u32> =
+        m.world.blds.values().filter(|b| b.owner == 0 && b.kind == BK::Center).map(|b| b.id).collect();
+    assert!(!centers.is_empty() && has(&m.world, 0, BK::TimeTower));
+    centers.iter().for_each(|b| m.world.destroy(*b));
+    let lost = m.world.tick;
+    run(&mut m, 3);
+    let to = m.replay.as_ref().expect("a rewind starts").to;
+    assert!(to < lost);
+    while m.replay.is_some() {
+        m.update();
+    }
+    m.update();
+    assert!(centers.iter().all(|b| m.world.blds.contains_key(b)));
+    let x = &m.world.players[0];
+    assert_eq!(x.mind[mind::REWINDS], 1);
+    assert!(x.mind[mind::GUARD] > m.world.tick as i32);
+}
+
+/// §8.8: a computer player accepts a good trade and refuses a bad one.
+#[test]
+fn offers_are_weighed() {
+    let mut m = start(1, &[2, 2]);
+    for _ in 0..30 {
+        run(&mut m, 60);
+        if has(&m.world, 0, BK::Market) && has(&m.world, 1, BK::Market) {
+            break;
+        }
+    }
+    m.world.players[1].ai = 0;
+    for x in &mut m.world.players {
+        x.stock = [400; 5];
+    }
+    let mut offer = |give: i32, ask: i32| {
+        let mut a = vec![0; 11];
+        (a[1], a[8]) = (give, ask);
+        m.push(1, Command { op: op::OFFER, a, ..Command::default() });
+        run(&mut m, 2);
+        assert!(m.world.offers.is_empty(), "the offer is answered");
+        m.world.deals.len()
+    };
+    assert_eq!(offer(20, 200), 0);
+    assert_eq!(offer(200, 60), 1);
+}
+
+/// Card HX31-COOP: a computer player becomes the ally of one player that asks, while enough
+/// enemies are left, and of no second one.
+#[test]
+fn a_computer_player_takes_one_ally() {
+    let mut m = start(1, &[2, 0, 0, 1]);
+    for p in [1, 2] {
+        m.push(p, Command { op: op::STANCE, a: vec![0, 2], ..Command::default() });
+        run(&mut m, 90);
+    }
+    assert_eq!(m.world.level(0, 1), 2);
+    assert_eq!(m.world.level(0, 2), 0);
+}
+
+/// §5.8: computer players close a ring of walls with gates around their city.
+#[test]
+fn walls_enclose_the_city() {
+    let ring = (1..6).any(|number| {
+        let mut m = start(number, &[3, 1]);
+        for _ in 0..30 {
+            run(&mut m, 60);
+            let zone = m.world.zone.iter().filter(|z| **z == 0).count();
+            // The zone of a city without walls reaches 5 cells: 91 cells for each anchor.
+            if zone > 400 && has(&m.world, 0, BK::Gate) {
+                return true;
+            }
+        }
+        false
+    });
+    assert!(ring);
+}

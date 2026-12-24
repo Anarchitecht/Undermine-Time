@@ -60,6 +60,8 @@ pub mod op {
     pub const FEED: u8 = 39;
     /// The computer plays the seat (strength 1 to 3), or the person does again (0).
     pub const AUTO: u8 = 40;
+    /// A computer player keeps a number in mind: slot and value.
+    pub const MIND: u8 = 41;
 }
 
 /// The orders of the act `ORDER`.
@@ -685,6 +687,12 @@ impl World {
                 }
             }
             op::AUTO => self.players[p as usize].ai = a(0).clamp(0, 3) as u8,
+            op::MIND => {
+                let x = &mut self.players[p as usize];
+                if x.ai > 0 && let Some(m) = x.mind.get_mut(a(0).max(0) as usize) {
+                    *m = a(1);
+                }
+            }
             op::FEED => {
                 if let Some(b) = self.blds.get_mut(&(a(0) as u32)).filter(|b| b.owner == p) {
                     b.feed = a(1) == 1;
