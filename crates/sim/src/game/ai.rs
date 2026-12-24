@@ -170,7 +170,7 @@ impl Mind<'_> {
         if me.ai == 1 && !(w.tick / TPS as u32).is_multiple_of(AI_SLOW) {
             return;
         }
-        if me.ai >= 2 && self.rewind() {
+        if me.ai >= 2 && self.rewind() || self.give_up() {
             return;
         }
         let home = w
@@ -486,6 +486,7 @@ impl Mind<'_> {
         for u in w.units.values().filter(|u| u.owner == p && u.kind == UK::Soldier && u.soldiers() == 1) {
             (0..3).for_each(|i| ones[i] += i32::from(u.n[i]));
         }
+        let centers = self.count(BK::Combining).max(1) as i32;
         let mix = self.wanted();
         // A type that the next units do not need waits with fewer soldiers.
         let most = |t: usize| if mix[t] == 0 { 1 } else { AI_WAITING };
@@ -498,14 +499,13 @@ impl Mind<'_> {
                 }
                 BK::MeleeB | BK::MagicB | BK::RangedB => {
                     let t = b.kind.barracks().unwrap_or(0);
-                    // The first barracks of each type feeds the combining center. The others send
-                    // their soldiers out: one center alone merges too slowly for a rich city.
-                    let main = w.blds.values().filter(|x| x.owner == p && x.kind == b.kind).map(|x| x.id).min();
-                    let feed = me.ai < 2 || main == Some(b.id) && !(self.plan.early && self.minute < AI_SMALL);
+                    // Only the combining center makes units of all three types (§10.8), so every
+                    // barracks feeds it, except in the first minutes of an early attack.
+                    let feed = me.ai < 2 || !(self.plan.early && self.minute < AI_SMALL);
                     if b.feed != feed {
                         self.say(op::FEED, alloc::vec![b.id as i32, i32::from(feed)]);
                     }
-                    let full = if feed { waiting[t] >= most(t) } else { ones[t] >= most(t) * 2 };
+                    let full = if feed && b.tube != 0 { waiting[t] >= most(t) * centers } else { ones[t] >= most(t) * 2 };
                     if b.queue.is_empty() && workers >= first && me.pop < me.cap && !full {
                         self.say(op::PRODUCE, alloc::vec![b.id as i32, 1, 0, 0, 0, 1]);
                     }
@@ -515,7 +515,7 @@ impl Mind<'_> {
                     let sets = h.iter().copied().min().unwrap_or(0);
                     let sum: i32 = h.iter().sum();
                     let n = if me.ai >= 2 && sum >= 6 && self.minute >= AI_SMALL {
-                        self.answer(h, 6, &foes)
+                        self.answer(h, 6, &foes, false)
                     } else if sets >= 2 && me.ai >= 2 {
                         Some([2, 2, 2])
                     } else if sets >= 1 && (me.ai < 3 || self.minute < AI_SMALL) {
@@ -672,13 +672,17 @@ impl Mind<'_> {
         }
         if rich {
             let n = me.ai as usize + 1;
+            // One combining center forges 6 soldiers a minute; a rich city needs more of them, each
+            // with its own barracks.
+            plan.push((BK::Combining, me.ai as usize));
             plan.extend([(BK::MeleeB, n), (BK::MagicB, n), (BK::RangedB, n), (BK::Granary, 4)]);
         }
         // The combining center becomes a university, which trains spies (§12).
         let ready = self.count(BK::MagicB) > 0 && self.count(BK::RangedB) > 0 && self.count(BK::Market) > 0;
         if me.ai >= 2
             && ready
-            && let Some(b) = self.done(BK::Combining).filter(|b| !b.uni && b.up == 0)
+            && !w.blds.values().any(|b| b.owner == p && (b.uni || b.kind == BK::Combining && b.up != 0))
+            && let Some(b) = self.done(BK::Combining)
         {
             let id = b.id as i32;
             if self.afford(&BK::University.data().0, 0) {
@@ -695,7 +699,16 @@ impl Mind<'_> {
             }
             if self.afford(&k.data().0, 0) {
                 let near = match k.barracks() {
-                    Some(_) => self.done(BK::Combining).map_or(at, |b| b.cell),
+                    // Beside the combining center that the fewest barracks feed.
+                    Some(_) => w
+                        .blds
+                        .values()
+                        .filter(|b| b.owner == p && b.kind == BK::Combining && b.done)
+                        .min_by_key(|c| {
+                            let near = |b: &&Building| b.kind == k && w.grid.dist(b.cell, c.cell) <= TUBE_MAX;
+                            (w.blds.values().filter(near).count(), c.id)
+                        })
+                        .map_or(at, |b| b.cell),
                     None => at,
                 };
                 let hi = if k.barracks().is_some() { TUBE_MAX } else { 14 };

@@ -24,7 +24,7 @@ impl Mind<'_> {
         if armed + 1 < me.ai as usize
             && mine.len() < me.ai as usize + 1
             && me.pop < me.cap
-            && let Some(b) = self.done(BK::Combining).filter(|b| b.uni && b.up == 0)
+            && let Some(b) = w.blds.values().find(|b| b.owner == p && b.uni && b.works() && b.up == 0)
             && !b.queue.iter().any(|q| matches!(q, Prod::Spy(_)))
         {
             self.out.push(cmd(op::PRODUCE, alloc::vec![b.id as i32, 2, 1, 0, 0, 1]));

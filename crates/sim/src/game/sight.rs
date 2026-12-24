@@ -9,55 +9,118 @@ use alloc::vec::Vec;
 /// The bit of the surface in a cell's sight.
 const TOP: u16 = 1 << 15;
 
-impl World {
-    /// The height that blocks sight on a cell.
-    fn skyline(&self, c: u32) -> i32 {
-        self.on(c).filter(|b| b.done && !b.under()).map_or_else(|| self.map.get(c).top(), Building::top)
-    }
+/// A step of a line of sight as an axial offset from the observer. A position between two cells
+/// is rounded toward zero, which depends on the sign of each coordinate: bit 0 of the index is
+/// set for a negative first coordinate, bit 1 for a negative second one.
+pub type Ray = [(i8, i8); 4];
 
-    fn look(&self, vis: &mut [u16], c: u32, eye: i32, r0: i32, low: i32, tall: &[i32]) {
-        let z = eye - 1;
-        vis[c as usize] |= TOP;
-        let far = r0 + (z - low).max(0);
-        let mut rim = Vec::new();
-        // The rays go to the rim of a disc that may reach past the map's edge.
-        let (q0, s0) = self.grid.axial(c);
-        const V: [(i32, i32); 6] = [(1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1)];
-        let (mut q, mut s) = (q0 + far, s0);
-        for k in 0..6 {
-            let d = V[(k + 2) % 6];
-            for _ in 0..far {
-                rim.push((q, s));
-                q += d.0;
-                s += d.1;
+/// The lines of length `far` to every cell of the rim, one after another, clockwise from east.
+fn rays(far: i32) -> Vec<Ray> {
+    const V: [(i32, i32); 6] = [(1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1)];
+    let mut out = Vec::with_capacity((6 * far * far) as usize);
+    let (mut q, mut s) = (far, 0);
+    for k in 0..6 {
+        let d = V[(k + 2) % 6];
+        for _ in 0..far {
+            for i in 1..=far {
+                out.push(core::array::from_fn(|sign| {
+                    let f = |v: i32, neg: bool| {
+                        let v = i64::from(v) * i64::from(i) * 1024;
+                        let n = i64::from(far);
+                        (if neg { -(-v).div_euclid(n) } else { v.div_euclid(n) }) as i32
+                    };
+                    let (x, y) = (f(q, sign & 1 != 0) + 1, f(s, sign & 2 != 0) + 2);
+                    let w = -x - y;
+                    let rd = |v: i32| (v + 512).div_euclid(1024);
+                    let (mut rx, mut ry, rw) = (rd(x), rd(y), rd(w));
+                    let (ex, ey, ew) = ((rx * 1024 - x).abs(), (ry * 1024 - y).abs(), (rw * 1024 - w).abs());
+                    if ex > ey && ex > ew {
+                        rx = -ry - rw;
+                    } else if ey >= ew {
+                        ry = -rx - rw;
+                    }
+                    (rx as i8, ry as i8)
+                }));
+            }
+            q += d.0;
+            s += d.1;
+        }
+    }
+    out
+}
+
+impl World {
+    /// Brings the heights of the ground in the working memory up to date, and gives the height
+    /// that blocks sight on each cell.
+    fn skyline(&self, s: &mut Scratch) -> Vec<u8> {
+        let n = self.grid.len();
+        if s.tops.len() != n || s.tops_age.is_empty() {
+            s.tops = alloc::vec![0; n];
+            s.tops_age = alloc::vec![0; n.div_ceil(64)];
+        }
+        for ((to, age), (now, part)) in s.tops.chunks_mut(64).zip(&mut s.tops_age).zip(self.map.parts()) {
+            if *age != now {
+                *age = now;
+                for (t, x) in to.iter_mut().zip(part) {
+                    *t = x.top() as u8;
+                }
             }
         }
-        for (q, s) in rim {
+        let mut tall = s.tops.clone();
+        for b in self.blds.values().filter(|b| b.done && !b.under()) {
+            for c in b.cells.iter().filter(|c| self.map.get(**c).bld == b.id) {
+                tall[*c as usize] = b.top().clamp(0, 255) as u8;
+            }
+        }
+        tall
+    }
+
+    /// Marks what an observer sees. With `only`, it sees nothing outside the zone of that player
+    /// and nothing farther than `r0`.
+    #[allow(clippy::too_many_arguments)]
+    fn look(&self, s: &mut Scratch, vis: &mut [u16], c: u32, eye: i32, r0: i32, low: i32, tall: &[u8], only: Option<u8>) {
+        let z = eye - 1;
+        vis[c as usize] |= TOP;
+        let far = (r0 + (z - low).max(0)).min(120);
+        if far <= 0 {
+            return;
+        }
+        if s.rays.len() <= far as usize {
+            s.rays.resize(far as usize + 1, Vec::new());
+        }
+        if s.rays[far as usize].is_empty() {
+            s.rays[far as usize] = rays(far);
+        }
+        let (q0, s0) = self.grid.axial(c);
+        // Far from the zero lines every step has the signs of the observer.
+        let near = q0.abs() < far || s0 < far;
+        let sign = usize::from(q0 < 0) | usize::from(s0 < 0) << 1;
+        let (w, h) = (self.grid.w, self.grid.h);
+        let steps = if only.is_some() { r0.min(far) } else { far };
+        for ray in s.rays[far as usize].chunks_exact(far as usize) {
             // Highest slope so far as a fraction.
             let (mut hn, mut hd) = (-1000i32, 1i32);
-            for i in 1..=far {
-                let f = |a: i32, b: i32| {
-                    let v = i64::from(a) * i64::from(far) * 1024 + i64::from(b - a) * i64::from(i) * 1024;
-                    (v / i64::from(far)) as i32
+            let end = ray[far as usize - 1][0];
+            for i in 1..=steps {
+                let k = if near {
+                    usize::from(q0 * far + i32::from(end.0) * i < 0) | usize::from(s0 * far + i32::from(end.1) * i < 0) << 1
+                } else {
+                    sign
                 };
-                let (x, y) = (f(q0, q) + 1, f(s0, s) + 2);
-                let w = -x - y;
-                let rd = |v: i32| (v + 512).div_euclid(1024);
-                let (mut rx, mut ry, rw) = (rd(x), rd(y), rd(w));
-                let (ex, ey, ew) = ((rx * 1024 - x).abs(), (ry * 1024 - y).abs(), (rw * 1024 - w).abs());
-                if ex > ey && ex > ew {
-                    rx = -ry - rw;
-                } else if ey >= ew {
-                    ry = -rx - rw;
+                let d = ray[i as usize - 1][k];
+                let (q, y) = (q0 + i32::from(d.0), s0 + i32::from(d.1));
+                let x = q + (y - (y & 1)) / 2;
+                if x < 0 || y < 0 || x >= w || y >= h {
+                    break;
                 }
-                let Some(c) = self.grid.of_axial(rx, ry) else { break };
-                let g = self.map.get(c).top();
-                let t = tall[c as usize];
-                if i <= r0 + (z - g).max(0) && (t - eye) * hd >= hn * i {
-                    vis[c as usize] |= TOP;
+                let c = (y * w + x) as usize;
+                let g = i32::from(s.tops[c]);
+                let t = i32::from(tall[c]) - eye;
+                if i <= r0 + (z - g).max(0) && t * hd >= hn * i && only.is_none_or(|p| self.zone[c] == p) {
+                    vis[c] |= TOP;
                 }
-                if (t - eye) * hd > hn * i {
-                    (hn, hd) = (t - eye, i);
+                if t * hd > hn * i {
+                    (hn, hd) = (t, i);
                 }
                 // Nothing beyond can be seen over a rise of 8 levels beside the observer.
                 if hn > 15 * hd {
@@ -103,8 +166,8 @@ impl World {
     /// Computes what one player sees, and what it remembers from then on.
     pub fn sight(&mut self, s: &mut Scratch, p: u8) {
         let n = self.grid.len();
-        let tall: Vec<i32> = (0..n as u32).map(|c| self.skyline(c)).collect();
-        let low = (0..n as u32).map(|c| self.map.get(c).top()).min().unwrap_or(0);
+        let tall = self.skyline(s);
+        let low = i32::from(s.tops.iter().copied().min().unwrap_or(0));
         let mut vis = alloc::vec![0u16; n];
         if self.over {
             vis.fill(u16::MAX);
@@ -149,17 +212,11 @@ impl World {
             } else if b.kind != BK::Gate
                 && self.zone[b.cell as usize] == b.owner {
                     // An empty building sees only cells of its zone.
-                    let mut one = alloc::vec![0u16; n];
-                    self.look(&mut one, b.cell, b.base + 2, 5, b.base, &tall);
-                    for c in self.grid.disc(b.cell, 5) {
-                        if self.zone[c as usize] == b.owner {
-                            vis[c as usize] |= one[c as usize];
-                        }
-                    }
+                    self.look(s, &mut vis, b.cell, b.base + 2, 5, b.base, &tall, Some(b.owner));
                 }
         }
         for ((c, e), r) in eyes {
-            self.look(&mut vis, c, e, r, low, &tall);
+            self.look(s, &mut vis, c, e, r, low, &tall, None);
         }
         for ((c, f), r) in deep {
             self.look_under(&mut vis, c, f, r);
@@ -197,10 +254,10 @@ impl World {
                 continue;
             }
             if v & TOP != 0 {
-                let t = self.map.get(c).top();
+                let t = i32::from(s.tops[c as usize]);
                 know[c as usize] |= TOP | high(t - 1);
                 for q in self.grid.nbs(c) {
-                    let u = self.map.get(q).top();
+                    let u = i32::from(s.tops[q as usize]);
                     if u > t {
                         // The side of a rise shows its materials.
                         know[q as usize] |= high(t) & !high(u);
@@ -303,4 +360,53 @@ impl World {
 /// Bits from a level index up to the highest prism.
 fn high(l: i32) -> u16 {
     if l >= LEVELS as i32 { 0 } else { (0x7FFF_u16 >> l.max(0)) << l.max(0) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::grid::Grid;
+
+    /// The table of the lines gives the same cells as the interpolation between the observer and
+    /// the rim, for observers near the zero lines and far from them.
+    #[test]
+    fn the_table_gives_the_cells_of_the_lines() {
+        let g = Grid { w: 60, h: 50 };
+        for far in 1..=14 {
+            let table = rays(far);
+            let mut rim = Vec::new();
+            const V: [(i32, i32); 6] = [(1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1)];
+            let (mut q, mut s) = (far, 0);
+            for k in 0..6 {
+                for _ in 0..far {
+                    rim.push((q, s));
+                    q += V[(k + 2) % 6].0;
+                    s += V[(k + 2) % 6].1;
+                }
+            }
+            for c in (0..g.len() as u32).step_by(7) {
+                let (q0, s0) = g.axial(c);
+                for (n, (dq, ds)) in rim.iter().enumerate() {
+                    for i in 1..=far {
+                        let f = |a: i32, d: i32| {
+                            ((i64::from(a) * i64::from(far) + i64::from(d) * i64::from(i)) * 1024 / i64::from(far)) as i32
+                        };
+                        let (x, y) = (f(q0, *dq) + 1, f(s0, *ds) + 2);
+                        let w = -x - y;
+                        let rd = |v: i32| (v + 512).div_euclid(1024);
+                        let (mut rx, mut ry, rw) = (rd(x), rd(y), rd(w));
+                        let (ex, ey, ew) = ((rx * 1024 - x).abs(), (ry * 1024 - y).abs(), (rw * 1024 - w).abs());
+                        if ex > ey && ex > ew {
+                            rx = -ry - rw;
+                        } else if ey >= ew {
+                            ry = -rx - rw;
+                        }
+                        let sign = usize::from(q0 * far + dq * i < 0) | usize::from(s0 * far + ds * i < 0) << 1;
+                        let d = table[n * far as usize + i as usize - 1][sign];
+                        assert_eq!((q0 + i32::from(d.0), s0 + i32::from(d.1)), (rx, ry));
+                    }
+                }
+            }
+        }
+    }
 }

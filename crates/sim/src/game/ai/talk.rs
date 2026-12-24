@@ -33,6 +33,33 @@ impl Mind<'_> {
         true
     }
 
+    /// Surrenders when nothing can bring the city back, so that nobody has to look for its last
+    /// units: no worker and nothing that makes one, or no city center for some time and no army.
+    pub(super) fn give_up(&mut self) -> bool {
+        let (w, p) = (self.w, self.p);
+        let me = &w.players[p as usize];
+        if !me.landed {
+            return false;
+        }
+        let hands = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count();
+        let men: i32 = w.units.values().filter(|u| u.owner == p && u.kind == UK::Soldier).map(|u| u.soldiers()).sum();
+        let center = w.blds.values().any(|b| b.owner == p && b.kind == BK::Center && b.done);
+        // Training a worker takes food, and room among the people.
+        let train = center && (me.stock[FOOD] >= WORKER_FOOD || me.stock[TIMBER] + me.stock[ROCK] >= 200 && self.done(BK::Market).is_some());
+        let waits = me.countdown >= 0 && me.countdown < (COUNTDOWN - AI_HOPE * TPS) * 10;
+        let builds = hands > 0 && self.count(BK::Center) > 0;
+        let end = hands == 0 && !train && men < 12 || waits && !builds && self.minute >= 8 && men < 6;
+        if end {
+            self.out.push(Command {
+                op: op::CHAT,
+                a: alloc::vec![-1],
+                text: "My city is lost. I surrender: well played.".into(),
+            });
+            self.say(op::SURRENDER, Vec::new());
+        }
+        end
+    }
+
     /// The worth of goods at the prices of the nonplayer market, in thousandths; a crystal counts
     /// as much as 3 units of metal.
     fn worth(&self, g: &[i32; 5]) -> i64 {

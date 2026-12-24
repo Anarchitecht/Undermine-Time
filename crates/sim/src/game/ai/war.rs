@@ -72,7 +72,14 @@ impl<'a> Mind<'a> {
 
     /// The best unit of `size` soldiers out of those at hand against the expected enemies
     /// (§10.2). Complete sets count more, because only they harm structures in full (§5.7).
-    pub(super) fn answer(&self, have: [i32; 3], size: i32, foes: &[([u8; 3], i32)]) -> Option<[u8; 3]> {
+    /// `field` leaves out units of all three types, which only the combining center makes (§10.8).
+    pub(super) fn answer(
+        &self,
+        have: [i32; 3],
+        size: i32,
+        foes: &[([u8; 3], i32)],
+        field: bool,
+    ) -> Option<[u8; 3]> {
         let mut best: Option<(i32, [u8; 3])> = None;
         for a in 0..=size.min(have[0]) {
             for b in 0..=(size - a).min(have[1]) {
@@ -82,6 +89,9 @@ impl<'a> Mind<'a> {
                 }
                 let n = [a as u8, b as u8, c as u8];
                 let sets = a.min(b).min(c);
+                if field && sets > 0 {
+                    continue;
+                }
                 let (mut sum, mut k) = (0, 0);
                 for (f, m) in foes {
                     let fs: i32 = f.iter().map(|x| i32::from(*x)).sum();
@@ -104,7 +114,7 @@ impl<'a> Mind<'a> {
         if self.ai < 2 {
             return [2; 3];
         }
-        self.answer([6; 3], 6, &self.seen_foes(AI_RECALL)).map_or([2; 3], |n| n.map(i32::from))
+        self.answer([6; 3], 6, &self.seen_foes(AI_RECALL), false).map_or([2; 3], |n| n.map(i32::from))
     }
 
     /// A free cell beside the middle of the city.
@@ -194,7 +204,8 @@ impl<'a> Mind<'a> {
         let lost = !me.seen.values().any(|b| w.enemies(p, b.owner) && b.kind != BK::Wall);
         if lost && self.minute >= 15 {
             let n = w.grid.len() as u32;
-            for u in &free {
+            // Strength 1 sends only one unit to look.
+            for u in free.iter().take(if self.ai == 1 { 1 } else { free.len() }) {
                 let c = (w.tick / 20 * 31 + u.id * 7919) % n;
                 if !w.grid.is_edge(c) {
                     self.order(order::SWEEP, w.surface(c) as i32, 0, &[*u]);
@@ -204,7 +215,7 @@ impl<'a> Mind<'a> {
         }
         let home: Vec<&Unit> = free.into_iter().filter(|u| dist(u.cell, at) <= HOME).collect();
         let power: i32 = home.iter().map(|u| u.soldiers()).sum();
-        if self.ai >= 2 && self.raid(at, &home, power) {
+        if self.ai >= 2 && self.raid(at, &home, power) || self.ai == 1 && self.visit(&home) {
             return;
         }
         // A wave grows with the length of the match and with the enemies seen.
@@ -212,7 +223,11 @@ impl<'a> Mind<'a> {
         let mut need = if self.ai >= 2 {
             (self.plan.first + waves * 4).max(self.minute).min(AI_WAVE * i32::from(self.ai) / 2)
         } else {
-            (8 + self.minute).min(AI_WAVE)
+            // Strength 1 attacks in earnest late, and with few.
+            if self.minute < AI_EASY_WAR {
+                return;
+            }
+            8 + waves * 2
         };
         if self.ai >= 3 {
             // More enemies seen lately call for a larger wave, within limits.
@@ -349,7 +364,7 @@ impl<'a> Mind<'a> {
             let mut group: Vec<&Unit> = Vec::new();
             let size = if sum >= 6 { 6 } else { 3 };
             if sum >= 6 || sum >= 3 && self.minute < AI_SMALL {
-                let Some(mut left) = self.answer(have, size, &foes) else { continue };
+                let Some(mut left) = self.answer(have, size, &foes, true) else { continue };
                 for u in here.iter().filter(|u| u.soldiers() == 1) {
                     if let Some(t) = (0..3).find(|t| u.n[*t] > 0)
                         && left[t] > 0
@@ -360,10 +375,12 @@ impl<'a> Mind<'a> {
                 }
             } else {
                 here.sort_by_key(|u| (-u.soldiers(), u.id));
-                let mut k = 0;
+                let (mut k, mut sum3) = (0, [0u8; 3]);
                 for u in here {
-                    if k + u.soldiers() <= 6 {
+                    let n: [u8; 3] = core::array::from_fn(|t| sum3[t] + u.n[t]);
+                    if k + u.soldiers() <= 6 && n.contains(&0) {
                         k += u.soldiers();
+                        sum3 = n;
                         group.push(u);
                     }
                 }
@@ -376,7 +393,7 @@ impl<'a> Mind<'a> {
                 continue;
             }
             let k: i32 = group.iter().map(|u| u.soldiers()).sum();
-            if !self.afford(&[k * MERGE_COST, k * MERGE_COST + BRUTE_TIMBER, 0, k * MERGE_COST], 0) {
+            if !self.afford(&[k * MERGE_COST, k * MERGE_COST, 0, k * MERGE_COST], 0) {
                 break;
             }
             self.say(op::MERGE, group.iter().map(|u| u.id as i32).collect());
@@ -436,6 +453,47 @@ impl<'a> Mind<'a> {
         }
         self.order(order::SWEEP, w.surface(b.cell) as i32, 0, &party);
         self.keep(mind::RAID, w.tick as i32);
+        true
+    }
+
+    /// The raids of strength 1: it names the time beforehand and sends a few soldiers, so that a
+    /// new player learns to defend.
+    fn visit(&mut self, home: &[&'a Unit]) -> bool {
+        let (w, p) = (self.w, self.p);
+        let last = self.kept(mind::RAID);
+        let now = w.tick as i32;
+        let goal = w.players[p as usize]
+            .seen
+            .values()
+            .filter(|b| w.enemies(p, b.owner) && b.kind != BK::Wall)
+            .min_by_key(|b| (!matches!(b.kind, BK::Granary | BK::Mill | BK::Quarry | BK::Mine), b.cell));
+        let Some(b) = goal else { return false };
+        // A negative number: the raid is announced and starts at that tick.
+        if last >= 0 {
+            if self.since(mind::RAID, AI_VISIT) && !home.is_empty() {
+                self.keep(mind::RAID, -(now + AI_NOTICE * TPS));
+                self.out.push(Command {
+                    op: op::CHAT,
+                    a: alloc::vec![i32::from(b.owner)],
+                    text: "My soldiers visit you in one minute. Are your towers manned?".into(),
+                });
+            }
+            return false;
+        }
+        if now < -last {
+            return false;
+        }
+        let mut k = 0;
+        let party: Vec<&Unit> = home
+            .iter()
+            .copied()
+            .take_while(|u| {
+                k += u.soldiers();
+                k <= 3 || k == u.soldiers()
+            })
+            .collect();
+        self.order(order::SWEEP, w.surface(b.cell) as i32, 0, &party);
+        self.keep(mind::RAID, now);
         true
     }
 
@@ -522,12 +580,12 @@ mod tests {
         for t in 0..3 {
             let mut foe = [0; 3];
             foe[t] = 3;
-            let n = m.answer([6; 3], 6, &[(foe, 4)]).unwrap();
+            let n = m.answer([6; 3], 6, &[(foe, 4)], false).unwrap();
             // The types are melee, magic, ranged: each is beaten by the one two places on.
             assert_eq!(most(n), (t + 2) % 3, "{n:?} against {foe:?}");
         }
-        assert_eq!(m.answer([6; 3], 6, &[]), Some([2; 3]));
-        assert_eq!(m.answer([6; 3], 6, &[([2; 3], 3)]), Some([2; 3]));
-        assert_eq!(m.answer([1, 0, 0], 3, &[]), None);
+        assert_eq!(m.answer([6; 3], 6, &[], false), Some([2; 3]));
+        assert_eq!(m.answer([6; 3], 6, &[([2; 3], 3)], false), Some([2; 3]));
+        assert_eq!(m.answer([1, 0, 0], 3, &[], false), None);
     }
 }

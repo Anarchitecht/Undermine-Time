@@ -58,6 +58,10 @@ pub const SPY_T: i32 = 40 * TPS;
 pub const MERGE_COST: i32 = 10;
 pub const BRUTE_TIMBER: i32 = 30;
 pub const FORGE_T: i32 = 10 * TPS;
+/// Merging in the field takes this many times the forging time, and splitting a quarter of the
+/// merging time (§10.8).
+pub const FIELD_MERGE: i32 = 2;
+pub const SPLIT_DIV: i32 = 4;
 pub const QUEUE_MAX: usize = 10;
 
 // ---- work (§6.2, open) ----
@@ -172,6 +176,13 @@ pub const COMBO: [i32; 4] = [1000, 1000, 2718, 7389];
 /// Strength 1 decides every so many seconds and does not attack before this minute.
 pub const AI_SLOW: u32 = 4;
 pub const AI_PEACE: i32 = 15;
+/// Strength 1 sends three soldiers at a time, so many seconds apart, and says so before; its waves
+/// start at this minute.
+pub const AI_VISIT: i32 = 240;
+pub const AI_NOTICE: i32 = 60;
+pub const AI_EASY_WAR: i32 = 28;
+/// A computer player without a city center surrenders after this many seconds without an army.
+pub const AI_HOPE: i32 = 120;
 /// A wave holds at most this many soldiers before it goes; strength 3 adds one each 3 minutes.
 pub const AI_WAVE: i32 = 24;
 /// Soldiers of one type who wait for a merge before the barracks of a computer player pause.

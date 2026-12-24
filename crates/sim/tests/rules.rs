@@ -1,0 +1,533 @@
+//! Tests of single rules of the GDD, sections 4 to 10, on a flat map without anything on it.
+use sim::game::cmd::{Command, op, order};
+use sim::game::{Seat, Setup, play::*, tune::*, world::*};
+
+/// The floor on the ground of the flat map.
+const G: u8 = 8;
+
+/// A flat map for two players at war. Player 0 has a city center far away in a corner.
+fn arena() -> Match {
+    let seats = (0..2).map(|i| Seat { name: format!("P{i}"), ai: 0, team: 0 }).collect();
+    let mut m = Match::new(&Setup { number: 1, w: 64, h: 64, spring: 1, speed: 10, seats });
+    let w = &mut m.world;
+    for c in 0..w.grid.len() as u32 {
+        *w.map.at(c) = Column::ground(i32::from(G));
+    }
+    w.units.clear();
+    w.springs.clear();
+    w.lodes.clear();
+    for p in 0..2u8 {
+        let c = if p == 0 { at(w, 5, 5) } else { at(w, 58, 58) };
+        w.players[p as usize].landed = true;
+        w.players[p as usize].tech = (1 << 40) - 1;
+        for q in 0..w.grid.len() as u32 {
+            let column = *w.map.get(q);
+            *w.players[p as usize].mem.at(q) = Memory { column, known: u16::MAX };
+        }
+        built(w, p, BK::Center, c, 1);
+        w.players[p as usize].stock = [2000; 5];
+    }
+    m
+}
+
+fn at(w: &World, x: i32, y: i32) -> u32 {
+    w.grid.at(x, y).unwrap()
+}
+
+/// A structure that is complete.
+fn built(w: &mut World, p: u8, k: BK, c: u32, h: i32) -> u32 {
+    let id = w.place(p, k, c, 0, h, 0, None, 7).expect("the place is free");
+    let need = w.blds[&id].need;
+    w.build_on(id, need);
+    assert!(w.blds[&id].done);
+    id
+}
+
+fn man(w: &mut World, p: u8, n: [u8; 3], c: u32) -> u32 {
+    let f = w.map.get(c).top() as u8;
+    w.new_unit(p, UK::Soldier, n, c, f)
+}
+
+fn worker(w: &mut World, p: u8, c: u32) -> u32 {
+    let f = w.map.get(c).top() as u8;
+    w.new_unit(p, UK::Worker, [0; 3], c, f)
+}
+
+fn run(m: &mut Match, ticks: i32) {
+    for _ in 0..ticks {
+        // The stores of the test hold what a rule needs, whatever room there is.
+        m.update();
+    }
+}
+
+fn act(m: &mut Match, p: u8, op: u8, a: Vec<i32>) {
+    m.push(p, Command { op, a, ..Command::default() });
+}
+
+/// An order to one unit.
+fn tell(m: &mut Match, p: u8, kind: i32, a: i32, b: i32, u: u32) {
+    act(m, p, op::ORDER, vec![kind, 0, a, b, u as i32]);
+}
+
+/// §8.4: a tree on fresh land without research reaches its harvest age after 30 minutes.
+#[test]
+fn a_planted_tree_is_ripe_after_30_minutes() {
+    let mut m = arena();
+    let c = at(&m.world, 30, 30);
+    m.world.map.at(c).tree = 1;
+    for _ in 0..29 * 6 {
+        m.world.forest_tick();
+    }
+    assert!(i32::from(m.world.map.get(c).tree) < RIPE);
+    for _ in 0..2 * 6 {
+        m.world.forest_tick();
+    }
+    assert!(i32::from(m.world.map.get(c).tree) >= RIPE);
+}
+
+/// §10.8: merging in the field takes 20 s for each soldier and splitting 5 s.
+#[test]
+fn field_merging_and_splitting_take_their_times() {
+    let mut m = arena();
+    let c = at(&m.world, 30, 30);
+    let d = at(&m.world, 31, 30);
+    let a = man(&mut m.world, 0, [1, 0, 0], c);
+    let b = man(&mut m.world, 0, [1, 0, 0], d);
+    act(&mut m, 0, op::MERGE, vec![a as i32, b as i32]);
+    run(&mut m, 39 * TPS);
+    assert_eq!(m.world.units.values().filter(|u| u.kind == UK::Soldier).count(), 2);
+    run(&mut m, 2 * TPS);
+    let two: Vec<u32> = m.world.units.values().filter(|u| u.n == [2, 0, 0]).map(|u| u.id).collect();
+    assert_eq!(two.len(), 1);
+    act(&mut m, 0, op::SPLIT, vec![two[0] as i32]);
+    run(&mut m, 9 * TPS);
+    assert_eq!(m.world.units.values().filter(|u| u.n == [2, 0, 0]).count(), 1);
+    run(&mut m, 2 * TPS);
+    assert_eq!(m.world.units.values().filter(|u| u.n == [1, 0, 0]).count(), 2);
+}
+
+/// §10.8: units in the field cannot merge into a siege brute.
+#[test]
+fn no_siege_brute_comes_from_the_field() {
+    let mut m = arena();
+    let c = at(&m.world, 30, 30);
+    let ids: Vec<i32> = (0..3)
+        .map(|t| {
+            let mut n = [0; 3];
+            n[t] = 1;
+            man(&mut m.world, 0, n, c + t as u32) as i32
+        })
+        .collect();
+    act(&mut m, 0, op::MERGE, ids);
+    run(&mut m, 70 * TPS);
+    assert_eq!(m.world.units.values().filter(|u| u.soldiers() == 1).count(), 3);
+}
+
+/// §6.3: one load of soil does not destroy a building; a pile higher than its roof does.
+#[test]
+fn soil_covers_a_building_only_from_a_higher_pile() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let c = at(w, 30, 30);
+    let b = built(w, 1, BK::Granary, c, 1);
+    w.put_soil(c, 0, 0);
+    assert!(w.blds.contains_key(&b));
+    let side = at(w, 32, 30);
+    let mut loads = 0;
+    while w.blds.contains_key(&b) && loads < 200 {
+        w.put_soil(side, 0, 0);
+        w.settle();
+        loads += 1;
+    }
+    assert!((10..200).contains(&loads), "{loads} loads");
+}
+
+/// §5.6: a brute that alone reaches the top of the wall takes no second brute into its ladder,
+/// and a unit ordered to the wall top stays there.
+#[test]
+fn a_ladder_takes_the_brutes_it_needs_and_leads_onto_the_wall() {
+    let mut m = arena();
+    let c = at(&m.world, 30, 30);
+    let wall = built(&mut m.world, 1, BK::Wall, c, 4);
+    let near = [at(&m.world, 28, 30), at(&m.world, 28, 31)];
+    let a = man(&mut m.world, 0, [1, 1, 1], near[0]);
+    let b = man(&mut m.world, 0, [1, 1, 1], near[1]);
+    for u in [a, b] {
+        tell(&mut m, 0, order::CROSS, wall as i32, node(c, ROOF) as i32, u);
+    }
+    run(&mut m, 12 * TPS);
+    let ladders = [a, b].iter().filter(|u| m.world.units[u].ladder == wall).count();
+    assert_eq!(ladders, 1);
+    let up = [a, b].into_iter().find(|u| m.world.units[u].ladder == 0).unwrap();
+    assert_eq!(m.world.units[&up].node(), node(c, ROOF));
+}
+
+/// §8.7: a worker ordered to rubble clears all the rubble of the structure.
+#[test]
+fn a_worker_recycles_the_rubble_around() {
+    let mut m = arena();
+    let c = at(&m.world, 12, 6);
+    let b = built(&mut m.world, 0, BK::Quarry, c, 1);
+    m.world.destroy(b);
+    assert!(m.world.rubble.len() > 3);
+    let near = at(&m.world, 10, 6);
+    let u = worker(&mut m.world, 0, near);
+    m.world.players[0].off = 0x7F;
+    tell(&mut m, 0, order::RECYCLE, c as i32, 0, u);
+    run(&mut m, 240 * TPS);
+    assert_eq!(m.world.rubble.len(), 0);
+}
+
+/// §8.2: farm cells that need rebuilding yield nothing while there is no timber.
+#[test]
+fn a_worn_farm_waits_for_timber() {
+    let mut m = arena();
+    let c = at(&m.world, 12, 6);
+    let g = built(&mut m.world, 0, BK::Granary, c, 1);
+    act(&mut m, 0, op::FARM, vec![g as i32, 7, 0]);
+    let near = at(&m.world, 10, 6);
+    let u = worker(&mut m.world, 0, near);
+    run(&mut m, 2 * TPS);
+    tell(&mut m, 0, order::FARM, g as i32, 0, u);
+    run(&mut m, 5 * TPS);
+    m.world.blds.get_mut(&g).unwrap().farms[0].yielded = FARM_REBUILD_FOOD * 1000 * 7;
+    m.world.players[0].stock[TIMBER] = 0;
+    let ready = m.world.blds[&g].farms[0].ready;
+    run(&mut m, 5 * TPS);
+    assert_eq!(m.world.blds[&g].farms[0].ready, ready);
+    m.world.players[0].stock[TIMBER] = 100;
+    run(&mut m, 2 * TPS);
+    assert_eq!(m.world.players[0].stock[TIMBER], 93);
+    assert!(m.world.blds[&g].farms[0].ready > ready);
+}
+
+/// §10.10, §11.2: a mutant from the combining center goes back into single soldiers.
+#[test]
+fn a_mutant_of_the_center_is_made_of_singles() {
+    let mut m = arena();
+    let c = at(&m.world, 30, 30);
+    let b = built(&mut m.world, 0, BK::Combining, c, 1);
+    m.world.blds.get_mut(&b).unwrap().held = [4, 4, 0];
+    m.world.players[0].off = 0x7F;
+    act(&mut m, 0, op::PRODUCE, vec![b as i32, 3, 4, 4, 0, 1]);
+    run(&mut m, 82 * TPS);
+    let u = m.world.units.values().find(|u| u.kind == UK::Mutant).expect("a mutant");
+    assert_eq!(u.parts.len(), 8);
+    assert!(u.parts.iter().all(|n| n.iter().sum::<u8>() == 1));
+}
+
+/// §10.4: a unit that goes from one tower into another leaves the first one.
+#[test]
+fn a_garrison_that_moves_to_another_tower_frees_the_first() {
+    let mut m = arena();
+    let (c, d) = (at(&m.world, 20, 20), at(&m.world, 30, 20));
+    let a = built(&mut m.world, 0, BK::Tower, c, 2);
+    let b = built(&mut m.world, 0, BK::Tower, d, 2);
+    let u = man(&mut m.world, 0, [1, 0, 0], c - 2);
+    tell(&mut m, 0, order::ENTER, a as i32, 1, u);
+    run(&mut m, 10 * TPS);
+    assert_eq!(m.world.blds[&a].garrison, u);
+    tell(&mut m, 0, order::ENTER, b as i32, 1, u);
+    run(&mut m, 20 * TPS);
+    assert_eq!(m.world.blds[&b].garrison, u);
+    assert_eq!(m.world.blds[&a].garrison, 0);
+    assert!(m.world.blds[&a].inside.is_empty());
+}
+
+/// §15.7: the crystals of a destroyed time tower lie in its ruins and in no stock.
+#[test]
+fn a_fallen_time_tower_takes_its_crystals_from_the_stock() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    let t = built(&mut m.world, 0, BK::TimeTower, c, 1);
+    m.world.blds.get_mut(&t).unwrap().crystals = 60;
+    m.world.players[0].stock[CRYSTALS] = 60;
+    act(&mut m, 0, op::DEMOLISH, vec![t as i32]);
+    run(&mut m, 2);
+    assert_eq!(m.world.players[0].stock[CRYSTALS], 0);
+    assert_eq!(m.world.ruins.values().map(|r| r.goods[CRYSTALS]).sum::<i32>(), 110);
+}
+
+/// §8.1: a store that does not work holds its share of the stock and no more.
+#[test]
+fn a_broken_store_takes_no_more_than_there_is() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    let g = built(&mut m.world, 0, BK::Granary, c, 1);
+    m.world.blds.get_mut(&g).unwrap().broken = true;
+    m.world.count_players();
+    m.world.players[0].stock[FOOD] = 300;
+    let mut other = m.world.clone();
+    m.world.destroy(g);
+    assert_eq!(m.world.players[0].stock[FOOD], 300 - 230);
+    other.change_owner(g, 1);
+    assert_eq!(other.players[0].stock[FOOD], 300 - 230);
+}
+
+/// §18.10: a soldier told to hold ends its step and stands on a cell.
+#[test]
+fn hold_ends_the_step() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    let u = man(&mut m.world, 0, [1, 0, 0], c);
+    let to = m.world.surface(c + 20) as i32;
+    tell(&mut m, 0, order::MOVE, to, 0, u);
+    run(&mut m, 15);
+    assert!(m.world.units[&u].next.is_some());
+    tell(&mut m, 0, order::HOLD, 0, 0, u);
+    run(&mut m, 20);
+    assert!(m.world.units[&u].next.is_none());
+}
+
+/// §18.10: units on an attack-move that cannot reach a building attack the wall before it.
+#[test]
+fn an_attack_move_turns_to_the_wall_that_shuts_it_out() {
+    let mut m = arena();
+    let c = at(&m.world, 40, 30);
+    let g = built(&mut m.world, 1, BK::Tower, c, 12);
+    let ring: Vec<u32> = {
+        let w = &m.world;
+        w.grid.disc(c, 3).into_iter().filter(|q| w.grid.dist(*q, c) == 3).collect()
+    };
+    for q in ring {
+        built(&mut m.world, 1, BK::Wall, q, 3);
+    }
+    let near = c - 5;
+    let u = man(&mut m.world, 0, [1, 0, 0], near);
+    let to = m.world.surface(c + 12) as i32;
+    tell(&mut m, 0, order::SWEEP, to, 0, u);
+    run(&mut m, 40 * TPS);
+    let hurt = m.world.blds.values().any(|b| b.kind == BK::Wall && b.hp < b.max);
+    assert!(hurt, "a wall is damaged");
+    assert!(m.world.blds.contains_key(&g));
+}
+
+/// §10.5: an order to a cell on which an enemy stands ends beside it.
+#[test]
+fn a_move_to_an_occupied_cell_ends() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    let u = worker(&mut m.world, 0, c);
+    worker(&mut m.world, 1, c + 6);
+    m.world.players[0].off = 0x7F;
+    m.world.players[1].off = 0x7F;
+    let to = m.world.surface(c + 6) as i32;
+    tell(&mut m, 0, order::MOVE, to, 0, u);
+    run(&mut m, 8 * TPS);
+    assert_eq!(m.world.units[&u].order, Order::None);
+}
+
+/// §9.4: a worker that fled with its load brings it to the store when the danger is over.
+#[test]
+fn a_worker_that_fled_keeps_its_load() {
+    let mut m = arena();
+    m.world.players[0].off = 0x7F;
+    m.world.count_players();
+    m.world.players[0].stock = [0; 5];
+    let near = at(&m.world, 8, 5);
+    let u = worker(&mut m.world, 0, near);
+    let x = m.world.units.get_mut(&u).unwrap();
+    x.carry = Some(Load::Res(FOOD as u8, 10));
+    m.world.tick = 100;
+    m.world.units.get_mut(&u).unwrap().hit_at = 100;
+    run(&mut m, 4 * TPS);
+    assert!(m.world.units[&u].inside != 0);
+    run(&mut m, 8 * TPS);
+    assert_eq!(m.world.players[0].stock[FOOD], 10);
+    assert!(m.world.drops.is_empty());
+}
+
+/// §9.4: a worker under attack passes over a shelter that is full.
+#[test]
+fn a_full_shelter_is_passed_over() {
+    let mut m = arena();
+    m.world.players[0].off = 0x7F;
+    let (c, d) = (at(&m.world, 30, 30), at(&m.world, 38, 30));
+    let a = built(&mut m.world, 0, BK::Tower, c, 1);
+    let b = built(&mut m.world, 0, BK::Tower, d, 1);
+    for _ in 0..2 {
+        let v = worker(&mut m.world, 0, c);
+        m.world.enter(v, a, false);
+    }
+    let u = worker(&mut m.world, 0, c - 1);
+    m.world.tick = 100;
+    m.world.units.get_mut(&u).unwrap().hit_at = 100;
+    run(&mut m, 8 * TPS);
+    assert_eq!(m.world.units[&u].inside, b);
+}
+
+/// §18.10: an order that is queued while a unit steps aside is carried out.
+#[test]
+fn an_order_queued_during_a_side_step_counts() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    man(&mut m.world, 0, [1, 0, 0], c);
+    let u = man(&mut m.world, 0, [1, 0, 0], c);
+    for _ in 0..40 {
+        m.update();
+        if matches!(m.world.units[&u].order, Order::Move(_)) {
+            break;
+        }
+    }
+    let to = m.world.surface(c + 6);
+    act(&mut m, 0, op::ORDER, vec![order::MOVE, 1, to as i32, 0, u as i32]);
+    run(&mut m, 8 * TPS);
+    assert_eq!(m.world.units[&u].node(), to);
+}
+
+/// §5.8: nothing comes back to an eliminated player.
+#[test]
+fn an_eliminated_player_gets_nothing_back() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    let a = man(&mut m.world, 0, [1, 0, 0], c);
+    let b = man(&mut m.world, 0, [1, 0, 0], c + 1);
+    let g = built(&mut m.world, 0, BK::Granary, c + 8, 1);
+    m.world.change_owner(g, 1);
+    m.world.blds.get_mut(&g).unwrap().back = Some((0, 100));
+    act(&mut m, 0, op::MERGE, vec![a as i32, b as i32]);
+    run(&mut m, 5);
+    m.world.eliminate(0, "");
+    m.world.over = false;
+    run(&mut m, 200);
+    assert_eq!(m.world.blds[&g].owner, NOBODY);
+    assert!(m.world.groups.is_empty());
+}
+
+/// §8.8: killing the carrier of an eliminated player ends no match.
+#[test]
+fn a_carrier_without_an_owner_can_be_destroyed() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    let u = m.world.new_unit(NOBODY, UK::Carrier, [0; 3], c, G);
+    let x = m.world.units.get_mut(&u).unwrap();
+    (x.goods, x.last_hit, x.hp) = ([5; 5], 0, 0);
+    m.world.reap();
+    assert_eq!(m.world.drops[&c], [5; 5]);
+}
+
+/// §8.8: a deal whose market is gone takes no goods.
+#[test]
+fn a_deal_needs_both_markets() {
+    let mut m = arena();
+    let (c, d) = (at(&m.world, 20, 20), at(&m.world, 40, 40));
+    let a = built(&mut m.world, 0, BK::Market, c, 1);
+    built(&mut m.world, 1, BK::Market, d, 1);
+    m.world.make_offer(0, 1, [100, 0, 0, 0, 0], [0, 100, 0, 0, 0]);
+    let id = m.world.offers[0].id;
+    m.world.destroy(a);
+    let had = (m.world.players[0].stock, m.world.players[1].stock);
+    m.world.accept(1, id);
+    assert_eq!(had, (m.world.players[0].stock, m.world.players[1].stock));
+}
+
+/// §6.3: a worker with a load of food stores it before it fills.
+#[test]
+fn a_fill_leaves_no_hole_behind_a_loaded_worker() {
+    let mut m = arena();
+    m.world.players[0].off = 0x7F;
+    m.world.count_players();
+    m.world.players[0].stock = [0; 5];
+    let near = at(&m.world, 9, 5);
+    let u = worker(&mut m.world, 0, near);
+    m.world.units.get_mut(&u).unwrap().carry = Some(Load::Res(FOOD as u8, 10));
+    let c = at(&m.world, 14, 5);
+    act(&mut m, 0, op::JOB, vec![1, 0, -1, 1, c as i32, 1 << G, u as i32]);
+    run(&mut m, 60 * TPS);
+    assert_eq!(m.world.players[0].stock[FOOD], 10);
+    assert!(m.world.jobs.is_empty());
+    assert_eq!(m.world.map.get(c).top(), i32::from(G) + 1);
+}
+
+/// §10.9: a worker stays in the hospital until it is healed.
+#[test]
+fn a_hurt_worker_stays_in_the_hospital() {
+    let mut m = arena();
+    let c = at(&m.world, 12, 6);
+    let h = built(&mut m.world, 0, BK::Hospital, c, 1);
+    m.world.map.at(c + 5).forage = 100;
+    m.world.players[0].stock = [0; 5];
+    let near = at(&m.world, 10, 6);
+    let u = worker(&mut m.world, 0, near);
+    m.world.units.get_mut(&u).unwrap().hp = SOLDIER_HP / 10;
+    tell(&mut m, 0, order::ENTER, h as i32, 0, u);
+    run(&mut m, 10 * TPS);
+    assert_eq!(m.world.units[&u].inside, h);
+}
+
+/// §12.1: a spy that is taken off the queue gives its crystals back to the time tower.
+#[test]
+fn crystals_of_a_cancelled_spy_go_back() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    let t = built(&mut m.world, 0, BK::TimeTower, c, 1);
+    m.world.blds.get_mut(&t).unwrap().crystals = 60;
+    m.world.players[0].stock[CRYSTALS] = 60;
+    let k = built(&mut m.world, 0, BK::Combining, c + 6, 1);
+    m.world.blds.get_mut(&k).unwrap().uni = true;
+    act(&mut m, 0, op::PRODUCE, vec![k as i32, 2, 4, 0, 0, 1]);
+    run(&mut m, 40);
+    assert_eq!(m.world.blds[&t].crystals, 56);
+    act(&mut m, 0, op::UNQUEUE, vec![k as i32, 0]);
+    run(&mut m, 2);
+    assert_eq!(m.world.blds[&t].crystals, 60);
+    assert_eq!(m.world.players[0].stock[CRYSTALS], 60);
+    assert_eq!(m.world.players[0].spent, 0);
+}
+
+/// §15.7: giving up a paid time tower site returns its crystals.
+#[test]
+fn a_cancelled_time_tower_returns_its_crystals() {
+    let mut m = arena();
+    m.world.players[0].stock[CRYSTALS] = 60;
+    let c = at(&m.world, 20, 20);
+    let t = m.world.place(0, BK::TimeTower, c, 0, 1, 0, None, 0).unwrap();
+    assert!(m.world.pay_site(t));
+    assert_eq!(m.world.players[0].stock[CRYSTALS], 10);
+    act(&mut m, 0, op::DEMOLISH, vec![t as i32]);
+    run(&mut m, 1);
+    assert_eq!(m.world.players[0].stock[CRYSTALS], 60);
+}
+
+/// §5.3: a wall site made deeper before it is paid is complete with its depth.
+#[test]
+fn a_deeper_site_is_paid_once() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    let b = m.world.place(0, BK::Wall, c, 0, 3, 0, None, 7).unwrap();
+    act(&mut m, 0, op::RAISE, vec![3, 2, b as i32]);
+    run(&mut m, 1);
+    assert!(m.world.pay_site(b));
+    let need = m.world.blds[&b].need;
+    m.world.build_on(b, need);
+    assert_eq!(m.world.blds[&b].depth, 2);
+    assert!(!m.world.blds[&b].pending());
+}
+
+/// §3.3: a site clears its ground when work starts, and no site stands on another's farm.
+#[test]
+fn an_order_alone_clears_no_ground() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    m.world.map.at(c).forage = 100;
+    let b = m.world.place(0, BK::Quarry, c, 0, 1, 0, None, 0).unwrap();
+    assert_eq!(m.world.map.get(c).forage, 100);
+    m.world.build_on(b, 1);
+    assert_eq!(m.world.map.get(c).forage, 0);
+    let d = at(&m.world, 40, 40);
+    let g = built(&mut m.world, 1, BK::Granary, d, 1);
+    m.world.map.at(d + 4).farm = g;
+    assert!(m.world.check_place(0, BK::Quarry, d + 5, 0, None).is_err());
+}
+
+/// §8.8: a trade with the nonplayer market that the stores have no room for does not happen.
+#[test]
+fn a_swap_without_room_costs_nothing() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    built(&mut m.world, 0, BK::Market, c, 1);
+    m.world.count_players();
+    m.world.players[0].stock = [0, 300, 0, 295, 0];
+    m.world.swap(0, TIMBER, 200, METAL);
+    assert_eq!(m.world.players[0].stock, [0, 300, 0, 295, 0]);
+}

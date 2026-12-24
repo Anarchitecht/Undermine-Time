@@ -268,6 +268,9 @@ impl World {
                     }
                     if b.kind == BK::Wall && a(1) >= 0 {
                         b.want_depth = a(1).clamp(b.depth, b.base);
+                        if !b.done {
+                            b.depth = b.want_depth;
+                        }
                     }
                     b.work = 0;
                     b.need = site_need(b);
@@ -281,6 +284,16 @@ impl World {
                         // A site that is given up returns what was paid.
                         if b.paid {
                             let k = self.site_cost(b);
+                            if b.kind == BK::TimeTower {
+                                // The crystals go back to where they came from.
+                                match self.ruin_at(&b.cells.clone()) {
+                                    Some(r) => {
+                                        let r = self.ruins.get_mut(&r).unwrap();
+                                        r.goods[CRYSTALS] += TIME_TOWER_CRYSTALS;
+                                    }
+                                    None => self.players[p as usize].stock[CRYSTALS] += TIME_TOWER_CRYSTALS,
+                                }
+                            }
                             let x = &mut self.players[p as usize];
                             for i in 0..4 {
                                 x.stock[i] += k[i];
@@ -342,7 +355,7 @@ impl World {
                         x.stock[r] += cost[r];
                     }
                     if let Prod::Spy(k) = item {
-                        x.stock[CRYSTALS] += i32::from(k);
+                        self.refund_crystals(p, i32::from(k));
                     }
                 }
             }
@@ -417,7 +430,7 @@ impl World {
             }
             op::JOB => {
                 // Fill, mine, pile cell or −1, number of cells, cells with masks, workers.
-                let n = a(3).max(0) as usize;
+                let n = (a(3).max(0) as usize).min(c.a.len().saturating_sub(4) / 2);
                 let mut prisms = BTreeMap::new();
                 for i in 0..n {
                     if let Some(c) = self.cell_ok(a(4 + 2 * i)) {
@@ -502,7 +515,7 @@ impl World {
                 // number of cells, cells with masks.
                 let us = self.mine(p, &c.a[..c.a.len().min(1)]);
                 let Some(&u) = us.first().filter(|u| self.units[u].kind == UK::Spy) else { return };
-                let n = a(5).max(0) as usize;
+                let n = (a(5).max(0) as usize).min(c.a.len().saturating_sub(6) / 2);
                 let mut prisms = BTreeMap::new();
                 for i in 0..n {
                     if let Some(c) = self.cell_ok(a(6 + 2 * i)) {
@@ -704,12 +717,12 @@ impl World {
 
     fn regroup(&mut self, p: u8, units: Vec<u32>, into: Vec<[u8; 3]>) {
         let n: i32 = units.iter().map(|u| self.units[u].soldiers()).sum();
-        let brute = into.len() == 1 && into[0].iter().all(|x| *x > 0);
-        let cost = if into.len() == 1 {
-            [n * MERGE_COST, n * MERGE_COST + if brute { BRUTE_TIMBER } else { 0 }, 0, n * MERGE_COST]
-        } else {
-            [0; 4]
-        };
+        let merge = into.len() == 1;
+        if merge && n <= 6 && into[0].iter().all(|x| *x > 0) {
+            self.note(p, "Only the combining center makes a unit of all three types.");
+            return;
+        }
+        let cost = if merge { [n * MERGE_COST, n * MERGE_COST, 0, n * MERGE_COST] } else { [0; 4] };
         if !self.pay(p, &cost) {
             self.note(p, "Merging costs 10 food, 10 timber and 10 metal for each soldier.");
             return;
@@ -718,7 +731,7 @@ impl World {
         for u in &units {
             self.give(*u, Order::Regroup(id), false);
         }
-        let left = FORGE_T * n * 10 / self.speed;
+        let left = FORGE_T * n * FIELD_MERGE / if merge { 1 } else { SPLIT_DIV } * 10 / self.speed;
         self.groups.insert(id, Regroup { id, owner: p, units, into, left });
     }
 
