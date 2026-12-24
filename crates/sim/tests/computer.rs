@@ -61,7 +61,12 @@ fn a_lost_city_is_rewound() {
     assert!(!centers.is_empty() && has(&m.world, 0, BK::TimeTower));
     centers.iter().for_each(|b| m.world.destroy(*b));
     let lost = m.world.tick;
-    run(&mut m, 3);
+    // The replay itself can take less than a second.
+    for _ in 0..3 * TPS {
+        if m.replay.is_none() {
+            m.update();
+        }
+    }
     let to = m.replay.as_ref().expect("a rewind starts").to;
     assert!(to < lost);
     while m.replay.is_some() {
