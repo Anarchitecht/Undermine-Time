@@ -266,3 +266,26 @@ fn the_entry_of_a_spy_looks_like_that_of_a_worker() {
     b[6] = a[6];
     assert_eq!(a, b);
 }
+
+/// §12.2: with enemy control on, the enemy gives the spy the orders of a worker and no others.
+#[test]
+fn the_enemy_cannot_use_the_abilities_of_a_spy() {
+    let mut m = plain();
+    stand(&mut m, 0, BK::TimeTower, at(10, 10), 1);
+    stand(&mut m, 1, BK::Center, at(30, 30), 1);
+    let u = spy(&mut m, 0, at(34, 30), 4);
+    act(&mut m, 0, op::FLAG, &[1, 1, u as i32]);
+    secs(&mut m, 1);
+    let had = m.world.players[0].stock[CRYSTALS];
+    act(&mut m, 1, op::CHARGE, &[u as i32, 0, 0, -1, 0, 1, at(40, 30) as i32, 1 << 7]);
+    act(&mut m, 1, op::STASIS, &[u as i32, at(40, 30) as i32, 1, 5, 0]);
+    let goal = m.world.surface(at(40, 34)) as i32;
+    give(&mut m, 1, order::PHASE, goal, 0, u);
+    secs(&mut m, 4);
+    assert!(m.world.charges.is_empty());
+    assert_eq!(m.world.players[0].stock[CRYSTALS], had);
+    assert_eq!(m.world.units[&u].cell, at(34, 30));
+    give(&mut m, 1, order::MOVE, goal, 0, u);
+    secs(&mut m, 8);
+    assert_eq!(m.world.units[&u].cell, at(40, 34));
+}

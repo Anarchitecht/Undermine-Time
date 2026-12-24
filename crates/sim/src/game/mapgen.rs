@@ -124,6 +124,13 @@ pub fn make(s: &MapSetup) -> Made {
     let mut put: Vec<(i32, u32)> = Vec::new();
     for &(kind, lo, hi, room) in wish {
         let before = (used.len(), put.len());
+        // Shares that are placed one by one get this source at the same distance.
+        let (lo, hi) = if shares.len() > 1 {
+            let d = lo + r.below(hi - lo + 1);
+            (d, d + 1)
+        } else {
+            (lo, hi)
+        };
         let mut all = true;
         for &sh in &shares {
             let site = sites[sh];
@@ -141,7 +148,9 @@ pub fn make(s: &MapSetup) -> Made {
                         im.iter().skip(i + 1).all(|q| g.dist(*p, *q) > 2 * room)
                     });
                 // The nearest site must be the own one, so that every share keeps its sources.
-                let own = sites.iter().map(|q| g.dist(*q, c)).min() == Some(d);
+                // Shares that are placed one by one keep clearly away from the next player.
+                let gap = if shares.len() > 1 { 4 } else { 0 };
+                let own = sites.iter().all(|q| *q == site || g.dist(*q, c) >= d + gap);
                 (clear && own).then_some(im)
             };
             let mut found = None;
@@ -304,7 +313,7 @@ fn spring_radius(n: i32) -> i32 {
 }
 
 /// The base sites and the entry points of the players, evenly spread.
-fn sites(g: Grid, players: usize) -> (Vec<u32>, Vec<u32>) {
+pub fn sites(g: Grid, players: usize) -> (Vec<u32>, Vec<u32>) {
     let at = |x: i32, y: i32| g.at(x.clamp(0, g.w - 1), y.clamp(0, g.h - 1)).unwrap_or(0);
     match players {
         2 => {

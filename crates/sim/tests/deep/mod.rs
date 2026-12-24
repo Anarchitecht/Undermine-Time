@@ -4,6 +4,8 @@ use sim::game::{Seat, Setup, play::*, tune::*, world::*};
 
 mod air;
 mod ground;
+mod maps;
+mod views;
 mod spies;
 
 const W: i32 = 60;
