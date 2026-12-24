@@ -87,6 +87,13 @@ impl World {
             && (a.kind == UK::Mutant || b.kind == UK::Mutant || self.enemies(a.owner, b.owner))
     }
 
+    /// The bit of a cell's sight that shows the unit: 15 for the surface, or the level of a unit
+    /// under ground.
+    pub fn sight_bit(&self, u: &Unit) -> u8 {
+        let top = u.f == ROOF || u.fly.is_some() || u.inside != 0 || self.map.get(u.cell).sky(i32::from(u.f));
+        if top { 15 } else { u.f }
+    }
+
     /// True if player `p` sees the unit now, as what it is.
     pub fn sees(&self, p: u8, u: &Unit) -> bool {
         if p == NOBODY || self.friends(p, u.owner) {
@@ -97,11 +104,20 @@ impl World {
             return false;
         }
         if u.inside != 0 && self.blds.get(&u.inside).is_none_or(|b| b.garrison != u.id) {
-            return false;
+            return self.looks_into(p, u.inside);
         }
-        let v = pl.vis[u.cell as usize];
-        let top = u.f == ROOF || u.fly.is_some() || u.inside != 0 || self.map.get(u.cell).sky(i32::from(u.f));
-        v >> if top { 15 } else { u.f } & 1 == 1
+        pl.vis[u.cell as usize] >> self.sight_bit(u) & 1 == 1
+    }
+
+    /// True if the player sees the units inside a structure: its owner, and a player with a spy in
+    /// it (§12.2).
+    pub fn looks_into(&self, p: u8, b: u32) -> bool {
+        self.blds.get(&b).is_some_and(|b| {
+            self.friends(p, b.owner)
+                || b.inside.iter().filter_map(|i| self.units.get(i)).any(|v| {
+                    v.kind == UK::Spy && self.friends(p, v.owner)
+                })
+        })
     }
 
     /// True if player `p` takes the spy for a worker of its own.
@@ -329,7 +345,12 @@ impl World {
             Target::Unit(v) => v,
             Target::Building(..) => 0,
         };
-        let ev = Event::Shot { from: id, to, origin: u.cell, cell, kind, ticks: ticks as u8 };
+        let there = match t {
+            Target::Unit(v) => self.units.get(&v).map_or(15, |v| self.sight_bit(v)),
+            Target::Building(..) => 15,
+        };
+        let at = (self.sight_bit(u), there);
+        let ev = Event::Shot { from: id, to, origin: u.cell, cell, kind, ticks: ticks as u8, at };
         self.event(ev);
         self.shots.push(shot);
         self.units.get_mut(&id).unwrap().strike = 0;
@@ -470,6 +491,10 @@ impl World {
             }
             self.breathe(id);
             let u = &self.units[&id];
+            if u.drown > 0 && u.phase_t == 0 && u.kind != UK::Mutant {
+                self.flee_water(s, id);
+                continue;
+            }
             if u.owner == NOBODY && matches!(u.kind, UK::Worker | UK::Spy | UK::Carrier) {
                 // The people of an eliminated player stand still until somebody converts them (§5.8).
                 if u.next.is_some() {
@@ -497,9 +522,7 @@ impl World {
         if u.inside != 0 || u.f == ROOF {
             return;
         }
-        let x = self.map.get(u.cell);
-        let f = i32::from(u.f);
-        let under = x.wet(f) && !x.sky(f) && x.solid(x.swim(f));
+        let under = self.drowned(u.cell, i32::from(u.f));
         let u = self.units.get_mut(&id).unwrap();
         if under {
             u.drown += 1;
@@ -509,6 +532,20 @@ impl World {
         } else {
             u.drown = 0;
         }
+    }
+
+    /// A unit under water stops its order and takes the shortest way to air; the player cannot
+    /// change that (§7.6).
+    fn flee_water(&mut self, s: &mut Scratch, id: u32) {
+        let u = self.units.get_mut(&id).unwrap();
+        if u.order != Order::None || !u.queue.is_empty() || u.target.is_some() {
+            (u.order, u.target, u.strike, u.t) = (Order::None, None, 0, 0);
+            u.queue.clear();
+            u.path_to = 0;
+        }
+        self.go(s, id, Goal::Air);
+        let u = self.units.get_mut(&id).unwrap();
+        u.home = u.node();
     }
 
     /// Orders that every unit carries out the same way. Gives false if the order is another.
@@ -559,13 +596,19 @@ impl World {
                     }
                     return true;
                 }
-                let own = self.friends(x.owner, u.owner);
+                // A spy goes in as a worker of the owner while nobody recognises it (§12.2).
+                let guest = u.kind == UK::Spy && x.owner != NOBODY && !u.cloak && self.fooled(x.owner, u);
+                let own = self.friends(x.owner, u.owner) || guest;
                 let mid = x.cell;
                 if !own && u.f == ROOF && x.cells.contains(&u.cell) && x.kind == BK::Tower {
                     // A raider on the top takes the tower once its garrison is dead (§13.11).
-                    if x.garrison == 0 && u.kind == UK::Soldier {
+                    let foe = x.garrison;
+                    if foe != 0 && u.kind == UK::Soldier {
+                        self.strike(id, Target::Unit(foe));
+                    } else if u.kind == UK::Soldier {
                         let (p, old) = (u.owner, x.owner);
                         self.change_owner(b, p);
+                        self.turn_out(b);
                         self.blds.get_mut(&b).unwrap().former = old;
                         self.enter(id, b, true);
                         self.finish(id);
@@ -625,8 +668,8 @@ impl World {
         if wet >= b.h { 0 } else { b.h - wet + 1 }
     }
 
-    /// True if a building has room for this many more people beside its garrison.
-    pub fn has_room(&self, b: &Building, pop: i32) -> bool {
+    /// True if a building has room for this unit beside its garrison.
+    pub fn has_room(&self, b: &Building, u: &Unit) -> bool {
         let held: i32 = b
             .inside
             .iter()
@@ -638,16 +681,17 @@ impl World {
             BK::Tower => self.tower_room(b),
             BK::Hospital => HOSPITAL_CAP as i32,
             BK::Center => CENTER_HOUSING,
+            _ if u.kind == UK::Spy => SPY_MAX,
             _ => 0,
         };
-        held + pop <= room
+        held + u.pop() <= room
     }
 
     pub fn enter(&mut self, id: u32, bid: u32, top: bool) {
         let b = &self.blds[&bid];
         let u = &self.units[&id];
         let man = top && b.garrison == 0 && b.kind == BK::Tower && u.kind == UK::Soldier;
-        if !man && !self.has_room(b, u.pop()) {
+        if !man && !self.has_room(b, u) {
             self.note(u.owner, "The building is full.");
             return;
         }
@@ -678,7 +722,9 @@ impl World {
                 b.garrison = 0;
             }
             let b = &self.blds[&bid];
-            at = if b.kind == BK::Tower { Some(node(b.cell, ROOF)) } else { self.door(b, body.owner) };
+            // Only the units of the owner and its allies come out onto a tower's top.
+            let top = b.kind == BK::Tower && self.friends(b.owner, body.owner);
+            at = if top { Some(node(b.cell, ROOF)) } else { self.door(b, body.owner) };
         }
         let c = self.units[&id].cell;
         let at = at.unwrap_or_else(|| self.surface(c));
@@ -687,6 +733,30 @@ impl World {
         (u.inside, u.cell, u.f, u.next, u.home) = (0, c, f, None, at);
         u.path_to = 0;
         u.path.clear();
+    }
+
+    /// The people of other players leave a structure that has changed its owner.
+    pub fn turn_out(&mut self, b: u32) {
+        let Some(x) = self.blds.get(&b) else { return };
+        let out: Vec<u32> = x
+            .inside
+            .iter()
+            .copied()
+            .filter(|i| self.units.get(i).is_some_and(|u| !self.friends(u.owner, x.owner)))
+            .collect();
+        for u in out {
+            self.step_out(u);
+        }
+    }
+
+    /// Where a unit comes to stand on a cell: on the ground, on the top of a wall or tower, or
+    /// beside another building, whose roof nobody can leave.
+    pub fn foot(&self, c: u32) -> u32 {
+        match self.on(c).filter(|b| !b.under()) {
+            None => self.surface(c),
+            Some(b) if b.kind.is_fort() => node(c, ROOF),
+            Some(b) => self.door(b, NOBODY).unwrap_or(node(c, ROOF)),
+        }
     }
 
     /// A free place beside a building.
@@ -1267,6 +1337,7 @@ impl World {
         let dead: Vec<u32> =
             self.units.values().filter(|u| u.hp <= 0).map(|u| u.id).collect();
         for id in dead {
+            let at = self.sight_bit(&self.units[&id]);
             let u = self.units.remove(&id).unwrap();
             if let Some(b) = self.blds.get_mut(&u.inside) {
                 b.inside.retain(|i| *i != id);
@@ -1276,7 +1347,7 @@ impl World {
             }
             let mut drop = [0; 5];
             if u.kind == UK::Spy {
-                drop[CRYSTALS] = i32::from(u.level);
+                drop[CRYSTALS] = i32::from(u.level) + u.goods[CRYSTALS];
             }
             if u.kind == UK::Carrier {
                 drop = u.goods;
@@ -1293,7 +1364,7 @@ impl World {
                     self.players[p].intel.remove(&id);
                 }
             }
-            self.event(Event::Death { cell: u.cell, unit: id });
+            self.event(Event::Death { cell: u.cell, unit: id, at });
         }
     }
 }

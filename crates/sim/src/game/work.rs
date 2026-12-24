@@ -126,7 +126,7 @@ impl World {
                 .blds
                 .values()
                 .filter(|b| b.owner == u.owner && b.done && matches!(b.kind, BK::Center | BK::Tower))
-                .filter(|b| self.has_room(b, u.pop()))
+                .filter(|b| self.has_room(b, u))
                 .min_by_key(|b| (self.grid.dist(b.cell, u.cell), b.id))
                 .map(|b| b.id);
             if let Some(b) = safe {
@@ -189,7 +189,7 @@ impl World {
     }
 
     /// Carries the load to its place. Gives true once the hands are free.
-    fn deliver(&mut self, s: &mut Scratch, id: u32, job: Option<u32>) {
+    pub fn deliver(&mut self, s: &mut Scratch, id: u32, job: Option<u32>) {
         let u = &self.units[&id];
         let (p, cell) = (u.owner, u.cell);
         match u.carry {
@@ -252,7 +252,7 @@ impl World {
                         }
                     }
                 };
-                match self.go(s, id, Goal::Within(pile, 1)) {
+                match self.go(s, id, Goal::Pile(pile)) {
                     Go::Going => {}
                     _ => {
                         self.put_soil(pile, a, m);
@@ -286,7 +286,9 @@ impl World {
             }
             // A low place near by is best; every level of height costs as much as 3 cells.
             let own = i32::from(self.zone[c as usize] == p) * 2;
-            let k = d + 3 * (t - ZERO - 1).max(0) + own + i32::from(x.tree > 0) * 4;
+            // Beside lower ground the soil would slide off, for example into the tunnel's mouth.
+            let edge = i32::from(self.grid.nbs(c).any(|q| self.map.get(q).top() < t)) * 24;
+            let k = edge + d + 3 * (t - ZERO - 1).max(0) + own + i32::from(x.tree > 0) * 4;
             if k < best.0 {
                 best = (k, c);
             }
@@ -307,16 +309,26 @@ impl World {
 
     /// Timber that shores the space of a prism with ground above it (§6.2).
     fn shore(&mut self, p: u8, c: u32, li: i32) -> bool {
-        if li >= self.map.get(c).top() - 1 {
+        if li >= self.map.get(c).top() - 1 || self.pay(p, &[0, SHORING, 0, 0]) {
             return true;
         }
-        self.pay(p, &[0, SHORING, 0, 0])
+        if (self.tick / DIG_T as u32).is_multiple_of(5) {
+            self.note(p, "No timber is left to shore the tunnel: digging under ground waits.");
+        }
+        false
     }
 
     pub fn labour(&mut self, s: &mut Scratch, id: u32, w: Work) {
         let u = &self.units[&id];
-        let p = u.owner;
-        let pace = self.speed * if u.kind == UK::Spy { i32::from(u.spies) + 1 } else { 1 };
+        // In an enemy's zone a spy works for the enemy, and n + 1 times as fast as a worker (§12.2).
+        let host = self.zone[u.cell as usize];
+        let guest = u.kind == UK::Spy && host != NOBODY && !self.friends(host, u.owner);
+        let p = match w {
+            Work::Dig { job, .. } | Work::Fill { job, .. } => self.jobs.get(&job).map_or(u.owner, |j| j.owner),
+            _ if guest => host,
+            _ => u.owner,
+        };
+        let pace = self.speed * if guest { i32::from(u.spies) + 1 } else { 1 };
         let fills = matches!(w, Work::Fill { .. }) && matches!(u.carry, Some(Load::Soil(..)));
         if u.carry.is_some() && !fills {
             let job = if let Work::Dig { job, .. } = w { Some(job) } else { None };
@@ -457,7 +469,8 @@ impl World {
                 let live = self.jobs.get(&job).is_some_and(|j| j.prisms.get(&cell).is_some_and(|m| m >> li & 1 == 1));
                 let mine = self.jobs.get(&job).is_some_and(|j| j.mine);
                 let kind = x.kind(l);
-                if !live || kind == OPEN || (kind != SOIL && !mine) {
+                let free = self.diggable(cell) >> li & 1 == 1;
+                if !live || kind == OPEN || (kind != SOIL && !mine) || !free {
                     self.job_done(job, cell, li);
                     self.next_like(id, w);
                     return;
@@ -468,6 +481,8 @@ impl World {
                 }
                 let (k, a, m) = self.take_prism(cell, l);
                 self.lower_units(cell);
+                // The place chosen for the soil also holds for the last load of the job.
+                let pile = self.jobs.get(&job).map_or(u32::MAX, |j| j.pile);
                 self.job_done(job, cell, li);
                 let load = if k == SOIL {
                     Load::Soil(a, m)
@@ -477,7 +492,7 @@ impl World {
                 };
                 let u = self.units.get_mut(&id).unwrap();
                 u.carry = Some(load);
-                u.home = 0;
+                u.home = if pile == u32::MAX { 0 } else { 0x8000_0000 | pile };
             }
             Work::Fill { job, cell, li } => {
                 let l = i32::from(li);
@@ -511,6 +526,9 @@ impl World {
                     return;
                 }
                 at!(Goal::Within(cell, 1), FILL_T * 10, Some((cell, li)));
+                if !self.clear_prism(cell, l) {
+                    return;
+                }
                 if let Some(Load::Soil(a, m)) = self.units.get_mut(&id).unwrap().carry.take() {
                     self.fill(cell, l, a, m);
                     let f = li;
@@ -597,7 +615,15 @@ impl World {
                     return;
                 };
                 let c = *r.cells.iter().min_by_key(|c| (self.grid.dist(**c, self.units[&id].cell), **c)).unwrap();
-                let t = if res == CRYSTALS { self.dig_time(p, CRYSTAL) } else { 2 * TPS * 10 };
+                let t = if res != CRYSTALS {
+                    2 * TPS * 10
+                } else if r.time_tower.is_some() {
+                    // All crystals together take as long as building a time tower (§15.7).
+                    let all = BK::TimeTower.data().1 * TPS * 10;
+                    (i64::from(all) * i64::from(r.goods[res].min(LOAD)) / i64::from(r.first.max(1))) as i32
+                } else {
+                    self.dig_time(p, CRYSTAL)
+                };
                 at!(Goal::Within(c, 1), t, None);
                 let r = self.ruins.get_mut(&ruin).unwrap();
                 let n = r.goods[res].min(LOAD);
@@ -626,6 +652,29 @@ impl World {
                 self.finish(id);
             }
         }
+    }
+
+    /// Moves the units out of a prism that is about to be filled up to the ceiling. Gives false
+    /// if one of them has no place to go.
+    fn clear_prism(&mut self, c: u32, l: i32) -> bool {
+        if !self.map.get(c).solid(l + 1) {
+            return true;
+        }
+        let ids: Vec<u32> = self
+            .units
+            .values()
+            .filter(|v| v.cell == c && i32::from(v.f) == l && v.fly.is_none() && v.inside == 0)
+            .map(|v| v.id)
+            .collect();
+        for id in ids {
+            let mut to = None;
+            self.steps(self.units[&id].body(), node(c, l as u8), |n, _| to = to.or(Some(n)));
+            let Some(n) = to else { return false };
+            let v = self.units.get_mut(&id).unwrap();
+            ((v.cell, v.f), v.next, v.path_to) = (split(n), None, 0);
+            v.path.clear();
+        }
+        true
     }
 
     /// Adds recovered stone and metal to a player's pools.
@@ -685,6 +734,9 @@ impl World {
         let mut best: Option<(i32, u32, u8)> = None;
         for (&c, &m) in &j.prisms {
             let x = self.map.get(c);
+            let m = m & self.diggable(c);
+            // A face under water up to the ceiling cannot be worked at.
+            let face = |q: u32, l: i32| !self.map.get(q).solid(l) && !self.drowned(q, l);
             for li in 0..LEVELS as u8 {
                 let l = i32::from(li);
                 if m >> li & 1 == 0
@@ -703,8 +755,7 @@ impl World {
                     if x.kind(l) == OPEN || (x.kind(l) != SOIL && !j.mine) {
                         continue;
                     }
-                    let open = !x.solid(l + 1) || self.grid.nbs(c).any(|q| !self.map.get(q).solid(l));
-                    if !open {
+                    if !face(c, l + 1) && !self.grid.nbs(c).any(|q| face(q, l)) {
                         continue;
                     }
                     d - l * 2
@@ -837,8 +888,14 @@ impl World {
             .units
             .values()
             .filter(|u| {
-                u.owner == p
-                    && u.kind == UK::Worker
+                // A spy under enemy control takes up work as the enemy's workers do (§12.2).
+                let guest = u.kind == UK::Spy
+                    && u.enemy_control
+                    && !u.cloak
+                    && u.inside == 0
+                    && self.zone[u.cell as usize] == p
+                    && self.fooled(p, u);
+                (u.owner == p && u.kind == UK::Worker || guest)
                     && u.order == Order::None
                     && u.carry.is_none()
                     && u.climb == 0
@@ -1040,7 +1097,7 @@ impl World {
         let prisms = alloc::collections::BTreeMap::from([(c, m)]);
         self.jobs.insert(
             id,
-            Job { id, owner: p, fill: false, mine: true, prisms, pile: u32::MAX, blocked_until: 0 },
+            Job { id, owner: p, fill: false, mine: true, prisms, whole: Default::default(), pile: u32::MAX, blocked_until: 0 },
         );
         Some(Work::Dig { job: id, cell: c, li: t as u8 - 1 })
     }

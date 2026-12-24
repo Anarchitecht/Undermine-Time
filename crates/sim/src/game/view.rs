@@ -45,7 +45,7 @@ pub mod flag {
     pub const HIDDEN: i32 = 1024;
 }
 
-type Items = BTreeMap<(u8, u32), Vec<i32>>;
+pub type Items = BTreeMap<(u8, u32), Vec<i32>>;
 
 /// The memory of what one client has been sent.
 #[derive(Default)]
@@ -189,12 +189,13 @@ impl Viewer {
             put(&mut out, i32::from(x.vis[c as usize]));
         }
         self.vis.copy_from_slice(&x.vis);
-        // A zone shows only on ground that the player has seen.
-        let new: Vec<(u32, u8)> = changes(&self.zone, &w.zone)
-            .into_iter()
-            .map(|c| (c, w.zone[c as usize]))
-            .filter(|(c, z)| *z == NOBODY || w.friends(*z, p) || x.vis[*c as usize] != 0)
-            .collect();
+        // The zone of an enemy shows as the player last saw it.
+        let show = |c: u32| {
+            let (z, old) = (w.zone[c as usize], x.zones[c as usize]);
+            if w.friends(z, p) || x.vis[c as usize] != 0 || w.friends(old, p) { z } else { old }
+        };
+        let new: Vec<(u32, u8)> =
+            (0..n as u32).map(|c| (c, show(c))).filter(|(c, z)| self.zone[*c as usize] != *z).collect();
         put(&mut out, new.len() as i32);
         let mut at = 0;
         for (c, z) in new {
@@ -232,14 +233,15 @@ impl Viewer {
         let p = self.player;
         let x = &w.players[p as usize];
         let see = |c: u32| x.vis[c as usize] != 0;
+        let level = |c: u32, bit: u8| x.vis[c as usize] >> bit & 1 == 1;
         let none = String::new;
         let mut out = Vec::new();
         for e in &w.events {
             match e {
                 Event::Note(q, t) if *q == p || *q == NOBODY => out.push((alloc::vec![0], t.clone())),
                 Event::Alarm(q, c) if *q == p => out.push((alloc::vec![1, *c as i32], none())),
-                Event::Shot { from, to, origin, cell, kind, ticks } if see(*origin) || see(*cell) => out
-                    .push((
+                Event::Shot { from, to, origin, cell, kind, ticks, at }
+                    if level(*origin, at.0) || level(*cell, at.1) => out.push((
                         [*from, *to, *origin, *cell, u32::from(*kind), u32::from(*ticks)]
                             .iter()
                             .fold(alloc::vec![2], |mut v, x| {
@@ -248,13 +250,19 @@ impl Viewer {
                             }),
                         none(),
                     )),
-                Event::Blast { cell, li, n } if see(*cell) => {
+                // Under ground that still stands, a blast shows only to those who see its level.
+                Event::Blast { cell, li, n }
+                    if level(*cell, if *li < 15 && w.map.get(*cell).top() > i32::from(*li) { *li } else { 15 }) =>
+                {
                     out.push((alloc::vec![3, *cell as i32, i32::from(*li), i32::from(*n)], none()));
                 }
                 Event::Collapse { cell, kind } if see(*cell) => {
                     out.push((alloc::vec![4, *cell as i32, i32::from(*kind)], none()));
                 }
-                Event::Death { cell, unit } if see(*cell) => {
+                Event::Slide { cell, n } if level(*cell, 15) => {
+                    out.push((alloc::vec![10, *cell as i32, i32::from(*n)], none()));
+                }
+                Event::Death { cell, unit, at } if level(*cell, *at) => {
                     out.push((alloc::vec![5, *cell as i32, *unit as i32], none()));
                 }
                 Event::Portal { cell } if see(*cell) => out.push((alloc::vec![6, *cell as i32], none())),
@@ -274,7 +282,7 @@ impl Viewer {
         out
     }
 
-    fn items(&self, m: &Match) -> Items {
+    pub fn items(&self, m: &Match) -> Items {
         let w = &m.world;
         let p = self.player;
         let x = &w.players[p as usize];
@@ -376,25 +384,7 @@ impl Viewer {
             out.insert((item::CHARGE, c.id), v);
         }
         // Things that lie on the ground stay on the map as the player last saw them.
-        let mut lie = |k: u8, id: u32, c: u32, v: Vec<i32>| {
-            if x.vis[c as usize] >> 15 & 1 == 1 {
-                out.insert((k, id), v);
-            } else if let Some(o) = self.last.get(&(k, id)) {
-                out.insert((k, id), o.clone());
-            }
-        };
-        for (c, d) in &w.drops {
-            lie(item::DROP, *c, *c, d.to_vec());
-        }
-        for r in w.ruins.values() {
-            let mut v = r.goods.to_vec();
-            v.push(r.time_tower.map_or(-1, i32::from));
-            v.extend(r.cells.iter().map(|c| *c as i32));
-            lie(item::RUIN, r.id, r.cells[0], v);
-        }
-        for (c, s) in &w.scrap {
-            lie(item::SCRAP, *c, *c, alloc::vec![i32::from(s.0), i32::from(s.1)]);
-        }
+        out.extend(x.left.iter().map(|(k, v)| (*k, v.1.clone())));
         for q in &w.portals {
             out.insert((item::PORTAL, q.cell), alloc::vec![(q.opened + PORTAL_T) as i32]);
         }
@@ -530,6 +520,15 @@ impl Viewer {
                 u.max / HP,
                 w.fight_range(u, u.cell),
             ]);
+        } else if fooled {
+            // What the entry of an own worker holds, without a sign of the spy.
+            let (o, t) = match u.order {
+                Order::Work(_) | Order::Move(_) => order_code(&u.order),
+                _ => (0, 0),
+            };
+            let hp = (i64::from(u.hp) * i64::from(SOLDIER_HP) / i64::from(u.max.max(1))) as i32;
+            let k = i32::from(u.assigned);
+            v.extend([o, t, u.queue.len() as i32, 0, 0, 0, 0, 0, 0, k, hp / HP, SOLDIER_HP / HP, u.range()]);
         }
         Some(v)
     }

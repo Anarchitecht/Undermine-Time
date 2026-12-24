@@ -18,6 +18,22 @@ impl World {
         }
     }
 
+    /// True if the place on floor `f` of a cell is full of water up to a ceiling (§7.6).
+    pub fn drowned(&self, c: u32, f: i32) -> bool {
+        let x = self.map.get(c);
+        x.wet(f) && !x.sky(f) && x.solid(x.swim(f))
+    }
+
+    /// The prisms of a cell that workers may dig or fill. Under a structure the prism on which it
+    /// stands stays, and so does the underground part of a wall (§5.3, §6.5).
+    pub fn diggable(&self, c: u32) -> u16 {
+        let free = 0x7FFF & !self.map.get(c).uw;
+        let Some(b) = self.on(c) else { return free };
+        let low = (1u16 << (b.base - 1).clamp(0, 15)) - 1;
+        let over = if b.under() { 0x7FFF & !((1u32 << (b.top() + 1).clamp(0, 15)) - 1) as u16 } else { 0 };
+        free & (low | over)
+    }
+
     /// The surface of a cell changed: what grew on it is gone.
     fn bare(&mut self, c: u32) {
         let x = self.map.at(c);
@@ -47,17 +63,23 @@ impl World {
         (x.mat[li as usize] & 7, s, m)
     }
 
-    /// Puts one prism of soil on top of a cell (§6.3). Soil on a full or fortified cell goes to
-    /// the nearest cell that takes it.
+    /// Puts one prism of soil on top of a cell (§6.3). Soil on a full cell, or on a cell with a
+    /// structure, goes to the nearest cell that takes it. Only soil that slides covers a building.
     pub fn put_soil(&mut self, c: u32, s: i32, m: i32) {
+        self.lay_soil(c, s, m, false);
+    }
+
+    fn lay_soil(&mut self, c: u32, s: i32, m: i32, slides: bool) {
         let mut to = None;
         'find: for r in 0..12 {
             let mut ring = Vec::new();
             self.grid.ring(c, r, &mut ring);
             for q in ring {
-                // Soil comes to rest on a building only from a higher pile beside it (§6.3).
                 let shut = self.on(q).is_some_and(|b| {
-                    b.kind.is_fort() || !self.grid.nbs(q).any(|n| self.map.get(n).top() > b.top())
+                    // Soil comes to rest on a building only when it slides from a higher pile
+                    // beside it (§6.3).
+                    let high = self.grid.nbs(q).any(|n| self.map.get(n).top() > b.top());
+                    !b.under() && (!slides || b.kind.is_fort() || !high)
                 });
                 if !shut && self.map.get(q).top() < LEVELS as i32 {
                     to = Some(q);
@@ -66,12 +88,19 @@ impl World {
             }
         }
         let Some(c) = to else { return };
-        if let Some(b) = self.on(c).map(|b| b.id) {
+        if let Some(b) = self.on(c).filter(|b| !b.under()).map(|b| b.id) {
             self.destroy(b);
         }
         self.bare(c);
         let li = self.map.get(c).top();
         self.fill(c, li, s, m);
+        if slides {
+            for j in self.jobs.values_mut() {
+                if j.whole.get(&c).is_some_and(|m| m >> li & 1 == 1) {
+                    *j.prisms.entry(c).or_insert(0) |= 1 << li;
+                }
+            }
+        }
         let f = li as u8;
         for u in self.units.values_mut() {
             if u.cell == c && u.f >= f && u.f < ROOF && u.fly.is_none() && u.inside == 0 {
@@ -87,24 +116,66 @@ impl World {
         let wet = x.water >> li & 1 == 1;
         x.water &= !(1 << li);
         x.mud = 0;
-        // Displaced water rises to the next open prism below the natural level.
-        if wet && li + 1 < ZERO && !x.solid(li + 1) && !x.wet(li + 1) {
-            x.water |= 1 << (li + 1);
-        }
         if s + m > 0 {
             self.rubble.insert((c, li as u8), (s, m));
         }
+        if wet {
+            self.displace(c, li);
+        }
         self.touch(c);
+    }
+
+    /// Water that soil has displaced goes to the lowest dry prism at the edge of its body of
+    /// water, so that filling a bed makes the water around it rise (§7.1).
+    fn displace(&mut self, c: u32, li: i32) {
+        let next = |w: &World, c: u32, l: i32| -> Vec<(u32, i32)> {
+            let mut v: Vec<(u32, i32)> = w.grid.nbs(c).map(|q| (q, l)).collect();
+            v.extend([(c, l - 1), (c, l + 1)]);
+            v.retain(|(q, k)| (0..LEVELS as i32).contains(k) && !w.dams(*q, *k));
+            v
+        };
+        let mut seen: BTreeMap<(u32, i32), ()> = BTreeMap::from([((c, li), ())]);
+        let mut list = alloc::vec![(c, li)];
+        let mut best: Option<(i32, u32)> = None;
+        let mut i = 0;
+        while i < list.len() && list.len() < 3000 {
+            let (q, l) = list[i];
+            i += 1;
+            for (z, k) in next(self, q, l) {
+                if self.map.get(z).wet(k) {
+                    if seen.insert((z, k), ()).is_none() {
+                        list.push((z, k));
+                    }
+                } else if self.airy(z, k) && best.is_none_or(|b| (k, z) < b) {
+                    best = Some((k, z));
+                }
+            }
+        }
+        // Displaced water does not rise over the natural level −1 (card HX33-LEVEL).
+        if let Some((l, z)) = best.filter(|b| b.0 < ZERO || li >= ZERO) {
+            self.wetten(z, l);
+        }
     }
 
     /// Terrain settling (§6.3): soil slides to the lowest neighbour until every slope is at most
     /// 1 level, at most `SLIDES_MAX` slides in one update.
     pub fn settle(&mut self) {
         let mut n = 0;
+        let mut first = 0;
         while let Some(c) = self.slide.pop_first() {
             let x = *self.map.get(c);
             let t = x.top();
-            if t == 0 || x.mat[t as usize - 1] & 7 != SOIL || x.bld != 0 {
+            if t == 0
+                || x.mat[t as usize - 1] & 7 != SOIL
+                || self.on(c).is_some_and(|b| !b.under())
+            {
+                continue;
+            }
+            // The timber of a dug space holds its roof: up to 3 levels over it never slide (§6.2).
+            // So does the roof of a space that workers are about to dig.
+            let plan = self.jobs.values().filter_map(|j| j.whole.get(&c)).fold(0, |m, p| m | p);
+            let open = |l: i32| x.mat[l as usize] == OPEN || plan >> l & 1 == 1;
+            if !open(t - 1) && (1..=ROOF_HELD).any(|k| t > k && open(t - 1 - k)) {
                 continue;
             }
             let low = self
@@ -112,21 +183,27 @@ impl World {
                 .nbs(c)
                 .filter_map(|q| match self.on(q) {
                     Some(b) if b.kind.is_fort() || b.kind == BK::Sluice => None,
-                    Some(b) => Some((b.top(), q)),
-                    None => Some((self.map.get(q).top(), q)),
+                    Some(b) if !b.under() => Some((b.top(), q)),
+                    _ => Some((self.map.get(q).top(), q)),
                 })
                 .min();
             if let Some((h, q)) = low
                 && t - h > 1
             {
                 let (_, s, m) = self.take_prism(c, t - 1);
-                self.put_soil(q, s, m);
+                self.lay_soil(q, s, m, true);
                 self.lower_units(c);
+                if n == 0 {
+                    first = c;
+                }
                 n += 1;
                 if n >= SLIDES_MAX {
-                    return;
+                    break;
                 }
             }
+        }
+        if n > 0 {
+            self.event(Event::Slide { cell: first, n: n as u16 });
         }
     }
 
@@ -351,13 +428,17 @@ impl World {
         if goods.iter().any(|g| *g > 0) {
             let id = self.id();
             let tt = (b.kind == BK::TimeTower).then_some(b.owner);
-            self.ruins.insert(id, Ruin { id, cells: b.cells.clone(), goods, time_tower: tt });
+            self.ruins.insert(id, Ruin { id, cells: b.cells.clone(), goods, first: goods[CRYSTALS], time_tower: tt });
         }
         for f in b.farms.iter().flat_map(|f| f.cells.iter()) {
             self.map.at(*f).farm = 0;
         }
         for u in self.units.values_mut() {
             if u.inside == id || (u.f == ROOF && b.cells.contains(&u.cell)) {
+                if u.kind == UK::Spy && u.inside == id && b.back.is_some() {
+                    // Spies that stayed inside a converted building die with it (§12.5).
+                    u.hp = 0;
+                }
                 let fall = if u.f == ROOF || b.garrison == u.id { b.h } else { 0 };
                 u.inside = 0;
                 u.next = None;
@@ -457,13 +538,30 @@ impl World {
     /// into the lower open prisms that touch it, and springs fill open prisms up to level −1.
     pub fn flow(&mut self) {
         self.spring_acc += self.springs.len() as i32 * SPRING_PM * SLOW as i32 * self.speed / 10;
-        let mut give = self.spring_acc / (1000 * TPS);
-        if !self.water_on && give == 0 {
+        // Each whole prism of inflow comes out of one spring cell, in turn (§7.1).
+        let mut give: Vec<u32> = Vec::new();
+        while self.spring_acc >= 1000 * TPS {
+            self.spring_acc -= 1000 * TPS;
+            let n = self.springs.len();
+            let c = self.springs[self.spring_at as usize % n].0;
+            self.spring_at = (self.spring_at + 1) % n as u32;
+            // A spring cell that has run dry fills from its ground up.
+            let mut l = ZERO - 1;
+            if self.airy(c, l) {
+                while self.airy(c, l - 1) {
+                    l -= 1;
+                }
+                self.wetten(c, l);
+                self.water_on = true;
+            } else {
+                give.push(c);
+            }
+        }
+        if !self.water_on && give.is_empty() {
             return;
         }
         let n = self.grid.len();
         let mut mark = alloc::vec![0u16; n];
-        let springs: Vec<u32> = self.springs.iter().map(|s| s.0).collect();
         let mut any = false;
         for start in 0..n as u32 {
             let w = self.map.get(start).water & !mark[start as usize];
@@ -478,12 +576,14 @@ impl World {
                 let mut body: Vec<(u32, i32)> = alloc::vec![(start, l0)];
                 mark[start as usize] |= 1 << l0;
                 let mut open: BTreeMap<(i32, u32), ()> = BTreeMap::new();
-                let mut fed = false;
+                let mut fed = 0;
                 let mut i = 0;
                 while i < body.len() {
                     let (c, l) = body[i];
                     i += 1;
-                    fed |= l == ZERO - 1 && springs.binary_search(&c).is_ok();
+                    if l == ZERO - 1 {
+                        fed += give.iter().filter(|g| **g == c).count();
+                    }
                     if self.dams(c, l) {
                         continue;
                     }
@@ -523,9 +623,8 @@ impl World {
                 let mut src = body.iter().copied();
                 let mut cur = src.next();
                 for &(l, q) in open.keys() {
-                    if fed && give > 0 && l < ZERO {
-                        give -= 1;
-                        self.spring_acc -= 1000 * TPS;
+                    if fed > 0 && l < ZERO {
+                        fed -= 1;
                         self.wetten(q, l);
                         any = true;
                         continue;
@@ -540,10 +639,6 @@ impl World {
                     cur = src.next();
                 }
             }
-        }
-        if give > 0 {
-            // A spring that touches no dry prism keeps at most one prism.
-            self.spring_acc = self.spring_acc.min(1000 * TPS - 1);
         }
         self.water_on = any;
     }
@@ -561,7 +656,7 @@ impl World {
         let x = self.map.at(c);
         x.water &= !(1 << li);
         if li == x.top() {
-            x.mud = MUD_T;
+            x.mud = MUD_NEW;
         }
     }
 
@@ -571,14 +666,57 @@ impl World {
         x.swim(x.top()) - x.top()
     }
 
+    /// Sets the time at which each newly drained cell is dry: in proportion to its distance from
+    /// the nearer bank, 90 s for the centre of the bed (§7.5).
+    fn set_mud(&mut self, start: u32) {
+        let bed = |w: &World, c: u32| {
+            let x = w.map.get(c);
+            x.mud > 0 || x.wet(x.top())
+        };
+        let mut far: BTreeMap<u32, i32> = BTreeMap::from([(start, 0)]);
+        let mut list = alloc::vec![start];
+        let mut i = 0;
+        while i < list.len() {
+            for q in self.grid.nbs(list[i]) {
+                if bed(self, q) && far.insert(q, 0).is_none() {
+                    list.push(q);
+                }
+            }
+            i += 1;
+        }
+        let mut wave: Vec<u32> =
+            list.iter().copied().filter(|c| self.grid.nbs(*c).any(|q| !bed(self, q))).collect();
+        let mut d = 0;
+        while !wave.is_empty() {
+            d += 1;
+            wave.iter().for_each(|c| *far.get_mut(c).unwrap() = d);
+            let mut next = Vec::new();
+            for c in wave {
+                for q in self.grid.nbs(c) {
+                    if far.get(&q) == Some(&0) {
+                        far.insert(q, -1);
+                        next.push(q);
+                    }
+                }
+            }
+            wave = next;
+        }
+        for (c, k) in far {
+            if self.map.get(c).mud == MUD_NEW {
+                self.map.at(c).mud = (MUD_T * k.max(1) / d.max(1)) as u16;
+            }
+        }
+    }
+
     /// Once a second: mud dries from the banks inward (§7.5), flooded buildings stop (§6.6).
     pub fn dry(&mut self) {
         for c in 0..self.grid.len() as u32 {
+            if self.map.get(c).mud == MUD_NEW {
+                self.set_mud(c);
+            }
             if self.map.get(c).mud > 0 {
-                let banks =
-                    self.grid.nbs(c).filter(|q| self.map.get(*q).mud == 0).count().min(3) as u16;
                 let x = self.map.at(c);
-                x.mud = x.mud.saturating_sub(1 + banks);
+                x.mud = x.mud.saturating_sub(self.speed as u16);
             }
         }
         let ids: Vec<u32> = self.blds.keys().copied().collect();
