@@ -868,22 +868,31 @@ func run_interface() -> void:
 	check(h.notes.get_children().any(func(l: Label) -> bool: return l.text.contains("damaged")), "a wrong target says what is wanted")
 	await shot("if_refused")
 	tap(KEY_ESCAPE)
+	await wait(0.2)
+	# Escape opens the menu if nothing was left to cancel.
+	h.close()
 	# Double click: every worker in view.
-	g.act(R.Op.ORDER, [R.Do.HOLD, 0, 0, 0, ws[0]])
-	await wait(1.0)
-	g.choose([] as Array[int])
-	g.cam.jump(g.where(ws[0]))
-	await wait(0.4)
-	for i in 4:
-		await mouse(spot_of(ws[0]))
-		await mouse(spot_of(ws[0]), MOUSE_BUTTON_LEFT, 0.05, true)
+	# A worker without a wound that does not flee. An enemy spy looks like an own worker, but the
+	# player knows no order of it (short list).
+	for i in 6:
+		ws = men(0).filter(func(j: int) -> bool: return g.units[j].v.size() > 19 and g.units[j].v[12] & (R.HIDDEN | R.FLIES) == 0 and g.units[j].v[5] == 100 and g.units[j].v[19] != 7)
+		g.choose([] as Array[int])
+		g.cam.jump(g.where(ws[i]))
+		await wait(0.3)
+		if not g.units.has(ws[i]):
+			continue
+		await mouse(spot_of(ws[i]), MOUSE_BUTTON_LEFT, 0.05)
+		if g.units.has(ws[i]):
+			await mouse(spot_of(ws[i]), MOUSE_BUTTON_LEFT, 0.05, true)
 		if g.selection.size() > 1:
+			ws = [ws[i]] as Array[int]
 			break
 	check(g.selection.size() > 0 and g.selection.all(func(i: int) -> bool: return g.units[i].v[1] == 0), "a double click selects %d workers" % g.selection.size())
 	# Facts beside the mouse.
 	tap(KEY_ESCAPE)
 	check(await until(func() -> bool:
-		move_to(spot_of(ws[0]))
+		if g.units.has(ws[0]):
+			move_to(spot_of(ws[0]))
 		return h.facts().size() > 2), "facts of a unit: %s" % str(h.facts()))
 	await wait(0.6)
 	await shot("if_facts")
@@ -904,7 +913,10 @@ func run_interface() -> void:
 	whole("the settings in the match")
 	await shot("if_settings")
 	h.close()
-	g.act(R.Op.SURRENDER, [])
+	# Giving up works in a paused match too.
+	g.act(R.Op.PAUSE, [])
+	check(await until(func() -> bool: return g.status[0] >= 0), "the match is paused")
+	h._give_up()
 	check(await until(func() -> bool: return h.window_name == "results", 40.0), "the page of the end opens")
 	whole("the page of the end")
 	await wait(0.4)

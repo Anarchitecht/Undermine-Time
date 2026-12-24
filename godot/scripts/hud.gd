@@ -73,6 +73,8 @@ var queue_bar := ProgressBar.new()
 var quiet := {}           # players whose messages are not shown
 var results_in := -1.0
 var full := false
+var narrow := false
+var top_buttons: Array[Button] = []
 var full_said := 0
 var bottom_left: Control
 var middle: Control
@@ -166,6 +168,7 @@ func _top() -> void:
 		Look.button("Workers (O)", func() -> void: open("workers")),
 		Look.button("Charges (I)", func() -> void: open_designer(0), "Draw and save shapes of charges."),
 		Look.button("Menu", pause_menu, "Esc")]
+	top_buttons.assign(items.slice(-7))
 	var p := PanelContainer.new()
 	p.add_child(Look.row(items, 9))
 	p.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -350,8 +353,19 @@ func refresh(delta: float) -> void:
 	var me: PackedInt32Array = game.me
 	if me.size() < 30:
 		return
+	# With a large text the bar leaves out the keys and the room of the stores.
+	var small := root.size.x < 1490.0
+	if small != narrow:
+		narrow = small
+		for b in top_buttons:
+			if b.text.contains("("):
+				b.set_meta("whole", b.text)
+			if b.has_meta("whole"):
+				b.text = b.get_meta("whole").get_slice(" (", 0) if small else b.get_meta("whole")
+		for l in stock_labels:
+			l.custom_minimum_size.x = 48 if small else 92
 	for i in 5:
-		stock_labels[i].text = "%d / %d" % [me[i], me[5 + i]] if me[5 + i] < 1000000 else str(me[i])
+		stock_labels[i].text = "%d / %d" % [me[i], me[5 + i]] if me[5 + i] < 1000000 and not small else str(me[i])
 		stock_labels[i].add_theme_color_override("font_color", Look.GOLD if me[i] >= me[5 + i] and me[5 + i] > 0 else Look.INK)
 	pop_label.text = "People %d / %d" % [me[10], me[11]]
 	pop_label.add_theme_color_override("font_color", Look.BAD if me[10] >= me[11] else Look.INK)
@@ -384,7 +398,7 @@ func refresh(delta: float) -> void:
 	elif back:
 		text = "Time runs back: %s watched again" % R.clock(st[2])
 	elif st[0] >= 0:
-		text = "%s paused the match (%d s left). F10 goes on." % [player_name(st[0]), st[1]]
+		text = "%s paused the match%s. %s goes on." % [player_name(st[0]), " (%d s left)" % st[1] if st[1] > 0 else "", Settings.key_name(KEY_F10)]
 	elif me[16] == 0 and me[17] == 1:
 		text = "Fly: W A S D     Land: E"
 	elif me[15] >= 0:
@@ -1279,6 +1293,13 @@ func open(name: String) -> void:
 			_open("help", "How to play", Help.page(minf(560.0, get_window().get_visible_rect().size.y - 190.0)))
 
 
+# A paused match takes no orders, so the pause of the player ends first.
+func _give_up() -> void:
+	if game.status[0] >= 0:
+		game.act(R.Op.RESUME, [])
+	game.act(R.Op.SURRENDER, [])
+
+
 func _sure(text: String, act: Callable) -> void:
 	_open("sure", text, Look.row([Look.button("Yes", func() -> void: close(); act.call(), "", 17), Look.button("No", close, "", 17)], 12))
 
@@ -1294,13 +1315,13 @@ func _research() -> void:
 		for i in game.techs.size():
 			if game.techs[i][4] == b:
 				var x := Look.button(game.techs[i][0], _tech.bind(i), "", 14)
-				x.custom_minimum_size = Vector2(176, 34)
+				x.custom_minimum_size = Vector2(168, 34)
 				tech_buttons[i] = x
 				cells.add_child(x)
 		items.append(cells)
 		cols.append(Look.column(items))
-	_open("research", "Research", Look.column([Look.row(cols, 12),
-		Look.label("A click starts an item, with everything it needs before it. A second click stops it and returns its cost. Each city center researches 1 item until the first university stands; after that each university does.", 13, Look.DIM)]))
+	_open("research", "Research", Look.column([Look.row(cols, 8),
+		Look.text("A click starts an item, with everything it needs before it. A second click stops it and returns its cost. Each city center researches 1 item until the first university stands; after that each university does.", 1000)]))
 	_mark_techs()
 
 
@@ -1608,7 +1629,7 @@ func pause_menu() -> void:
 		if finished:
 			items.append(wide.call(Look.button("Numbers of the match", func() -> void: open("results"), "", 17)))
 		else:
-			items.append(wide.call(Look.button("Give up", func() -> void: _sure("Give up the match?", func() -> void: game.act(R.Op.SURRENDER, [])), "", 17)))
+			items.append(wide.call(Look.button("Give up", func() -> void: _sure("Give up the match?", func() -> void: _give_up()), "", 17)))
 	items.append(wide.call(Look.button("Main menu", _leave, "", 17)))
 	var v := Look.column(items, 8)
 	v.custom_minimum_size.x = 420

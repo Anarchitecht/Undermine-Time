@@ -511,9 +511,7 @@ func building(id: int, v: PackedInt32Array) -> void:
 		t.mesh = Art.thing("tube")
 		t.material_override = Art.material()
 		add_child(t)
-		b.node.tree_exited.connect(func() -> void:
-			if is_instance_valid(t):
-				t.queue_free())
+		b.node.tree_exited.connect(t.queue_free)
 		var a: Vector3 = b.node.position + Vector3(0, 0.35, 0)
 		var c: Vector3 = blds[v[16]].node.position + Vector3(0, 0.35, 0)
 		t.position = a
