@@ -18,11 +18,43 @@ impl World {
         }
     }
 
+    /// True if the player has a time tower that works: the spies draw their crystals from it (§12.2).
+    pub fn has_link(&self, p: u8) -> bool {
+        self.blds.values().any(|b| b.owner == p && b.kind == BK::TimeTower && b.works())
+    }
+
+    fn spend_link(&mut self, p: u8, n: i32) -> bool {
+        self.has_link(p) && self.spend_crystals(p, n)
+    }
+
+    /// Once a second: what saboteurs gathered can be bought only while one of them goes on
+    /// working in an enemy's zone (§12.2).
+    pub fn black_tick(&mut self) {
+        for p in 0..self.players.len() as u8 {
+            if self.players[p as usize].black == [0; 5] {
+                continue;
+            }
+            let works = self.units.values().any(|u| {
+                let z = self.zone[u.cell as usize];
+                u.owner == p
+                    && u.kind == UK::Spy
+                    && u.sabotage
+                    && matches!(u.order, Order::Work(_))
+                    && z != NOBODY
+                    && !self.friends(z, p)
+            });
+            if !works {
+                self.players[p as usize].black = [0; 5];
+                self.note(p, "No saboteur works any more: the stock of the black market is gone.");
+            }
+        }
+    }
+
     pub fn spy(&mut self, s: &mut Scratch, id: u32) {
         let now = self.tick;
         let u = &self.units[&id];
         let (p, cell) = (u.owner, u.cell);
-        if u.cloak && (now + id).is_multiple_of(TPS as u32) && !self.spend_crystals(p, 1) {
+        if u.cloak && (now + id).is_multiple_of(TPS as u32) && !self.spend_link(p, 1) {
             self.units.get_mut(&id).unwrap().cloak = false;
             self.note(p, "A spy is visible again: no time crystals are left.");
         }
@@ -31,8 +63,15 @@ impl World {
         }
         let u = &self.units[&id];
         if let Order::Phase(to) = u.order {
+            if u.inside != 0 {
+                self.step_out(id);
+            }
             self.phase(id, to);
             return;
+        }
+        if u.phase_t != 0 {
+            // Another order ends the phasing: a solid pushes the spy out.
+            self.push_out(id);
         }
         if self.common(s, id) {
             return;
@@ -80,6 +119,9 @@ impl World {
                 if self.go(s, id, Goal::Within(c, 1)) == Go::There {
                     let a = self.units.remove(&id).unwrap();
                     let o = self.units.get_mut(&v).unwrap();
+                    // The combo spy holds the crystals of all (§12.2).
+                    let held = i32::from(a.level) + a.goods[CRYSTALS] + i32::from(o.level) + o.goods[CRYSTALS];
+                    o.goods[CRYSTALS] = held - i32::from(o.level.min(a.level));
                     o.spies = (o.spies + a.spies).min(3);
                     o.boom += a.boom;
                     o.hp += a.hp;
@@ -88,7 +130,13 @@ impl World {
                 }
             }
             Order::Toggle(b) => {
-                if !self.blds.contains_key(&b) {
+                // A spy works a sluice in its owner's zone while nobody recognises it (§7.8).
+                let ok = self.blds.get(&b).is_some_and(|x| {
+                    self.friends(x.owner, p)
+                        || x.owner != NOBODY && self.zone[x.cell as usize] == x.owner && self.fooled(x.owner, u)
+                });
+                if !ok {
+                    self.note(p, "A spy works a sluice only in the zone of its owner, and only while it is not recognised.");
                     self.finish(id);
                 } else if self.go(s, id, Goal::Beside(b)) == Go::There {
                     let x = self.blds.get_mut(&b).unwrap();
@@ -104,6 +152,7 @@ impl World {
                 }
                 self.labour(s, id, w);
             }
+            Order::None if u.carry.is_some() => self.deliver(s, id, None),
             Order::None => {
                 if u.next.is_some() {
                     self.advance(s, id);
@@ -188,7 +237,30 @@ impl World {
                 }
             },
             Target::Building(b, _) => match self.blds.get(&b) {
-                Some(x) if x.done && !self.friends(x.owner, p) => (Goal::Beside(b), x.owner, SPY_BUILDING_T),
+                Some(x) if x.kind == BK::Sluice => {
+                    self.note(p, "A sluice gate is not converted: a spy opens and closes it.");
+                    self.finish(id);
+                    return;
+                }
+                Some(x) if x.done && !self.friends(x.owner, p) => {
+                    let short = x.owner != NOBODY
+                        && (!self.has_link(p) || self.players[p as usize].stock[CRYSTALS] < secs.clamp(1, 600) as i32);
+                    // Spies that stayed inside block a conversion by as few or fewer (§12.5).
+                    let guard = i32::from(u.spies) <= self.guards(b, p);
+                    let text = if short {
+                        "A conversion needs a time tower and 1 time crystal for each second."
+                    } else if guard {
+                        "Enemy spies inside block the conversion. It takes more spies in one."
+                    } else {
+                        ""
+                    };
+                    if !text.is_empty() {
+                        self.note(p, text);
+                        self.finish(id);
+                        return;
+                    }
+                    (Goal::Beside(b), x.owner, SPY_BUILDING_T)
+                }
                 _ => {
                     self.finish(id);
                     return;
@@ -227,14 +299,21 @@ impl World {
             }
             Target::Building(b, _) => {
                 let n = secs.clamp(1, 600) as i32;
-                if owner != NOBODY && !self.spend_crystals(p, n) {
+                if owner != NOBODY && !self.spend_link(p, n) {
                     self.note(p, "The conversion needs 1 time crystal for each second.");
                     self.finish(id);
                     return;
                 }
                 let c = self.blds[&b].cell;
                 let anchor = matches!(self.blds[&b].kind, BK::Center | BK::TimeTower);
+                // The spies that held the building die inside (§12.5).
+                for v in self.blds[&b].inside.clone() {
+                    if let Some(v) = self.units.get_mut(&v).filter(|v| v.kind == UK::Spy && v.owner == owner) {
+                        v.hp = 0;
+                    }
+                }
                 self.change_owner(b, p);
+                self.turn_out(b);
                 if owner == NOBODY {
                     if anchor {
                         // The walls of an eliminated player go with its city center (§5.8).
@@ -245,13 +324,28 @@ impl World {
                     }
                 } else {
                     let end = self.tick + n as u32 * TPS as u32;
-                    self.blds.get_mut(&b).unwrap().back = Some((owner, end));
+                    // The first owner stays the one to which the building returns; a building
+                    // that comes back to it by its own spies stays with it.
+                    let x = self.blds.get_mut(&b).unwrap();
+                    let first = x.back.map_or(owner, |k| k.0);
+                    x.back = (first != p).then_some((first, end));
                     self.alarm(owner, c);
                 }
                 self.note(p, "A building has changed sides.");
             }
         }
         self.finish(id);
+    }
+
+    /// The number of spies inside a structure that hold it against player `p`.
+    fn guards(&self, b: u32, p: u8) -> i32 {
+        let Some(b) = self.blds.get(&b) else { return 0 };
+        b.inside
+            .iter()
+            .filter_map(|i| self.units.get(i))
+            .filter(|v| v.kind == UK::Spy && v.owner == b.owner && !self.friends(v.owner, p))
+            .map(|v| i32::from(v.spies))
+            .sum()
     }
 
     /// Straight through walls and ground, at walking speed (§12.2).
@@ -261,28 +355,29 @@ impl World {
         let (p, cell) = (u.owner, u.cell);
         let gz = if gf == ROOF { self.map.get(goal).top() } else { i32::from(gf) };
         let z = if u.f == ROOF { self.map.get(cell).top() } else { i32::from(u.f) };
-        if u.phase_t == 0 && !self.has(p, Tech::Phasing) {
+        if u.phase_t == 0 && (!self.has(p, Tech::Phasing) || u.level < 2) {
+            self.note(p, "Phasing needs its research and a spy with 2 crystals.");
             self.finish(id);
             return;
         }
-        let solid = self.map.get(cell).solid(z) || self.on(cell).is_some_and(|b| z >= b.base && z < b.top());
+        let solid = self.map.get(cell).solid(z)
+            || u.f != ROOF && self.on(cell).is_some_and(|b| z >= b.base && z < b.top());
         let u = self.units.get_mut(&id).unwrap();
         u.path.clear();
         if solid {
-            u.phase_t += 1;
+            u.phase_t = u.phase_t.max(0) + 1;
             let k = u.phase_t;
-            if k % TPS == 1 && !self.spend_crystals(p, k / TPS + 1) {
+            if k % TPS == 1 && !self.spend_link(p, k / TPS + 1) {
                 // Without crystals the solid pushes the spy out at the surface.
-                let f = self.map.get(cell).top() as u8;
-                let u = self.units.get_mut(&id).unwrap();
-                (u.f, u.phase_t, u.next) = (f, 0, None);
+                self.push_out(id);
                 self.finish(id);
                 self.note(p, "The spy ran out of time crystals inside a solid.");
                 return;
             }
             self.caught(id);
         } else {
-            u.phase_t = 1;
+            // In the open: phasing goes on, and the next solid is paid for from its first second.
+            u.phase_t = -1;
         }
         let u = self.units.get_mut(&id).unwrap();
         u.prog += WALK;
@@ -299,15 +394,20 @@ impl World {
         u.cell = c;
         u.f = nz as u8;
         if c == goal && (nz == gz || d == 0 && nz == gz) {
-            u.phase_t = 0;
-            let bld = self.map.get(c).bld != 0;
-            let x = self.map.get(c);
-            if bld || x.solid(nz) || !x.solid(nz - 1) {
-                let f = x.top() as u8;
-                self.units.get_mut(&id).unwrap().f = if bld { ROOF } else { f };
-            }
+            self.push_out(id);
             self.finish(id);
         }
+    }
+
+    /// Ends the phasing of a spy: one inside a solid comes out on top of it.
+    fn push_out(&mut self, id: u32) {
+        let (c, f) = split(self.units[&id].node());
+        let x = self.map.get(c);
+        let house = self.on(c).is_some_and(|b| !b.under() && f != ROOF && i32::from(f) >= b.base);
+        let (q, g) = if house || f != ROOF && x.solid(i32::from(f)) { split(self.foot(c)) } else { (c, f) };
+        let u = self.units.get_mut(&id).unwrap();
+        (u.cell, u.f, u.phase_t, u.next) = (q, g, 0, None);
+        self.lower_units(q);
     }
 
     // ---- charges ----
@@ -408,7 +508,7 @@ impl World {
         let n: i32 = c.prisms.values().map(|m| m.count_ones() as i32).sum();
         if let Some((r, secs)) = c.stasis {
             let area = 3 * r * (r + 1) + 1;
-            if !self.spend_crystals(p, area * secs) {
+            if !self.spend_link(p, area * secs) {
                 self.charges.remove(&cid);
                 self.note(p, "Not enough time crystals for this stasis bomb.");
                 self.finish(id);
@@ -480,7 +580,7 @@ impl World {
     fn explode(&mut self, c: &Charge) {
         let warp = c.warp.filter(|w| {
             let ok = self.zone[*w as usize] == c.owner && self.map.get(*w).bld == 0;
-            ok && self.spend_crystals(c.owner, 1)
+            ok && self.spend_link(c.owner, 1)
         });
         let mut soil = 0;
         let mut hit: BTreeMap<u32, i32> = BTreeMap::new();
@@ -505,7 +605,11 @@ impl World {
                 .units
                 .values()
                 .filter(|u| u.cell == q && u.fly.is_none() && u.inside == 0)
-                .filter(|u| m >> u.f.min(14) & 1 == 1 || u.f > 0 && m >> (u.f - 1).min(14) & 1 == 1)
+                .filter(|u| {
+                    // The prism in which it stands, or the one under its feet.
+                    let z = if u.f == ROOF { self.level_of(u.node()) } else { i32::from(u.f) };
+                    (z - 1..=z).any(|l| (0..LEVELS as i32).contains(&l) && m >> l & 1 == 1)
+                })
                 .map(|u| u.id)
                 .collect();
             for u in ids {
@@ -536,19 +640,26 @@ impl World {
             }
             self.event(Event::Portal { cell: w });
         } else {
-            let mut r = 1;
-            while soil > 0 && r < 30 {
-                let mut ring = Vec::new();
-                let mid = c.cell;
-                self.grid.ring(mid, r, &mut ring);
-                r += 1;
+            // One prism on each cell of the ring around the footprint, then on the next ring
+            // outward, until every prism has landed (§12.4).
+            let mut done: BTreeMap<u32, ()> = c.prisms.keys().map(|q| (*q, ())).collect();
+            let mut ring: Vec<u32> = c.prisms.keys().copied().collect();
+            while soil > 0 && !ring.is_empty() {
+                let mut next = Vec::new();
                 for q in ring {
-                    let near = self.grid.nbs(q).any(|z| c.prisms.contains_key(&z)) || r > 3;
-                    if soil > 0 && near && !c.prisms.contains_key(&q) && self.map.get(q).bld == 0 {
+                    for z in self.grid.nbs(q) {
+                        if done.insert(z, ()).is_none() {
+                            next.push(z);
+                        }
+                    }
+                }
+                for &q in &next {
+                    if soil > 0 && self.map.get(q).bld == 0 {
                         self.put_soil(q, 0, 0);
                         soil -= 1;
                     }
                 }
+                ring = next;
             }
         }
         self.event(Event::Blast { cell: c.cell, li: c.spot.1, n });

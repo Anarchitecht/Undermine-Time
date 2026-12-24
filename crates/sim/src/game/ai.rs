@@ -579,7 +579,7 @@ impl Mind<'_> {
             && let Some(b) = self.done(BK::Combining).filter(|b| b.uni && b.up == 0)
             && !b.queue.iter().any(|q| matches!(q, Prod::Spy(_)))
         {
-            self.out.push(cmd(op::PRODUCE, alloc::vec![b.id as i32, 2, 1, 0, 0, 1]));
+            self.out.push(cmd(op::PRODUCE, alloc::vec![b.id as i32, 2, i32::from(w.has_link(p)), 0, 0, 1]));
         }
         for u in mine.iter().filter(|u| u.order == Order::None && u.queue.is_empty()) {
             // Away from the own charge before it explodes.

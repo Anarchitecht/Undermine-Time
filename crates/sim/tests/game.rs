@@ -3,6 +3,9 @@ use sim::game::cmd::{Command, op};
 use sim::game::view::{Reader, Viewer};
 use sim::game::{Seat, Setup, play::*, tune::*, world::*};
 
+#[path = "deep/mod.rs"]
+mod deep;
+
 fn setup(number: u32, n: usize, ai: u8, size: i32) -> Setup {
     Setup {
         number,

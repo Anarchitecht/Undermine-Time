@@ -27,6 +27,7 @@ var work_ms := 0.0      # time that this script needs for one picture
 var number := 0
 var started := false
 var arriving := false
+var whole := false      # the last frame held everything: nothing in it has just happened
 var units := {}         # id -> {v, node, from, to, t, pos, face}
 var blds := {}          # id -> {v, node, key}
 var own := {}           # id -> ints
@@ -203,6 +204,7 @@ func _step(delta: float) -> void:
 
 func take(m: Dictionary) -> void:
 	tick = m.tick
+	whole = m.whole
 	var first := units.is_empty()
 	if m.whole:
 		for u: int in units:
@@ -325,7 +327,8 @@ func unit(id: int, v: PackedInt32Array) -> void:
 			to += Vector3(((id * 37) % 11 - 5) * 0.045, 0, ((id * 53) % 11 - 5) * 0.045)
 	var n := [v[2], v[3], v[4]]
 	var key := "%d|%s|%d|%d%s" % [v[1], n, v[0], v[18] if fl & R.CARRIES else -1, "|" if fl & R.CLOAKED else ""]
-	if not units.has(id):
+	var known := units.has(id)
+	if not known:
 		var node := Node3D.new()
 		add_child(node)
 		node.position = to
@@ -347,7 +350,8 @@ func unit(id: int, v: PackedInt32Array) -> void:
 		u.fly.mesh = Art.glider(v[0], maxi(1, v[2] + v[3] + v[4]))
 		u.fly.material_override = Art.material()
 		u.node.add_child(u.fly)
-		sound.at("launch", to, cam)
+		if known:
+			sound.at("launch", to, cam)
 		u.fly.position.y = 0.9 + 0.2 * (v[2] + v[3] + v[4])
 	elif not (fl & R.FLIES) and u.fly != null:
 		u.fly.queue_free()
@@ -616,7 +620,8 @@ func thing(kind: int, id: int, v: PackedInt32Array) -> void:
 		n.position = at
 		if kind == R.It.PORTAL:
 			n.scale = Vector3(1.4, 1.4, 1.4)
-			sound.at("portal", at, cam)
+			if not whole:
+				sound.at("portal", at, cam)
 		add_child(n)
 		things[key] = n
 	elif kind == R.It.WORM:
@@ -682,6 +687,8 @@ func event(v: PackedInt32Array, text: String) -> void:
 			sound.play("chat")
 		9:
 			hud.over()
+		10:
+			sound.slide(v[2], place(v[1], bridge.cell(v[1])[1]), cam)
 
 
 func shot(v: PackedInt32Array) -> void:
@@ -965,6 +972,10 @@ func smart() -> void:
 	if hover_bld != 0 and blds.has(hover_bld):
 		var v: PackedInt32Array = blds[hover_bld].v
 		var p: Vector3 = blds[hover_bld].node.position
+		if spies().size() == selection.size() and v[8] == 1 and v[0] not in [R.K.WALL, R.K.GATE, R.K.SLUICE]:
+			order(R.Do.ENTER, hover_bld)
+			mark(p, Color(0.8, 0.6, 1.0))
+			return
 		if v[1] != player and hostile(v[1]):
 			order(R.Do.ATTACK_BLD, hover_bld)
 			mark(p, Color(1, 0.3, 0.2))
@@ -1598,7 +1609,7 @@ func use_tool(twice: bool) -> void:
 				if d.is_empty():
 					hud.refuse("There is nothing to %s in this volume." % tool.kind)
 				else:
-					act(R.Op.JOB, [1 if tool.kind == "fill" else 0, 1 if tool.mine else 0, -1, d.size()] + flat_prisms(d) + workers())
+					act(R.Op.JOB, [1 if tool.kind == "fill" else 0, 1 if tool.mine else 0, tool.get("pile", -1), d.size()] + flat_prisms(d) + workers())
 					sound.play("place")
 				var deep: int = tool.deep
 				var mine: bool = tool.mine
@@ -1649,7 +1660,7 @@ func finish_tunnel() -> void:
 	if tool.points.size() > 1:
 		var p := tunnel(tool.points)
 		if p.ok and not p.prisms.is_empty():
-			act(R.Op.JOB, [0, 1 if tool.mine else 0, -1, p.prisms.size()] + flat_prisms(p.prisms) + workers())
+			act(R.Op.JOB, [0, 1 if tool.mine else 0, tool.get("pile", -1), p.prisms.size()] + flat_prisms(p.prisms) + workers())
 			sound.play("place")
 		else:
 			hud.refuse("The tunnel climbs more than 1 level in a cell." if not p.ok else "There is nothing to dig on this way.")
