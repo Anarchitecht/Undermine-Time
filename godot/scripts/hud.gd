@@ -1428,7 +1428,7 @@ func _workers() -> void:
 	var me: PackedInt32Array = game.me
 	var order: Array = Array(me.slice(30, 37))
 	var off := me[20]
-	var rows := [Look.label("Workers without an order take the first work on this list that is there to do.", 14, Look.DIM)]
+	var rows := [Look.label("Free workers build and dig first. Then they fetch what the stores hold least of;\nthe higher of two equal ones on this list comes first. A worker keeps its work until it runs out,\nor until you press the button below.", 14, Look.DIM)]
 	for i in 7:
 		var w: int = order[i]
 		var on := CheckBox.new()

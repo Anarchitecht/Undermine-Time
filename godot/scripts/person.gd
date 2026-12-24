@@ -82,7 +82,11 @@ func step(line: String) -> bool:
 				await held(KEY_CTRL, false)
 		"press":
 			var text := line.substr(6)
-			var b := find_button(text)
+			# An open window comes before the card behind it.
+			var h: Node = main.hud
+			var b: Button = find_button(text, h.window) if h != null and h.window != null else null
+			if b == null:
+				b = find_button(text)
 			tell("%s: %s" % [line, "no such button" if b == null else ("grey" if b.disabled else "pressed")])
 			if b != null:
 				await mouse(b.get_global_rect().get_center())
@@ -103,7 +107,13 @@ func step(line: String) -> bool:
 				await button(p, true, MOUSE_BUTTON_WHEEL_UP if n.call(1) > 0 else MOUSE_BUTTON_WHEEL_DOWN)
 				await button(p, false, MOUSE_BUTTON_WHEEL_UP if n.call(1) > 0 else MOUSE_BUTTON_WHEEL_DOWN)
 		"key":
+			for k: Array in [["shift", KEY_SHIFT], ["ctrl", KEY_CTRL]]:
+				if a.has(k[0]):
+					await held(k[1], true)
 			await tap(OS.find_keycode_from_string(a[1]), a.has("ctrl"), a.has("shift"))
+			for k: Array in [["shift", KEY_SHIFT], ["ctrl", KEY_CTRL]]:
+				if a.has(k[0]):
+					await held(k[1], false)
 		"hold":
 			await held(OS.find_keycode_from_string(a[1]), true)
 			await wait(n.call(2))
