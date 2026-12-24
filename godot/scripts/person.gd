@@ -12,11 +12,15 @@ var log_lines: PackedStringArray = []
 
 
 func run_person() -> void:
+	load("res://scripts/quality.gd").keep(0)
 	var file := out + "/steps.txt"
 	while true:
 		if not FileAccess.file_exists(file):
+			# Few pictures while nobody acts leave the processor to other programs.
+			Engine.max_fps = 4
 			await wait(0.1)
 			continue
+		Engine.max_fps = 0
 		var steps := FileAccess.get_file_as_string(file).split("\n", false)
 		DirAccess.remove_absolute(file)
 		log_lines.clear()
@@ -30,6 +34,15 @@ func run_person() -> void:
 		f.close()
 		DirAccess.rename_absolute(out + "/done.part", out + "/done.txt")
 		if not go_on:
+			return
+
+
+# Real time: on a slow machine the clock of the pictures runs behind it.
+func wait(s: float) -> void:
+	var end := Time.get_ticks_msec() + int(s * 1000)
+	while true:
+		await get_tree().process_frame
+		if Time.get_ticks_msec() >= end:
 			return
 
 

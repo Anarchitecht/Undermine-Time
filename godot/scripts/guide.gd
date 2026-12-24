@@ -15,6 +15,11 @@ static func _done(g: Node, kind: int) -> int:
 	return n
 
 
+# A site of this kind stands and is not finished.
+static func _site(g: Node, kind: int) -> bool:
+	return g.blds.values().any(func(b: Dictionary) -> bool: return b.v[0] == kind and b.v[1] == g.player and b.v[8] == 0)
+
+
 static func _people(g: Node, kind: int, size := 1) -> int:
 	var n := 0
 	for u: int in g.units:
@@ -30,6 +35,9 @@ static func next(g: Node, designs: int) -> String:
 		return ""
 	if g.me[16] == 0:
 		return "Look for trees, berries (red), stone (grey) and ore (brown) close together, and land there. The minimap shows them. Your first city stands where you land."
+	for k: int in [R.K.CENTER, R.K.COMBINING, R.K.GRANARY, R.K.TOWER, R.K.TIME_TOWER]:
+		if _done(g, k) == 0 and _site(g, k):
+			return "Your workers go to the site of the %s and build it. A click on the site shows what is missing." % g.kinds[k][0].to_lower()
 	if _done(g, R.K.CENTER) == 0:
 		return "Place a city center near trees, berries and stone: button City Center at the lower right, then click the ground."
 	if _people(g, 0) < 8 and _done(g, R.K.COMBINING) == 0:

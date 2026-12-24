@@ -383,16 +383,18 @@ func run_play() -> void:
 	check(DirAccess.get_files_at(main.SAVES).size() > 0, "the match is saved")
 	var before: int = g.tick
 	g.act(R.Op.REWIND, [20])
-	await wait(1.5)
+	var least := [before]
+	await until(func() -> bool:
+		least[0] = mini(least[0], g.tick)
+		return least[0] < before - 200)
 	await shot("play_rewind")
-	check(g.tick < before - 200, "the match went back: update %d, then %d" % [before, g.tick])
+	check(least[0] < before - 200, "the match went back: update %d, then %d" % [before, least[0]])
 
 
 # Spies, a charge drawn in three dimensions, walls, level views.
 func run_spy() -> void:
 	await city(2, func() -> bool:
 		var g: Node = main.game
-		# Shaped charges cost more crystals than a city stores without a time tower.
 		if g.has(R.T.QUARRY):
 			g.act(R.Op.RESEARCH, [R.T.TIME_TOWER])
 		if ready_made(R.K.TIME_TOWER):
