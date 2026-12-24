@@ -89,6 +89,8 @@ impl World {
                 vis: alloc::vec![0; grid.len()],
                 mem: Shared::new(grid.len(), blank),
                 seen: BTreeMap::new(),
+                zones: alloc::vec![NOBODY; grid.len()],
+                left: BTreeMap::new(),
                 intel: BTreeMap::new(),
                 black: [0; 5],
                 breaches: BTreeSet::new(),
@@ -108,6 +110,7 @@ impl World {
             springs: made.springs,
             lodes: made.lodes,
             spring_acc: 0,
+            spring_at: 0,
             units: BTreeMap::new(),
             blds: BTreeMap::new(),
             jobs: BTreeMap::new(),
@@ -181,6 +184,7 @@ impl World {
         }
         if now.is_multiple_of(20) {
             self.farms_tick();
+            self.black_tick();
             self.dry();
             let blds: Vec<u32> = self.blds.values().filter(|b| b.raid_t != 0).map(|b| b.id).collect();
             for b in blds {

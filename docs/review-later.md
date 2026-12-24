@@ -113,6 +113,21 @@ The GDD and the specification leave these points open, or the playable game depa
 | Colours | The colours of figures and structures were darkened twice by mistake. They now have the values written in `godot/scripts/art.gd`; the combining center is a dark grey hexagon with visible edges. |
 | Levels of graphics | The match menu offers Fast (no smoothing of edges, coarse shadows), Normal and Fine (more smoothing, sharper shadows, glow). Normal is the start value. |
 | Cost of a picture | Measured on 2026-12-23 without a graphics card, 3 times in turn on the same saved match: city 309 to 259 ms, wide view 237 to 208 ms, near view 346 to 241 ms, forest 266 to 234 ms. The saving comes from one shadow picture in place of two, back faces that are not drawn, and patterns that are computed once at the start. |
+| Digging under structures | The prism directly under a structure and the underground part of a wall cannot be dug. Everything deeper can, also under structures of other players. |
+| Soil that slides into a dig | Soil that slides into the volume of a dig order is dug out again until the volume is open. |
+| Mouth of a tunnel | A worker puts soil on a pile only from the surface, so it carries the soil out through the mouth. |
+| Units under water | Such a unit takes no other order until it has air. Workers take no work at a face that lies under water up to the ceiling. |
+| Springs | Every whole prism of inflow comes from one spring cell in turn, so each spring gives its own share. A spring cell that ran dry fills again. |
+| Spies in structures | A spy that is not recognised can enter every structure of an enemy, and automatic gates open for it. A recognised or cloaked spy cannot. |
+| Sight through an enemy spy | A player sees through a disguised spy only while the spy is in the player's zone. |
+| Spies without crystals | A spy can be trained without time crystals. Spies with crystals, and every crystal that spies spend, need a working time tower. |
+| Buildings on loan | A converted building cannot be demolished by the converter. If a third player converts it, it still returns to its first owner. |
+| Work speed of spies | A spy works faster than a worker only in the zone of an enemy. |
+| Time worms | All worms come out of one place. Each crawls on in one direction and turns now and then. Every further rewind within the 10 minutes brings worms again. |
+| Portals under buildings | A unit that comes out at a portal under a building stands beside the building. Units in tunnels do not touch portals. |
+| Pockets of ore | Every share of a map gets its pockets at the same levels. |
+| Sources on maps | A source for which one share has no place at all is left out of every share. |
+| Open sluice gates | Water passes an open sluice gate as fast as it passes any open cell, up to 5 prisms a second. The formula of §7.8 is not used: with a difference of 1 to 4 levels it gives 2 to 4 prisms a second. |
 | Sound | The GDD names only the attack alert (§18.8). The game also has sounds for selection and orders by kind of unit, work, fights, explosions by size, time, surroundings and music, all computed by formulas. The menu has a volume for effects, for surroundings and for music. Nobody has listened to them: they were checked by numbers only. |
 | Sound of a cave-in | The simulation tells a cave-in only when a structure loses its support, so only then is it heard. |
 | Groups | Ctrl with 1 to 8, or with F1 to F8, sets a group of units or structures. F1 to F8, or Alt with 1 to 8, selects it, and a second press moves the view there. The numbers 0 to 7 alone show levels (§18.5). A unit belongs to one group. |
@@ -120,3 +135,4 @@ The GDD and the specification leave these points open, or the playable game depa
 | Keys | Every key except the numbers 0 to 7 and F1 to F8 can be changed in Settings, Keys. |
 | Numbers of a match | The server keeps 9 numbers of each player every 5 s: people, workers, soldiers, structures, cells of ground, goods in store, research, units lost, structures lost. During the match a player gets only its own; at the end every player sees all of them as a table and as curves. |
 | Hidden messages | A player can hide the messages of another player in the window Players. The other player is not told. |
+| Fairness of maps | On maps for 3 and 5 to 8 players every seat gets each source at the same distance from its base site, if its share has a place there; otherwise at the nearest distance that has one. The shape of the hills differs between seats. |
