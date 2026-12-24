@@ -49,15 +49,13 @@ fn a_computer_player_knows_only_what_its_player_sees() {
 #[test]
 fn a_lost_city_is_rewound() {
     let mut m = start(1, &[3, 1]);
-    for _ in 0..30 {
-        run(&mut m, 60);
-        if has(&m.world, 0, BK::TimeTower) {
-            break;
-        }
+    while !has(&m.world, 0, BK::TimeTower) && m.world.tick < 30 * 60 * TPS as u32 {
+        run(&mut m, 5);
     }
     // The crystals are there before the time to which the rewind goes.
     m.world.players[0].stock[CRYSTALS] = 200;
     run(&mut m, 120);
+    assert!(!m.world.over, "the match goes on");
     let centers: Vec<u32> =
         m.world.blds.values().filter(|b| b.owner == 0 && b.kind == BK::Center).map(|b| b.id).collect();
     assert!(!centers.is_empty() && has(&m.world, 0, BK::TimeTower));
@@ -87,10 +85,10 @@ fn offers_are_weighed() {
         }
     }
     m.world.players[1].ai = 0;
-    for x in &mut m.world.players {
-        x.stock = [400; 5];
-    }
     let mut offer = |give: i32, ask: i32| {
+        for x in &mut m.world.players {
+            x.stock = [400; 5];
+        }
         let mut a = vec![0; 11];
         (a[1], a[8]) = (give, ask);
         m.push(1, Command { op: op::OFFER, a, ..Command::default() });

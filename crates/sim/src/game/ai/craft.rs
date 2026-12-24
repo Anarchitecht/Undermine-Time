@@ -8,7 +8,7 @@ use alloc::collections::BTreeMap;
 const DIGGERS: usize = 6;
 const DIG_LIMIT: i32 = 420;
 /// What one cell that takes no wall costs in the search for a ring.
-const BREAK: i32 = 60;
+const BREAK: i32 = 10_000;
 
 impl Mind<'_> {
     /// Trains spies and lets each one blow up what stands in the way (§12.4). A spy without
@@ -81,27 +81,28 @@ impl Mind<'_> {
     pub(super) fn walls(&mut self, at: u32) {
         let (w, p) = (self.w, self.p);
         let me = &w.players[p as usize];
+        let shape = self.kept(mind::RING);
+        if self.done(BK::Center).is_none() || !(w.tick / 20).is_multiple_of(5) {
+            return;
+        }
+        if shape == 0 {
+            // The place of the walls is chosen early, so that no building stands in their way.
+            if self.minute >= 3 && self.since(mind::LOOK, 60) {
+                let s = self.shape(at);
+                self.keep(mind::RING, s);
+                self.keep(mind::LOOK, w.tick as i32);
+            }
+            return;
+        }
         let people = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count();
         let armed = [BK::MeleeB, BK::MagicB, BK::RangedB].iter().all(|k| self.count(*k) > 0);
         if self.minute < self.plan.walls
             || people < 20
             || !armed
             || !(self.has(Tech::Wall) && self.has(Tech::Gate))
-            || !(w.tick / 20).is_multiple_of(5)
-            || self.done(BK::Center).is_none()
             || self.kept(mind::SAFE) + 20 * TPS < w.tick as i32
             || w.blds.values().any(|b| b.owner == p && b.pending() && b.kind.is_fort())
         {
-            return;
-        }
-        let mut shape = self.kept(mind::RING);
-        if shape == 0 {
-            // The shape is looked for again every minute, because buildings and sight change.
-            if self.since(mind::LOOK, 60) {
-                shape = self.shape(at);
-                self.keep(mind::RING, shape);
-                self.keep(mind::LOOK, w.tick as i32);
-            }
             return;
         }
         let h = 2 + i32::from(self.ai >= 3) + i32::from(self.minute >= 25);
@@ -221,7 +222,11 @@ impl Mind<'_> {
         let x = w.map.get(c);
         let lode = w.lodes.iter().any(|l| w.grid.dist(l.0, c) <= 3 && me.mem.get(l.0).known >> 15 & 1 == 1);
         let own = x.bld != 0 && w.blds.get(&x.bld).is_some_and(|b| b.owner == p && b.kind.is_fort());
-        let shut = !own && (x.bld != 0 || w.check_place(p, BK::Tower, c, 0, None).is_err());
+        // The ground takes a tower: no water, and no step of more than 2 levels.
+        let t = x.top();
+        let ground = !x.wet(t) && w.grid.nbs(c).all(|q| (w.map.get(q).top() - t).abs() <= 2);
+        let z = w.zone[c as usize];
+        let shut = !own && (x.bld != 0 || !ground || z != NOBODY && z != p);
         let shut = if shut { BREAK } else { 0 };
         shut + 3 * i32::from(lode) + i32::from(x.farm != 0)
     }
