@@ -179,34 +179,14 @@ impl World {
         };
         let mut out: Vec<u32> = Vec::new();
         if shape > 0 {
-            let from = self.units[&ids[0]].cell;
-            let d = self.grid.dir_to(c, from);
-            let side = [(d + 1) % 6, (d + 4) % 6];
-            // A line of ranks across the way; a wedge steps back on both sides.
-            for rank in 0..8usize {
-                let mut mid = c;
-                for _ in 0..rank {
-                    mid = self.grid.nb(mid, d).unwrap_or(mid);
-                }
-                let (mut a, mut b) = (mid, mid);
-                out.extend(ok(mid));
-                for _ in 0..5 {
-                    for (x, s) in [(&mut a, side[0]), (&mut b, side[1])] {
-                        if let Some(q) = self.grid.nb(*x, s) {
-                            *x = q;
-                        }
-                        if shape == 2 && let Some(q) = self.grid.nb(*x, d) {
-                            *x = q;
-                        }
-                        if let Some(n) = ok(*x)
-                            && !out.contains(&n)
-                        {
-                            out.push(n);
-                        }
-                    }
-                }
-                if out.len() >= ids.len() {
-                    break;
+            let back = self.grid.dir_to(c, self.units[&ids[0]].cell);
+            let (x, y) = self.grid.axial(c);
+            for (q, r) in pattern(shape, ids.len() as i32) {
+                let (q, r) = super::grid::turn(q, r, back);
+                if let Some(n) = self.grid.of_axial(x + q, y + r).and_then(ok)
+                    && !out.contains(&n)
+                {
+                    out.push(n);
                 }
             }
         }
@@ -224,6 +204,19 @@ impl World {
         }
         while out.len() < ids.len() {
             out.push(to);
+        }
+        if shape > 0 {
+            // The unit nearest to the clicked cell chooses first, each the place nearest to it.
+            let mut who: Vec<usize> = (0..ids.len()).collect();
+            let cell = |i: usize| self.units[&ids[i]].cell;
+            who.sort_by_key(|i| (self.grid.dist(cell(*i), c), ids[*i]));
+            let mut free = core::mem::take(&mut out);
+            free.truncate(ids.len());
+            out = alloc::vec![to; ids.len()];
+            for i in who {
+                let k = (0..free.len()).min_by_key(|k| self.grid.dist(split(free[*k]).0, cell(i))).unwrap();
+                out[i] = free.remove(k);
+            }
         }
         out
     }
@@ -1103,4 +1096,67 @@ pub fn kept(a: [u8; 3], b: [u8; 3]) -> i64 {
     let size = |n: [u8; 3]| n.iter().map(|x| i64::from(*x)).sum::<i64>();
     let (x, y) = (i64::from(super::units::hit_on(a, b)), i64::from(super::units::hit_on(b, a)));
     if x == 0 || size(a) == 0 { 0 } else { 1000 - 1000 * size(b) * y / (x * size(a)) }
+}
+
+/// The cells of a formation for `n` units as axial offsets from the clicked cell, with the front
+/// toward west (card Q-U2-008): 1 line, 2 triangle, 3 double line, 4 circle, 5 arc, 6 U, 7 L,
+/// 8 cross.
+fn pattern(shape: i32, n: i32) -> Vec<(i32, i32)> {
+    const BACK: (i32, i32) = (1, 0);
+    // The two ways along the front.
+    const SIDE: (i32, i32) = (0, 1);
+    let at = |b: i32, s: i32| (BACK.0 * b + SIDE.0 * s, BACK.1 * b + SIDE.1 * s);
+    // 0, 1, −1, 2, −2 and so on.
+    let swing = |i: i32| if i % 2 == 1 { i / 2 + 1 } else { -(i / 2) };
+    let mut out = Vec::new();
+    match shape {
+        2 => {
+            for k in 0..12 {
+                // Rank k has k + 1 cells, half a cell to the side of the one before.
+                out.extend((0..=k).map(|j| (k - j, j)).map(|(a, b)| (a + b, -b)));
+            }
+        }
+        3 => out.extend((0..n + 1).map(|i| at(i % 2, swing(i / 2)))),
+        4 | 5 => {
+            let mut r = 1;
+            while if shape == 4 { 6 * r } else { 3 * r + 1 } < n {
+                r += 1;
+            }
+            // The ring of radius r, from the front cell to both sides.
+            let mut ring: Vec<(i32, i32)> = Vec::new();
+            let mut p = (-r, 0);
+            for d in 0..6 {
+                let v = super::grid::turn(1, -1, d);
+                for _ in 0..r {
+                    ring.push(p);
+                    p = (p.0 + v.0, p.1 + v.1);
+                }
+            }
+            let m = ring.len() as i32;
+            if shape == 4 {
+                let k = n.min(m);
+                out.extend((0..k).map(|i| ring[(i * m / k) as usize]));
+            } else {
+                out.extend((0..n).map(|i| ring[swing(i).rem_euclid(m) as usize]));
+            }
+        }
+        6 => {
+            // The bottom of the U is the back; its two arms reach to the front.
+            let w = (n / 3).max(2);
+            let lo = -(w / 2);
+            out.extend((0..=w).map(|i| at(0, lo + i)));
+            for k in 1..=n {
+                out.extend([at(-k, lo), at(-k, lo + w)]);
+            }
+        }
+        7 => out.extend((0..n + 1).map(|i| if i % 2 == 0 { at(-(i / 2), 0) } else { at(0, i / 2 + 1) })),
+        8 => {
+            out.push((0, 0));
+            for k in 1..=n {
+                out.extend([at(-k, 0), at(k, 0), at(0, k), at(0, -k)]);
+            }
+        }
+        _ => out.extend((0..n).map(|i| at(0, swing(i)))),
+    }
+    out
 }

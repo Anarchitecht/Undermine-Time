@@ -524,6 +524,12 @@ impl World {
                 self.next_like(id, w);
             }
             Work::Recycle { cell, li } => {
+                if let Some(b) = self.on(cell).filter(|b| b.owner == NOBODY).map(|b| b.id) {
+                    // A worker takes a neutral building down and then clears its rubble (§5.8).
+                    at!(Goal::Beside(b), RECYCLE_T * 10, Some((cell, li)));
+                    self.destroy(b);
+                    return;
+                }
                 if !self.rubble.contains_key(&(cell, li)) && !self.scrap.contains_key(&cell) {
                     self.next_like(id, w);
                     return;
@@ -899,7 +905,8 @@ impl World {
                 let mut order: Vec<usize> = (0..5).filter(|i| off >> (i + 2) & 1 == 0).collect();
                 let pl = &self.players[p as usize];
                 order.retain(|i| pl.stock[*i] < pl.room[*i]);
-                order.sort_by_key(|i| (supply[*i], rank(i + 2)));
+                // Among the resources that queued work waits for, the list of the player decides.
+                order.sort_by_key(|i| (supply[*i].max(-1), rank(i + 2)));
                 for res in order {
                     work = self.source_for(p, res, at, &taken);
                     if work.is_none() && res >= ROCK {

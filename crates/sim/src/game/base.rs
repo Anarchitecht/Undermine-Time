@@ -953,6 +953,17 @@ impl World {
                         continue;
                     }
                     self.blds.get_mut(&id).unwrap().farms[i].yielded = 0;
+                    if m != Method::Permaculture {
+                        // Hill cells wear out at the first rebuilding and leave the farm (§8.2).
+                        for &c in &cells {
+                            let t = self.map.get(c).top();
+                            if !self.grid.nbs(c).any(|q| self.map.get(q).top() == t) {
+                                let x = self.map.at(c);
+                                (x.fert, x.farm) = (x.fert.min(100), 0);
+                                self.blds.get_mut(&id).unwrap().farms[i].cells.retain(|q| *q != c);
+                            }
+                        }
+                    }
                 }
                 let mut sum = 0i64;
                 for c in cells {

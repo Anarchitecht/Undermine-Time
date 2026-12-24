@@ -802,10 +802,14 @@ impl World {
                 }
             }
             Order::Sweep(n) => {
-                if self.guard(s, id, false) || self.raze(s, id) {
+                if self.guard(s, id, false) || self.raze(s, id, false) {
                     return;
                 }
                 if self.go(s, id, Goal::Node(n)) != Go::Going {
+                    // Shut out of its goal, it attacks what shuts it out.
+                    if self.units[&id].part && self.raze(s, id, true) {
+                        return;
+                    }
                     self.finish(id);
                     self.spread(s, id);
                 }
@@ -879,6 +883,14 @@ impl World {
             }
             return false;
         }
+        if u.owner == NOBODY
+            && let Some(Target::Unit(v)) = u.target
+            && self.strike(id, Target::Unit(v))
+        {
+            // A neutral unit defends itself against the one that attacked it (§5.8).
+            return true;
+        }
+        let u = &self.units[&id];
         let due = self.tick >= u.ready;
         if due && (u.target.is_some() || (self.tick + id).is_multiple_of(4) || hold) {
             if let Some(v) = self.pick(s, u) {
@@ -894,7 +906,7 @@ impl World {
         // Follow the last target.
         if let Some(Target::Unit(v)) = u.target {
             if let Some(v) = self.units.get(&v) {
-                let own = self.zone[u.cell as usize] == u.owner && self.zone[v.cell as usize] == u.owner;
+                let own = u.owner != NOBODY && self.zone[u.cell as usize] == u.owner && self.zone[v.cell as usize] == u.owner;
                 let near = self.grid.dist(split(u.home).0, v.cell) <= u.sight();
                 if v.hp > 0 && self.sees(u.owner, v) && (own || near) && v.fly.is_none() {
                     let g = Goal::Within(v.cell, u.range());
@@ -911,9 +923,11 @@ impl World {
         false
     }
 
-    /// A unit on an attack-move with no enemy unit in range attacks a structure near it.
-    fn raze(&mut self, s: &mut Scratch, id: u32) -> bool {
+    /// A unit on an attack-move with no enemy unit in range attacks a structure near it, and a
+    /// wall only if no way leads to its goal.
+    fn raze(&mut self, s: &mut Scratch, id: u32, now: bool) -> bool {
         let u = &self.units[&id];
+        let shut = u.part;
         if let Some(Target::Building(b, c)) = u.target {
             if self.blds.contains_key(&b) {
                 if u.next.is_none() && self.strike(id, Target::Building(b, c)) {
@@ -934,13 +948,14 @@ impl World {
             (u.target, u.wait, u.path_to) = (None, 0, 0);
             return false;
         }
-        if !(self.tick + id).is_multiple_of(10) {
+        if !now && !(self.tick + id).is_multiple_of(10) {
             return false;
         }
         let mut best: Option<(i32, u32)> = None;
         for c in self.grid.disc(u.cell, 6) {
             if let Some(b) = self.on(c)
                 && self.enemies(u.owner, b.owner)
+                && (shut || b.kind != BK::Wall)
                 && !self.bad.contains_key(&(b.cell, ROOF))
                 && self.room_beside(s, b.id)
                 && self.players.get(u.owner as usize).is_some_and(|p| p.vis[c as usize] >> 15 == 1)
@@ -1163,7 +1178,14 @@ impl World {
             let spare = x.owner != maker && matches!(x.kind, BK::Center | BK::TimeTower) && b != goal;
             if !spare {
                 if x.hp <= x.max / 3 + 1 && self.tick >= u.ready {
-                    let need = ((self.tick - u.made) / TPS as u32) as i32;
+                    // One crystal for each second until it arrives at its time tower.
+                    let way = if x.kind == BK::Center {
+                        let t = near(BK::TimeTower, true).map_or(0, |t| self.grid.dist(self.blds[&t].cell, here));
+                        t * 2 * STEP / WALK / TPS
+                    } else {
+                        0
+                    };
+                    let need = ((self.tick - u.made) / TPS as u32) as i32 + way;
                     let (o, c) = (x.owner, x.crystals);
                     let eat = if x.kind == BK::Center && o != NOBODY {
                         self.players[o as usize].stock[CRYSTALS]

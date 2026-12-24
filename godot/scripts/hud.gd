@@ -501,6 +501,7 @@ func _tool_card() -> void:
 			_say(t.get("say", "Click a target."))
 
 
+const FORMS := ["none", "line", "triangle", "double line", "circle", "arc", "U", "L", "cross"]
 var tool_text := ""
 
 
@@ -578,7 +579,7 @@ func _soldier_card() -> void:
 	_put(1, "Patrol", func() -> void: _target("Click the other end of the way.", func() -> void: game.order(R.Do.PATROL, game.hover[0] * 17 + game.hover[1])))
 	_put(2, "Hold", func() -> void: game.order(R.Do.HOLD), "Stays and fights only what is in range.")
 	_put(3, "Stop", func() -> void: game.order(R.Do.STOP))
-	_put(4, "Formation: " + ["block", "line", "wedge"][game.formation], func() -> void: game.formation = (game.formation + 1) % 3)
+	_put(4, "Formation: " + FORMS[game.formation], func() -> void: game.formation = (game.formation + 1) % FORMS.size(), "The shape in which the units arrive.")
 	var men := [0, 0, 0]
 	for i in ss:
 		for t in 3:
@@ -1136,7 +1137,7 @@ func _workers() -> void:
 	var me: PackedInt32Array = game.me
 	var order: Array = Array(me.slice(30, 37))
 	var off := me[20]
-	var rows := [Look.label("Workers without an order take the first work on this list that is there to do.", 14, Look.DIM)]
+	var rows := [Look.label("Workers without an order build and dig first, then gather what is lowest in your stores. This list decides between equal needs and between resources that open work waits for. Work without a mark gets no worker.", 14, Look.DIM)]
 	for i in 7:
 		var w: int = order[i]
 		var on := CheckBox.new()

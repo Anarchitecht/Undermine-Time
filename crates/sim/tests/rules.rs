@@ -294,7 +294,7 @@ fn an_attack_move_turns_to_the_wall_that_shuts_it_out() {
     }
     let near = c - 5;
     let u = man(&mut m.world, 0, [1, 0, 0], near);
-    let to = m.world.surface(c + 12) as i32;
+    let to = m.world.surface(c + 2) as i32;
     tell(&mut m, 0, order::SWEEP, to, 0, u);
     run(&mut m, 40 * TPS);
     let hurt = m.world.blds.values().any(|b| b.kind == BK::Wall && b.hp < b.max);
@@ -840,4 +840,72 @@ fn units_follow_the_brute_through_a_gate() {
     }
     run(&mut m, 25 * TPS);
     assert_eq!(m.world.units[&u].node(), to);
+}
+
+/// §10.5: every formation gives each unit a cell of its own, and the units reach them.
+#[test]
+fn units_arrive_in_formation() {
+    for shape in 0..=8 {
+        let mut m = arena();
+        let mut us = Vec::new();
+        for i in 0..9 {
+            let c = at(&m.world, 20 + i % 3, 28 + i / 3);
+            us.push(man(&mut m.world, 0, [1, 0, 0], c));
+        }
+        let to = at(&m.world, 40, 30);
+        let mut a = vec![order::MOVE, shape << 1, m.world.surface(to) as i32, 0];
+        a.extend(us.iter().map(|u| *u as i32));
+        act(&mut m, 0, op::ORDER, a);
+        run(&mut m, 25 * TPS);
+        let mut cells: Vec<u32> = us.iter().map(|u| m.world.units[u].cell).collect();
+        cells.sort_unstable();
+        cells.dedup();
+        assert_eq!(cells.len(), 9, "shape {shape}");
+        assert!(us.iter().all(|u| m.world.units[u].order == Order::None), "shape {shape}");
+        let g = m.world.grid;
+        let far = cells.iter().map(|c| g.dist(*c, to)).max().unwrap();
+        assert!(far <= if shape == 1 || shape == 6 || shape == 7 { 6 } else { 4 }, "shape {shape}: {far}");
+        if shape == 4 {
+            assert!(cells.iter().all(|c| g.dist(*c, to) == 2));
+        }
+        for y in (22..=38).filter(|_| std::env::var("SHOW").is_ok()) {
+            let row: String = (30..50)
+                .map(|x| if cells.contains(&g.at(x, y).unwrap()) { "# " } else { ". " })
+                .collect();
+            println!("{}{row}", if y % 2 == 1 { " " } else { "" });
+        }
+    }
+}
+
+/// §5.8: a worker takes a neutral building down and brings a part of its stone.
+#[test]
+fn a_neutral_building_can_be_recycled() {
+    let mut m = arena();
+    m.world.players[0].off = 0x7F;
+    m.world.count_players();
+    m.world.players[0].stock = [0; 5];
+    let c = at(&m.world, 12, 6);
+    let b = built(&mut m.world, 1, BK::Quarry, c, 1);
+    m.world.blds.get_mut(&b).unwrap().owner = NOBODY;
+    let near = at(&m.world, 9, 6);
+    let u = worker(&mut m.world, 0, near);
+    tell(&mut m, 0, order::RECYCLE, c as i32, 0, u);
+    run(&mut m, 200 * TPS);
+    assert!(!m.world.blds.contains_key(&b));
+    assert!(m.world.players[0].stock[ROCK] > 0);
+    assert!(m.world.rubble.is_empty());
+}
+
+/// §5.8: a neutral soldier strikes back.
+#[test]
+fn a_neutral_soldier_defends_itself() {
+    let mut m = arena();
+    let c = at(&m.world, 30, 30);
+    let n = man(&mut m.world, NOBODY, [1, 0, 0], c);
+    let u = man(&mut m.world, 0, [1, 0, 0], c + 3);
+    run(&mut m, 3 * TPS);
+    assert_eq!(m.world.units[&u].hp, SOLDIER_HP);
+    tell(&mut m, 0, order::ATTACK_UNIT, n as i32, 0, u);
+    run(&mut m, 5 * TPS);
+    assert!(m.world.units[&u].hp < SOLDIER_HP);
 }
