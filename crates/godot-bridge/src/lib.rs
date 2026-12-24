@@ -329,6 +329,12 @@ impl Bridge {
         varray![&PackedByteArray::from(a), &PackedByteArray::from(b)]
     }
 
+    /// The bytes of the pictures of what structures are made of.
+    #[func]
+    fn surfaces(size: i32) -> VarArray {
+        look::surfaces(size.clamp(16, 2048) as usize).iter().map(|v| PackedByteArray::from(v.as_slice()).to_variant()).collect()
+    }
+
     /// Positions of trees and bushes, as x, y, z and size (0 a bush, 1 to 3 a tree).
     #[func]
     fn plants(&self) -> PackedFloat32Array {
