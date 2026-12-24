@@ -773,6 +773,8 @@ pub enum Event {
     Shot { from: u32, to: u32, origin: u32, cell: u32, kind: u8, ticks: u8, at: (u8, u8) },
     Blast { cell: u32, li: u8, n: u16 },
     Collapse { cell: u32, kind: u8 },
+    /// Soil slid: the first cell that gave way, and the number of prisms in this update.
+    Slide { cell: u32, n: u16 },
     Death { cell: u32, unit: u32, at: u8 },
     Portal { cell: u32 },
     Rewind { player: u8, seconds: i32 },

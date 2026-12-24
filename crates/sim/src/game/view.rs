@@ -259,6 +259,9 @@ impl Viewer {
                 Event::Collapse { cell, kind } if see(*cell) => {
                     out.push((alloc::vec![4, *cell as i32, i32::from(*kind)], none()));
                 }
+                Event::Slide { cell, n } if level(*cell, 15) => {
+                    out.push((alloc::vec![10, *cell as i32, i32::from(*n)], none()));
+                }
                 Event::Death { cell, unit, at } if level(*cell, *at) => {
                     out.push((alloc::vec![5, *cell as i32, *unit as i32], none()));
                 }
