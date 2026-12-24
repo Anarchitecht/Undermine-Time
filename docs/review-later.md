@@ -96,7 +96,10 @@ The GDD and the specification leave these points open, or the playable game depa
 | Workers in danger | A worker under attack passes over a tower or city center that is full. A worker that fled keeps its load and delivers it once it was not hit for 5 s. |
 | Building sites | Plants, wrecks and farm cells under a site vanish when the work starts, not when the site is placed. Nobody builds on the farm cells of another player. |
 | Trade beyond the room | A trade with the nonplayer market that brings more than the stores have room for does not take place. |
-| Buildings that nobody reaches | Units on an attack-move leave out a structure to which one of them found no way for 30 s, and attack another, such as the wall before it. |
+| Buildings that nobody reaches | Units on an attack-move leave out a structure to which one of them found no way for 30 s, and attack another. |
+| Attack-move beside walls | Units on an attack-move attack an enemy wall only if no way leads to their goal. Other enemy structures within 6 cells they attack. |
+| Shapes of formations | Line, triangle, double line, circle, arc, U, L and cross. Each unit goes to the nearest free place of the shape. |
+| Recycling neutral structures | The Recycle order takes down a neutral structure and gives a part of its stone and metal, as rubble does. |
 | Pumps | A pump reaches 4 cells. |
 | Intelligence | Facts about other players are recorded from the start and shown after the research. |
 | Embargo | A destroyed carrier brings the embargo without an order. |
