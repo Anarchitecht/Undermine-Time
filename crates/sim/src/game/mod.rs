@@ -97,6 +97,7 @@ impl World {
                 entry: made.entries[i],
                 won: false,
                 spent: 0,
+                mind: [0; ai::mind::SLOTS],
             })
             .collect();
         let g = RESERVE * n as i64;
@@ -115,6 +116,7 @@ impl World {
             blds: BTreeMap::new(),
             jobs: BTreeMap::new(),
             ruins: BTreeMap::new(),
+            gaps: BTreeMap::new(),
             drops: BTreeMap::new(),
             charges: BTreeMap::new(),
             shots: Vec::new(),

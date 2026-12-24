@@ -2008,7 +2008,7 @@ static func thing(name: String) -> ArrayMesh:
 			_crown(k, Vector3(-0.17, 0.12, 0.08), 0.18, Color(0.46, 0.60, 0.33), 7)
 			for i in 9:
 				var a := i * 2.4
-				k.ball(Vector3(sin(a) * 0.23, 0.24 + 0.05 * (i % 3), cos(a) * 0.21), 0.048, Color(1.0, 0.20, 0.26), 1.0, 4)
+				k.ball(Vector3(sin(a) * 0.23, 0.27 + 0.05 * (i % 3), cos(a) * 0.21), 0.085, Color(1.0, 0.20, 0.26), 1.0, 4)
 		"lump":
 			_crown(k, Vector3.ZERO, 0.5, Color.WHITE, 9)
 		"food":

@@ -9,17 +9,17 @@ A specification file has five tasks: a writes it, b reviews it against the GDD, 
 A defect found outside a task is added under "Defects outside tasks" and is not corrected by the session that found it.
 
 
-## State of the playable game, 2026-12-22
+## State of the playable game, 2026-12-24
 
 The game runs from menu to victory against computer players and over the network. The task lines below are suspended, including those "in work" (`docs/decisions/2026-12-22-playable-game-first.md`).
 
 | Part | Where | State |
 |---|---|---|
-| Rules of the match, computer players | `crates/sim/src/game/` | built; 7 tests pass |
-| Match host, network, saved matches | `crates/server/`, `crates/protocol/` | built; 2 tests pass |
+| Rules of the match, computer players | `crates/sim/src/game/` | built; tests in `crates/sim/tests/game.rs` and `rules.rs` |
+| Match host, network, saved matches | `crates/server/`, `crates/protocol/` | built; tests in `crates/server/src/tests.rs` |
 | Program of the player | `godot/`, `crates/godot-bridge/` | built; runs of `docs/tests-client.md` pass |
 | Packed game | `tools/export-game.sh`, `.github/workflows/game.yml` | Windows and Linux; the Windows program passes the runs `pages`, `guide`, `look` and `nature` on a Windows machine of GitHub |
-| Not checked | | speed on a graphics card, sound, a match over the internet, balance against people |
+| Not checked | | speed on a graphics card, how the sound is heard by a person, a match over the internet, balance against people |
 
 ## `PP0` — The repository is ready for task sessions
 
