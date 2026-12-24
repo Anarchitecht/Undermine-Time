@@ -82,7 +82,7 @@ func smoke(game: Node) -> void:
 		var works := busy(game, b)
 		if works != b.look[3]:
 			b.look[3] = works
-			b.node.material_override = Art.material.callv(b.look)
+			Art.dress(b.node, b.node.mesh, b.look)
 		if cut or not works or b.node.position.distance_squared_to(game.cam.target) > 700.0:
 			continue
 		var c := Art.chimney(b.v[0], maxi(1, b.v[4]))

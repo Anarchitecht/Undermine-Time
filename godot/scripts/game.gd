@@ -337,7 +337,10 @@ func unit(id: int, v: PackedInt32Array) -> void:
 	if u.key != key:
 		u.key = key
 		if not crowd.has(key):
-			crowd[key] = _crowd(Art.figure(v[1], n, v[0], v[18] if fl & R.CARRIES else -1), true)
+			var good: int = v[18] if fl & R.CARRIES else -1
+			crowd[key] = _crowd(Art.figure(v[1], n, v[0], good), true)
+			crowd[key].set_meta("near", crowd[key].multimesh.mesh)
+			crowd[key].set_meta("far", Art.figure(v[1], n, v[0], good, true) if v[1] < 3 else crowd[key].multimesh.mesh)
 			crowd[key].material_override = Art.figure_material(fl & R.CLOAKED != 0)
 	if u.to.distance_to(to) > 6.0:
 		u.node.position = to
@@ -460,6 +463,9 @@ func move_units(delta: float) -> void:
 			lists[f.key].append({node = {transform = f.at}, struck = -9.0, hurt = -9.0, pose = Color(f.id, f.t, 9, 1)})
 	for key: String in crowd:
 		var mm: MultiMesh = crowd[key].multimesh
+		var mesh: Mesh = crowd[key].get_meta("far" if cam.dist > 10.0 else "near")
+		if mm.mesh != mesh:
+			mm.mesh = mesh
 		var list: Array = lists.get(key, [])
 		_room(mm, list.size())
 		for i in list.size():
@@ -506,7 +512,7 @@ func building(id: int, v: PackedInt32Array) -> void:
 		var n := MeshInstance3D.new()
 		n.material_override = Art.material()
 		add_child(n)
-		blds[id] = {v = v, node = n, key = "", tube = null, tube_to = 0, site = null, look = []}
+		blds[id] = {v = v, node = n, key = "", tube = null, tube_to = 0, site = null, look = [], mesh = null}
 	var b: Dictionary = blds[id]
 	b.v = v
 	var cells := v.slice(20)
@@ -532,12 +538,12 @@ func building(id: int, v: PackedInt32Array) -> void:
 	b.links = links
 	_mesh(id)
 	b.look = [solid, clampf(1.0 - float(v[6]) / maxf(1.0, v[7]), 0.0, 1.0) if v[8] == 1 else 0.0, part, bits.busy(self, b), maxi(1, v[4])]
-	b.node.material_override = Art.material.callv(b.look)
+	Art.dress(b.node, b.node.mesh, b.look)
 	if v[8] == 0 and (not own.has(id) or own[id][1] > 0):
 		# The scaffold grows with the structure.
 		if b.site == null:
 			b.site = MeshInstance3D.new()
-			b.site.material_override = Art.material()
+			b.site.material_override = Art.material(1.0, 0.0, 1.0, false, 1, false)
 			b.node.add_child(b.site)
 		b.site.mesh = Art.scaffold(v[19], clampi(ceili(part * maxi(1, v[4]) + 0.35), 1, maxi(1, v[4])))
 	elif b.site != null:
@@ -578,7 +584,8 @@ func _mesh(id: int) -> void:
 	var key := "%d|%d|%d|%d|%d|%d|%d|%d" % [v[0], v[1], v[4], links, v[9] / 12, v[13], v[14], v[15]]
 	if key != b.key:
 		b.key = key
-		b.node.mesh = Art.structure(v[0], v[1], maxi(1, v[4]), links, (v[9] / 12) / 5.0, v[13] == 1, v[15] == 1, v[14] == 1)
+		b.mesh = Art.structure(v[0], v[1], maxi(1, v[4]), links, (v[9] / 12) / 5.0, v[13] == 1, v[15] == 1, v[14] == 1)
+		Art.dress(b.node, b.mesh, b.look if not b.look.is_empty() else [1.0, 0.0, 1.0, false, 1])
 
 
 # ---- things that lie on the map ----

@@ -1,4 +1,4 @@
-// The variants named _cut leave out pixels, for level views and translucent things. The others do not,
+// The variants named _cut leave out pixels and show cracks, for level views, translucent and damaged things. The others do not,
 // so that the graphics card can skip what is hidden before it computes colours.
 shader_type spatial;
 render_mode cull_back, specular_disabled;

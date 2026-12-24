@@ -31,8 +31,8 @@ void fragment() {
 
 void light() {
 	float n = dot(NORMAL, LIGHT);
-	float band = 0.32 * smoothstep(0.04, 0.16, n) + 0.30 * smoothstep(0.46, 0.60, n);
+	float band = 0.32 * clamp(n * 8.3 - 0.33, 0.0, 1.0) + 0.30 * clamp(n * 7.1 - 3.27, 0.0, 1.0);
 	// A thin bright rim on the lit side separates the shape from the ground.
-	float rim = smoothstep(0.62, 0.80, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0)) * smoothstep(0.0, 0.3, n);
+	float rim = clamp(2.1 - 5.5 * dot(NORMAL, VIEW), 0.0, 1.0) * clamp(n * 3.3, 0.0, 1.0);
 	DIFFUSE_LIGHT += (0.04 + (band + 0.25 * rim) * ATTENUATION) * LIGHT_COLOR / PI;
 }

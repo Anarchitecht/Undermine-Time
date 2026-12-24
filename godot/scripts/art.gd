@@ -44,7 +44,8 @@ static func _choose(m: ShaderMaterial) -> void:
 	if m.has_meta("name"):
 		var name: String = m.get_meta("name") + ("_cut" if _cut < 999.0 or m.has_meta("thin") else "")
 		m.shader = load("res://shaders/art%s.gdshader" % name)
-		m.next_pass.shader = load("res://shaders/outline%s.gdshader" % name)
+		if m.next_pass != null:
+			m.next_pass.shader = load("res://shaders/outline%s.gdshader" % name)
 
 
 # Gives a material the patterns, which are computed on the first call.
@@ -80,15 +81,16 @@ static func _keep(key: Variant, m: ShaderMaterial, thin := false) -> ShaderMater
 		m.set_meta("thin", true)
 	_choose(m)
 	m.set_shader_parameter("cut_y", _cut)
-	m.next_pass.set_shader_parameter("cut_y", _cut)
+	if m.next_pass != null:
+		m.next_pass.set_shader_parameter("cut_y", _cut)
 	return m
 
 
 # The material of structures and things: solidity, damage and built share, each from 0 to 1;
 # whether its wheels turn; and its height in levels, for a share below 1.
-static func material(solid := 1.0, damage := 0.0, part := 1.0, busy := false, levels := 1) -> ShaderMaterial:
+static func material(solid := 1.0, damage := 0.0, part := 1.0, busy := false, levels := 1, edge := true) -> ShaderMaterial:
 	var rise := roundi(part * 20)
-	var key := Vector4i(roundi(solid * 10) + (100 if busy else 0), roundi(damage * 5), rise, levels if rise < 20 else 0)
+	var key := Vector4i(roundi(solid * 10) + (100 if busy else 0) + (0 if edge else 1000), roundi(damage * 5), rise, levels if rise < 20 else 0)
 	if _mats.has(key):
 		return _mats[key]
 	var m := _pair("")
@@ -96,13 +98,35 @@ static func material(solid := 1.0, damage := 0.0, part := 1.0, busy := false, le
 	var v := Vector4(roundi(solid * 10) / 10.0, key.y / 5.0, 1.0 if busy else 0.0, top)
 	m.set_shader_parameter("look", v)
 	m.next_pass.set_shader_parameter("look", v)
-	return _keep(key, m, solid < 0.99)
+	if not edge:
+		m.next_pass = null
+	return _keep(key, m, solid < 0.99 or key.y > 0)
 
 
 # The material of figures; `thin` for those that are partly seen through.
 static func figure_material(thin := false) -> ShaderMaterial:
 	var key := "thin" if thin else "figure"
 	return _mats[key] if _mats.has(key) else _keep(key, _pair("_figure"), thin)
+
+
+# Shows a mesh with its material; `look` holds the first values of `material`. The details lie in a
+# child without outline and shadow, which is not drawn from far away.
+static func dress(n: MeshInstance3D, mesh: ArrayMesh, look := [1.0, 0.0, 1.0, false, 1]) -> void:
+	n.mesh = mesh
+	n.material_override = material.callv(look)
+	var f: MeshInstance3D = n.get_node_or_null("fine")
+	if not mesh.has_meta("fine"):
+		if f != null:
+			f.free()
+		return
+	if f == null:
+		f = MeshInstance3D.new()
+		f.name = "fine"
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		f.visibility_range_end = 44.0
+		n.add_child(f)
+	f.mesh = mesh.get_meta("fine")
+	f.material_override = material.callv(look + [false])
 
 
 static func set_cut(y: float) -> void:
@@ -128,6 +152,11 @@ enum { STILL = 0, TURNS = 5, WAVES = 20, WHEEL = 21, HOVERS = 22, WRIGGLES = 23 
 
 class Kit:
 	var st := SurfaceTool.new()
+	var small := SurfaceTool.new()   # details of a structure: drawn without outline and shadow
+	var split := false               # whether small shapes go there by themselves
+	var fine := false                # whether shapes go there now
+	var coarse := false              # fewer corners, for figures seen from far
+	var bits := 0
 	var limb := 0
 	var stuff := 0.0                 # structures: the material; figures: weapons and height
 	var pivot := Vector2.ZERO        # structures: the axle of a wheel; figures: where a limb hangs
@@ -136,13 +165,18 @@ class Kit:
 
 	func _init() -> void:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		small.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	func corner(p: Vector3, n: Vector3, col: Color, uv: Vector2) -> void:
-		st.set_color(col)
-		st.set_normal((base.basis * n).normalized())
-		st.set_uv(uv)
-		st.set_uv2(Vector2(limb, stuff))
-		st.add_vertex(base * p)
+		var to := st
+		if fine:
+			to = small
+			bits += 1
+		to.set_color(col)
+		to.set_normal((base.basis * n).normalized())
+		to.set_uv(uv)
+		to.set_uv2(Vector2(limb, stuff))
+		to.add_vertex(base * p)
 
 	# Where a point of a flat face lies on the pattern: along the face, and up its slope.
 	func _on(p: Vector3, n: Vector3) -> Vector2:
@@ -177,6 +211,8 @@ class Kit:
 	# p is the middle of the box; `narrow` is the size of its top as a share of its bottom.
 	func box(p: Vector3, s: Vector3, col: Color, turn := 0.0, tilt := 0.0, under := true, narrow := 1.0) -> void:
 		var keep := base
+		var was := fine
+		fine = fine or split and maxf(s.x, maxf(s.y, s.z)) < 0.62
 		base = base * Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, tilt), p)
 		var h := s * 0.5
 		var v: Array[Vector3] = []
@@ -191,9 +227,15 @@ class Kit:
 		if under:
 			quad(v[0], v[4], v[5], v[1], col)
 		base = keep
+		fine = was
 
 	# A round or angular post: radii at the bottom and the top, from height y to y + h.
 	func post(p: Vector3, r0: float, r1: float, h: float, col: Color, n := 10, turn := 0.0, cap := true, foot := true) -> void:
+		var was := fine
+		fine = fine or split and maxf(r0, r1) < 0.24 and (h < 0.50 or maxf(r0, r1) < 0.05)
+		if coarse:
+			n = mini(n, 4)
+			cap = false
 		var smooth := n >= 9
 		var lean := Vector3(0, (r0 - r1) / maxf(absf(h), 0.01), 0)
 		var slope := sqrt(h * h + (r0 - r1) * (r0 - r1)) if absf(r0 - r1) > absf(h) * 0.4 else absf(h)
@@ -218,6 +260,7 @@ class Kit:
 				tri(top, top + w * r1, top + u * r1, Vector3.UP, col)
 			if cap and foot and r0 > 0.001:
 				tri(p, p + u * r0, p + w * r0, Vector3.DOWN, col)
+		fine = was
 
 	func _tri3(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, col: Color, ta := Vector2.INF, tb := Vector2.INF, tc := Vector2.INF) -> void:
 		# A face without area at the tip of a cone or the pole of a ball is left out.
@@ -237,8 +280,13 @@ class Kit:
 			corner(c, nc, col, tc)
 
 	func ball(p: Vector3, r: float, col: Color, squash := 1.0, n := 10, rings := 0) -> void:
+		var was := fine
+		fine = fine or split and r < 0.24
 		if rings == 0:
 			rings = maxi(4, n / 2)
+		if coarse:
+			n = mini(n, 5)
+			rings = 3
 		var f := func(t: float, s: float) -> Vector3: return Vector3(sin(t) * sin(s), cos(t), sin(t) * cos(s))
 		var k := Vector3(r, r * squash, r)
 		for j in rings:
@@ -253,6 +301,7 @@ class Kit:
 				var x: Vector3 = f.call(b, c)
 				_tri3(p + u * k, p + v * k, p + w * k, u, v, w, col)
 				_tri3(p + u * k, p + w * k, p + x * k, u, w, x, col)
+		fine = was
 
 	func rod(a: Vector3, b: Vector3, r: float, col: Color, n := 6, r1 := -1.0, cap := true) -> void:
 		var d := b - a
@@ -271,13 +320,23 @@ class Kit:
 	# top down. `square` 1 makes rings of 8 corners rectangles
 	# with cut corners, 0 makes them round.
 	func loft(rings: Array, n: int, square := 0.0, ends := true) -> void:
+		var was := fine
+		fine = fine or split and maxf(rings[0][1], rings[-1][1]) < 0.24
+		if coarse:
+			n = 4
+			ends = false
+			while rings.size() > 3:
+				rings = rings.filter(func(q: Array) -> bool: return q == rings[0] or q == rings[-1] or rings.find(q) % 2 == 0) if rings.size() > 4 else [rings[0], rings[2], rings[3]]
 		var at := func(j: int, i: int) -> Vector3:
 			var a := TAU * (i + 0.5) / n
 			var s := sin(a)
 			var c := cos(a)
 			if square > 0.5:
 				# Eight corners: a rectangle whose corners are cut a little.
-				if absf(s) > absf(c):
+				if n == 4:
+					s = signf(s) * 0.96
+					c = signf(c)
+				elif absf(s) > absf(c):
 					s = signf(s)
 					c = signf(c) * 0.55
 				else:
@@ -314,6 +373,7 @@ class Kit:
 				var o: Vector3 = ((rings[j][0] as Vector3) - (rings[1 if j == 0 else j - 1][0] as Vector3)).normalized()
 				for i in n:
 					tri(rings[j][0], at.call(j, i), at.call(j, i + 1), o, rings[j][3])
+		fine = was
 
 	func _loft_tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca: Color, cb: Color, cc: Color) -> void:
 		var x := (b - a).cross(c - a)
@@ -330,7 +390,11 @@ class Kit:
 	func done() -> ArrayMesh:
 		# Shared corners are stored and moved once.
 		st.index()
-		return st.commit()
+		var m := st.commit()
+		if bits > 0:
+			small.index()
+			m.set_meta("fine", small.commit())
+		return m
 
 
 # ---- symbols ----
@@ -413,12 +477,13 @@ enum { BODY, LEG_L, LEG_R, ARM_L, ARM_R, SHIN_L = 6, SHIN_R, FORE_L, FORE_R, HEL
 
 
 # kind: 0 worker, 1 soldier, 2 spy, 3 mutant, 4 carrier. The figure looks along +Z. Heights are
-# shares of its own height: ground 0, knee 0.235, hip 0.45, hand 0.375, elbow 0.55, shoulder 0.715.
-static func figure(kind: int, n: Array, player: int, load_kind := -1) -> ArrayMesh:
-	var key := "f%d|%s|%d|%d" % [kind, n, player, load_kind]
+# shares of its own height (`coarse`: a figure with fewer faces, for a view from far): ground 0, knee 0.235, hip 0.45, hand 0.375, elbow 0.55, shoulder 0.715.
+static func figure(kind: int, n: Array, player: int, load_kind := -1, coarse := false) -> ArrayMesh:
+	var key := "f%d|%s|%d|%d|%s" % [kind, n, player, load_kind, coarse]
 	if _cache.has(key):
 		return _cache[key]
 	var k := Kit.new()
+	k.coarse = coarse
 	var men: int = clampi(n[0] + n[1] + n[2], 1, 6)
 	var h: float = HEIGHTS[1] * LH
 	if kind == 1:
@@ -523,6 +588,10 @@ static func _head(k: Kit, skin: Color, hair: Color, beard: bool, long_hair: bool
 	k.pivot = Vector2.ZERO
 	k.loft([[Vector3(0, 0.768, 0.026), 0.040, 0.046, skin.darkened(0.12)], [Vector3(0, 0.800, 0.016), 0.080, 0.086, skin], [Vector3(0, 0.865, 0.006), 0.106, 0.106, skin],
 		[Vector3(0, 0.930, 0.0), 0.106, 0.104, skin], [Vector3(0, 0.985, -0.004), 0.060, 0.062, skin]], 8)
+	if k.coarse:
+		if beard:
+			k.box(Vector3(0, 0.80, 0.06), Vector3(0.16, 0.07, 0.10), hair, 0.0, 0.0, false)
+		return
 	var dark := Color(0.05, 0.04, 0.05)
 	for s: float in [-1.0, 1.0]:
 		k.quad(Vector3(s * 0.041 - 0.017, 0.862, 0.110), Vector3(s * 0.041 - 0.017, 0.900, 0.108), Vector3(s * 0.041 + 0.017, 0.900, 0.108), Vector3(s * 0.041 + 0.017, 0.862, 0.110), dark)
@@ -555,6 +624,9 @@ static func belt_brown() -> Color:
 static func _worker(k: Kit, h: float, hand: float, td: float) -> void:
 	_worker_hat(k)
 	k.limb = BODY
+	if k.coarse:
+		k.quad(Vector3(-0.082, 0.35, td * 0.72), Vector3(-0.074, 0.62, td * 0.52), Vector3(0.074, 0.62, td * 0.52), Vector3(0.082, 0.35, td * 0.72), Color(0.52, 0.36, 0.22))
+		k.limb = TOOL
 	# Braces and an apron of leather.
 	var hide := Color(0.48, 0.32, 0.19)
 	var z := td * 0.5 + 0.006
@@ -870,6 +942,8 @@ static func _flag(k: Kit, p: Vector3, col: Color, size := 1.0) -> void:
 # An opening with an arched top and a frame of stones; `leaf` closes it with a door of boards.
 static func _arch(k: Kit, at: Transform3D, w: float, h: float, frame: Color, leaf := Color.TRANSPARENT, deep := 0.07) -> void:
 	var keep := k.base
+	var was := k.fine
+	k.fine = k.split
 	var stuff := k.stuff
 	k.base = keep * at
 	k.stuff = PLAIN
@@ -902,11 +976,14 @@ static func _arch(k: Kit, at: Transform3D, w: float, h: float, frame: Color, lea
 		k.box(Vector3(w * 0.28, h * 0.42, 0.035), Vector3(0.04, 0.05, 0.03), Color(0.85, 0.70, 0.35), 0.0, 0.0, false)
 	k.stuff = stuff
 	k.base = keep
+	k.fine = was
 
 
 # A window: glass or light, a sill and a lintel, and a cross.
 static func _window(k: Kit, at: Transform3D, w: float, h: float, frame: Color, glass := LIT) -> void:
 	var keep := k.base
+	var was := k.fine
+	k.fine = k.split
 	var stuff := k.stuff
 	k.base = keep * at
 	k.stuff = PLAIN
@@ -918,11 +995,14 @@ static func _window(k: Kit, at: Transform3D, w: float, h: float, frame: Color, g
 	k.box(Vector3(0, 0, 0.014), Vector3(0.02, h, 0.012), frame.darkened(0.4), 0.0, 0.0, false)
 	k.stuff = stuff
 	k.base = keep
+	k.fine = was
 
 
 # A slit for arrows.
 static func _slit(k: Kit, at: Transform3D, h := 0.30) -> void:
 	var keep := k.base
+	var was := k.fine
+	k.fine = k.split
 	var stuff := k.stuff
 	k.base = keep * at
 	k.stuff = PLAIN
@@ -931,11 +1011,14 @@ static func _slit(k: Kit, at: Transform3D, h := 0.30) -> void:
 	k.quad(Vector3(-0.075, -0.03, 0.028), Vector3(-0.075, 0.03, 0.028), Vector3(0.075, 0.03, 0.028), Vector3(0.075, -0.03, 0.028), HOLE)
 	k.stuff = stuff
 	k.base = keep
+	k.fine = was
 
 
 # A long cloth in the colour of the owner that hangs on a wall.
 static func _banner(k: Kit, at: Transform3D, w: float, h: float, col: Color) -> void:
 	var keep := k.base
+	var was := k.fine
+	k.fine = k.split
 	var stuff := k.stuff
 	k.base = keep * at
 	k.stuff = PLAIN
@@ -947,6 +1030,7 @@ static func _banner(k: Kit, at: Transform3D, w: float, h: float, col: Color) -> 
 	k.quad(Vector3(-w * 0.5, -h * 0.30, z + 0.004), Vector3(-w * 0.5, -h * 0.16, z + 0.004), Vector3(w * 0.5, -h * 0.16, z + 0.004), Vector3(w * 0.5, -h * 0.30, z + 0.004), col.lightened(0.45))
 	k.stuff = stuff
 	k.base = keep
+	k.fine = was
 
 
 static func _chimney(k: Kit, p: Vector3, h: float, col := STONE) -> void:
@@ -995,6 +1079,7 @@ static func structure(kind: int, player: int, h: int, links := 0, open := 0.0, p
 	if _cache.has(key):
 		return _cache[key]
 	var k := Kit.new()
+	k.split = kind != 2
 	var c := owner_colour(player)
 	var y := h * LH
 	match kind:

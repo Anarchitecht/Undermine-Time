@@ -35,6 +35,7 @@ void fragment() {
 		EMISSION = c;
 	} else {
 		c *= texture(made, spot).r * 1.275;
+#ifdef CUT
 		if (seem.y > 0.02) {
 			// Cracks show the hit points that are lost, and soot a structure near its end.
 			vec4 p = pattern(spot.z > 0.5 ? spot.xy * 3.4 : spot.xy * 4.4, ROCK);
@@ -43,8 +44,9 @@ void fragment() {
 			}
 			c *= 1.0 - 0.45 * seem.y * smoothstep(0.40, 0.70, p.g);
 		}
+#endif
 		// Less light near the ground.
-		c *= mix(0.62, 1.0, smoothstep(-0.05, 0.75, lpos.y));
+		c *= clamp(0.62 + lpos.y * 0.54, 0.62, 1.0);
 		if (lpos.y > look.w - 0.02) {
 			// The open top of what is being built.
 			c = mix(c, vec3(0.42, 0.36, 0.28), 0.75);
@@ -56,8 +58,8 @@ void fragment() {
 
 void light() {
 	float n = dot(NORMAL, LIGHT);
-	float band = 0.32 * smoothstep(0.04, 0.16, n) + 0.30 * smoothstep(0.46, 0.60, n);
+	float band = 0.32 * clamp(n * 8.3 - 0.33, 0.0, 1.0) + 0.30 * clamp(n * 7.1 - 3.27, 0.0, 1.0);
 	// A thin bright rim on the lit side separates the shape from the ground.
-	float rim = smoothstep(0.62, 0.80, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0)) * smoothstep(0.0, 0.3, n);
+	float rim = clamp(2.1 - 5.5 * dot(NORMAL, VIEW), 0.0, 1.0) * clamp(n * 3.3, 0.0, 1.0);
 	DIFFUSE_LIGHT += (0.04 + (band + 0.25 * rim) * ATTENUATION) * LIGHT_COLOR / PI;
 }
