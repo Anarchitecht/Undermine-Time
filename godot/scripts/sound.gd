@@ -404,6 +404,11 @@ func fall(cell: int, kind: int, p: Vector3, cam: Camera3D) -> void:
 	fell_at = now
 
 
+# Soil slides: up to 3 prisms trickle, more make the sound of a cave-in.
+func slide(prisms: int, p: Vector3, cam: Camera3D) -> void:
+	at("cave" if prisms >= 4 else "pour", p, cam)
+
+
 func _voice(n: String, gain: float, spot: Vector2, pitch: float, bus := "Map") -> void:
 	var s := _stream(n)
 	if s == null:
@@ -451,7 +456,7 @@ func _process(delta: float) -> void:
 		keep_in -= delta
 		if keep_in <= 0.0:
 			keep()
-	var on: bool = is_instance_valid(game) and game.started and game.me.size() > 18 and game.cam != null
+	var on: bool = is_instance_valid(game) and not game.is_queued_for_deletion() and game.started and game.me.size() > 18 and game.cam != null
 	if on:
 		_surroundings(delta)
 		_work(delta)
