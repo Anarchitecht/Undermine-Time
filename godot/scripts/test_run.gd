@@ -15,7 +15,11 @@ func _ready() -> void:
 	var i := a.find("--test")
 	out = a[i + 2]
 	get_window().mode = Window.MODE_WINDOWED
-	get_window().size = Vector2i(1600, 900)
+	var size := OS.get_environment("SIZE").split("x")
+	get_window().size = Vector2i(int(size[0]), int(size[1])) if size.size() == 2 else Vector2i(1600, 900)
+	var text := OS.get_environment("TEXT")
+	if text != "":
+		get_window().content_scale_factor = float(text)
 	run(a[i + 1])
 
 
@@ -27,6 +31,16 @@ func shot(name: String) -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, name])
+
+
+# Waits until a test holds, at most `most` seconds: other programs can slow the server down.
+func until(test: Callable, most := 6.0) -> bool:
+	var end := Time.get_ticks_msec() + int(most * 1000)
+	while not test.call():
+		if Time.get_ticks_msec() > end:
+			return false
+		await get_tree().process_frame
+	return true
 
 
 func check(ok: bool, text: String) -> void:
@@ -74,20 +88,141 @@ func run(what: String) -> void:
 
 
 func run_pages() -> void:
+	await wait(1.0)
 	await shot("menu")
-	main.match_page(false)
-	await wait(0.3)
-	await shot("match_page")
-	main.design_page()
-	await wait(0.6)
-	await shot("design_page")
-	main.help_page()
-	await wait(0.3)
-	await shot("help")
-	main.join_page()
-	main.load_page()
-	main.match_page(true)
-	await wait(0.3)
+	whole("the main menu")
+	for x: Array in [["Play against the computer", "match_page"], ["Open a match for others", "open_page"], ["Join a match", "join_page"],
+			["Saved matches", "load_page"], ["How to play", "help"], ["Settings", "settings"], ["Charge designs", "design_page"]]:
+		await press_text(x[0])
+		await wait(0.5)
+		await shot(x[1])
+		whole(x[1])
+		if x[1] == "settings":
+			await press_text("Keys …")
+			await wait(0.4)
+			await shot("keys")
+			whole("the page of the keys")
+			tap(KEY_ESCAPE)
+			await wait(0.3)
+		tap(KEY_ESCAPE)
+		await wait(0.3)
+		check(find_button("Quit") != null, "Escape goes back to the main menu")
+	# A key can be changed, and the change can be taken back.
+	const S := preload("res://scripts/settings.gd")
+	S.set_key(KEY_N, KEY_M)
+	check(S.canon(KEY_M) == KEY_N and S.canon(KEY_N) == KEY_M, "two keys change places")
+	S.set_key(KEY_N, KEY_N)
+	check(S.canon(KEY_M) == KEY_M and S.canon(KEY_N) == KEY_N and S.keys.is_empty(), "and back")
+
+
+# ---- a mouse and a keyboard, with real events ----
+
+# From a place in the picture to the place in the window.
+func in_window(p: Vector2) -> Vector2:
+	return get_viewport().get_screen_transform() * p
+
+
+func move_to(p: Vector2, button_mask := 0) -> void:
+	if main.game != null:
+		main.game.mouse_override = p
+	var e := InputEventMouseMotion.new()
+	e.position = in_window(p)
+	e.global_position = e.position
+	e.button_mask = button_mask
+	Input.parse_input_event(e)
+
+
+func button(p: Vector2, down: bool, which := MOUSE_BUTTON_LEFT, twice := false) -> void:
+	var e := InputEventMouseButton.new()
+	e.position = in_window(p)
+	e.global_position = e.position
+	e.button_index = which
+	e.pressed = down
+	e.double_click = twice
+	e.button_mask = (1 << (which - 1)) if down else 0
+	Input.parse_input_event(e)
+
+
+# Presses at a place, holds for `hold` seconds, and lets go.
+func mouse(p: Vector2, which := MOUSE_BUTTON_LEFT, hold := 0.1, twice := false) -> void:
+	move_to(p)
+	await wait(0.12)
+	button(p, true, which, twice)
+	await wait(hold)
+	button(p, false, which)
+	await wait(0.15)
+
+
+func tap(k: Key, ctrl := false, shift := false) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = k
+		e.physical_keycode = k
+		e.ctrl_pressed = ctrl
+		e.shift_pressed = shift
+		e.pressed = down
+		Input.parse_input_event(e)
+
+
+func find_button(text: String, from: Node = null) -> Button:
+	for c in (from if from != null else main).get_children():
+		if c is Button and c.is_visible_in_tree() and c.text.begins_with(text):
+			return c
+		if not c is SubViewport:
+			var b := find_button(text, c)
+			if b != null:
+				return b
+	return null
+
+
+func press_text(text: String, hold := 0.1) -> void:
+	var b := find_button(text)
+	check(b != null, "the button \"%s\" is there" % text)
+	if b != null:
+		await mouse(b.get_global_rect().get_center(), MOUSE_BUTTON_LEFT, hold)
+
+
+# Every panel and button lies inside the window, and no text of a button is cut.
+func whole(what: String) -> void:
+	var all := get_viewport().get_visible_rect().grow(1.0)
+	var bad := []
+	_whole(main, all, bad)
+	check(bad.is_empty(), "%s fits into the window %s" % [what, "" if bad.is_empty() else str(bad.slice(0, 6))])
+
+
+func _whole(n: Node, all: Rect2, bad: Array) -> void:
+	for c in n.get_children():
+		if c is Control and c.is_visible_in_tree():
+			if c is ScrollContainer:
+				if not all.encloses(c.get_global_rect()):
+					bad.append(str(c.get_global_rect()))
+				continue
+			if (c is Button or c is PanelContainer or c is Label) and c.modulate.a > 0.0 and not all.encloses(c.get_global_rect()):
+				bad.append("%s %s" % [c.text.left(20) if not c is PanelContainer else "panel", c.get_global_rect()])
+		if not c is SubViewport and not c is Window:
+			_whole(c, all, bad)
+
+
+# The panels of the match do not cover each other.
+func apart(what: String) -> void:
+	var h: Node = main.hud
+	var parts := []
+	for c in h.root.get_children():
+		if c is PanelContainer and c.is_visible_in_tree() and c != h.window:
+			parts.append([c.name, c.get_global_rect()])
+	parts.append(["notes", h.notes.get_global_rect()])
+	var bad := []
+	for i in parts.size():
+		for j in i:
+			if parts[i][1].size.x > 2.0 and parts[i][1].size.y > 2.0 and (parts[i][1] as Rect2).grow(-1.0).intersects(parts[j][1]):
+				bad.append("%s covers %s" % [parts[i], parts[j]])
+	check(bad.is_empty(), "%s: no panel covers another %s" % [what, "" if bad.is_empty() else str(bad)])
+
+
+# Where a unit or structure shows in the picture.
+func spot_of(id: int) -> Vector2:
+	var g: Node = main.game
+	return g.cam.unproject_position(g.where(id) + Vector3(0, 0.35, 0))
 
 
 # The computer plays the seat of the person too, fast; pictures at intervals.
@@ -640,6 +775,157 @@ func run_effects() -> void:
 	for i in 3:
 		load("res://scripts/quality.gd").use(i, get_viewport(), g.sun, g.env)
 		await cost("quality%d" % i)
+
+
+# The interface with real events of the mouse and the keyboard, in the match of `bench`.
+func run_interface() -> void:
+	if not await bench_match():
+		return
+	var g: Node = main.game
+	var h: Node = main.hud
+	g.act(R.Op.RESUME, [])
+	g.act(R.Op.AUTO, [0])
+	await wait(0.6)
+	apart("nothing selected")
+	whole("the match")
+	await shot("if_match")
+	# Production: a button that is held over many frames of the server still works.
+	var home: int = mine(R.K.CENTER)[0]
+	g.cam.jump(g.where(home))
+	await wait(0.4)
+	await mouse(spot_of(home))
+	check(g.chosen == home, "a click selects the city center")
+	while g.own[home][31] > 0:
+		g.act(R.Op.UNQUEUE, [home, 0])
+		await wait(0.3)
+	var frames: int = g.tick
+	await press_text("Worker\n", 0.8)
+	check(g.tick > frames + 6, "the button was held over %d updates" % (g.tick - frames))
+	check(await until(func() -> bool: return g.own[home][31] == 1), "a held click on Worker orders 1 worker: %d in the queue" % g.own[home][31])
+	g.act(R.Op.PRODUCE, [home, 0, 0, 0, 0, 5])
+	await wait(0.6)
+	await shot("if_queue")
+	apart("a structure selected")
+	check(h.queue_row.get_child_count() == g.own[home][31] and g.own[home][31] > 3, "the queue shows %d workers" % g.own[home][31])
+	# What is in the queue or already made goes down by 1.
+	var sum := func() -> int: return g.own[home][31] + men(0).size()
+	var had: int = sum.call()
+	var made: int = g.own[home][36]
+	await mouse((h.queue_row.get_child(-1) as Button).get_global_rect().get_center(), MOUSE_BUTTON_LEFT, 0.8)
+	check(await until(func() -> bool: return sum.call() == had - 1), "a held click takes an item off the queue, while the first went from %d %% to %d %%" % [made, g.own[home][36]])
+	# The rally point.
+	var c: int = g.bridge.disc(g.blds[home].v[2], 6)[-1]
+	await mouse(g.cam.unproject_position(g.place(c, g.bridge.cell(c)[1])), MOUSE_BUTTON_RIGHT)
+	check(await until(func() -> bool: return g.own[home][6] >= 0), "a right click sets the rally point")
+	await shot("if_rally")
+	# Workers: a box, a group, orders.
+	tap(KEY_ESCAPE)
+	await wait(0.2)
+	check(g.chosen == 0 and g.chosen_more.is_empty(), "Escape selects nothing")
+	var ws := men(0).filter(func(i: int) -> bool: return g.units[i].v[12] & (R.HIDDEN | R.FLIES) == 0)
+	g.cam.jump(g.where(ws[0]))
+	await wait(0.4)
+	move_to(Vector2(400, 120))
+	button(Vector2(400, 120), true)
+	for i in 6:
+		move_to(Vector2(400 + 150 * i, 120 + 80 * i), MOUSE_BUTTON_MASK_LEFT)
+		await wait(0.05)
+	button(Vector2(1150, 520), false)
+	await wait(0.4)
+	check(g.selection.size() > 0, "a box selects %d units" % g.selection.size())
+	await shot("if_box")
+	apart("units selected")
+	tap(KEY_1, true)
+	await wait(0.2)
+	check(g.groups.has(0) and g.land.style == 0, "Ctrl with 1 sets a group and keeps the view")
+	var many_: Array[int] = g.selection.duplicate()
+	g.choose([many_[0]] as Array[int])
+	tap(KEY_F1)
+	await wait(0.2)
+	check(g.selection.size() == many_.size(), "F1 selects the group")
+	g.cam.goal = Vector3(5, 4, 5)
+	await wait(0.2)
+	tap(KEY_F1)
+	await wait(0.2)
+	check(g.cam.goal.distance_to(Vector3(5, 4, 5)) > 5.0, "F1 again moves the view to the group")
+	await wait(0.6)
+	tap(KEY_1)
+	await wait(0.3)
+	check(g.land.style != 0 and g.level() == -1, "1 alone shows level -1")
+	tap(KEY_0)
+	await wait(0.2)
+	check(g.land.style == 0, "0 shows the surface")
+	tap(KEY_8)
+	await wait(0.2)
+	check(g.land.style != 0, "8 shows the level of the unit: %d" % g.level())
+	tap(KEY_8)
+	await wait(0.2)
+	check(g.land.style == 0, "8 again goes back")
+	# An order through the card keeps the selection.
+	g.choose([ws[0]] as Array[int])
+	await wait(0.3)
+	tap(KEY_W)
+	await wait(0.2)
+	check(g.tool.get("kind", "") == "target", "W asks for the target of Move")
+	var there: int = g.bridge.disc(g.units[ws[0]].v[6], 3)[-1]
+	await mouse(g.cam.unproject_position(g.place(there, g.bridge.cell(there)[1])))
+	await wait(0.3)
+	check(g.selection == [ws[0]] and g.tool.is_empty(), "the unit stays selected after the order")
+	tap(KEY_E)
+	await wait(0.2)
+	await mouse(g.cam.unproject_position(g.place(there, g.bridge.cell(there)[1])))
+	check(h.notes.get_children().any(func(l: Label) -> bool: return l.text.contains("damaged")), "a wrong target says what is wanted")
+	await shot("if_refused")
+	tap(KEY_ESCAPE)
+	# Double click: every worker in view.
+	g.act(R.Op.ORDER, [R.Do.HOLD, 0, 0, 0, ws[0]])
+	await wait(1.0)
+	g.choose([] as Array[int])
+	g.cam.jump(g.where(ws[0]))
+	await wait(0.4)
+	for i in 4:
+		await mouse(spot_of(ws[0]))
+		await mouse(spot_of(ws[0]), MOUSE_BUTTON_LEFT, 0.05, true)
+		if g.selection.size() > 1:
+			break
+	check(g.selection.size() > 0 and g.selection.all(func(i: int) -> bool: return g.units[i].v[1] == 0), "a double click selects %d workers" % g.selection.size())
+	# Facts beside the mouse.
+	tap(KEY_ESCAPE)
+	check(await until(func() -> bool:
+		move_to(spot_of(ws[0]))
+		return h.facts().size() > 2), "facts of a unit: %s" % str(h.facts()))
+	await wait(0.6)
+	await shot("if_facts")
+	# The small map.
+	var before: Vector3 = g.cam.goal
+	await mouse(h.mini.get_global_rect().position + h.mini.size * Vector2(0.7, 0.7))
+	check(g.cam.goal.distance_to(before) > 3.0, "a click on the small map moves the view")
+	# The menu, its settings, and the numbers of the match.
+	tap(KEY_ESCAPE)
+	await wait(0.3)
+	if h.window == null:
+		tap(KEY_ESCAPE)
+		await wait(0.3)
+	whole("the menu of the match")
+	await shot("if_menu")
+	await press_text("Settings")
+	await wait(0.3)
+	whole("the settings in the match")
+	await shot("if_settings")
+	h.close()
+	g.act(R.Op.SURRENDER, [])
+	check(await until(func() -> bool: return h.window_name == "results", 40.0), "the page of the end opens")
+	whole("the page of the end")
+	await wait(0.4)
+	await shot("if_results")
+	for x: Array in [["research", "if_research"], ["trade", "if_trade"], ["players", "if_players"], ["workers", "if_workers"], ["help", "if_help"]]:
+		h.open(x[0])
+		await wait(0.4)
+		whole("the window " + x[0])
+		await shot(x[1])
+	h.leave.emit()
+	await wait(0.5)
+	check(find_button("Quit") != null, "the main menu is back")
 
 
 # ---- sound, by numbers: nobody listens ----

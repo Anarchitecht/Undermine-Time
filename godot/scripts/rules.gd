@@ -28,6 +28,13 @@ const FLIES := 256
 const ON_TOP := 512
 const HIDDEN := 1024
 
+# What people cost, as the simulation counts it (crates/sim/src/game/tune.rs).
+const WORKER := [40, 0, 0, 0]
+const SOLDIER := [60, 0, 0, 0]
+const SPY := [100, 0, 0, 0]
+const MERGE := 10            # food, timber and metal for each soldier of a joined unit
+const BRUTE_TIMBER := 30
+
 const RES := ["Food", "Timber", "Stone", "Metal", "Time crystals"]
 const RES_COL: Array[Color] = [Color(0.95, 0.45, 0.35), Color(0.74, 0.52, 0.30), Color(0.78, 0.78, 0.80), Color(0.85, 0.62, 0.42), Color(0.45, 0.95, 1.0)]
 const TYPES := ["Melee", "Magic", "Ranged"]
@@ -50,6 +57,23 @@ static func army_name(m: int, g: int, r: int) -> String:
 			parts.append("%d %s" % [n[i], TYPES[i]])
 	var s := " · ".join(parts)
 	return s + (" (siege brute)" if mini(m, mini(g, r)) > 0 else "")
+
+
+# What it costs to join soldiers into one unit.
+static func merge_cost(n: Array) -> Array:
+	var k: int = n[0] + n[1] + n[2]
+	return [k * MERGE, k * MERGE + (BRUTE_TIMBER if n.min() > 0 else 0), 0, k * MERGE]
+
+
+# Everything that a unit has cost: kind 0 worker, 1 soldiers, 2 spy.
+static func unit_cost(kind: int, n: Array) -> Array:
+	if kind != 1:
+		return WORKER if kind == 0 else SPY
+	var k: int = n[0] + n[1] + n[2]
+	var c := merge_cost(n) if k > 1 else [0, 0, 0, 0]
+	for i in 4:
+		c[i] += k * SOLDIER[i]
+	return c
 
 
 static func clock(s: int) -> String:
