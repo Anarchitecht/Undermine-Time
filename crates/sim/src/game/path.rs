@@ -1,5 +1,6 @@
 //! Steps, routes and movement (§10.5).
 
+use super::sight::Ray;
 use super::tune::*;
 use super::world::*;
 use alloc::collections::BinaryHeap;
@@ -19,6 +20,12 @@ pub struct Scratch {
     pub near_w: i32,
     /// Nodes on which units stand, with owner and unit, in ascending order.
     pub stand: Vec<(u32, u8, u32)>,
+    /// The height of the ground of each cell, and the age of the part of the map from which each
+    /// 64 of them come. A rewind clears the ages.
+    pub tops: Vec<u8>,
+    pub tops_age: Vec<u32>,
+    /// The cells of the lines of sight, by their length (`sight.rs`).
+    pub rays: Vec<Vec<Ray>>,
     /// Cells whose memory changed for each player since the last view.
     pub dirty: Vec<Vec<u32>>,
 }
@@ -364,6 +371,13 @@ impl World {
             if foe.is_some() && body.kind != UK::Spy && body.kind != UK::Mutant && body.kind != UK::Carrier {
                 // An enemy stands there: look for a way around it, or wait.
                 let to = self.units[&id].path.first().copied().unwrap_or(n);
+                if n == to && self.units[&id].path_to == n {
+                    // It stands on the goal itself: the unit stops beside it.
+                    let u = self.units.get_mut(&id).unwrap();
+                    u.path.clear();
+                    u.part = true;
+                    return;
+                }
                 let r = if s.budget > 0 { self.route(s, body, here, Goal::Node(to), n) } else { None };
                 let u = self.units.get_mut(&id).unwrap();
                 match r {

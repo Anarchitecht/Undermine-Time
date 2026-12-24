@@ -410,7 +410,8 @@ impl World {
         u.target = None;
         u.strike = 0;
         u.t = 0;
-        u.home = u.node();
+        u.path.clear();
+        u.home = u.next.map_or(u.node(), |(c, f)| node(c, f));
         u.free_since = now;
         u.path_to = 0;
         u.part = false;
@@ -503,7 +504,12 @@ impl World {
     /// Orders that every unit carries out the same way. Gives false if the order is another.
     pub fn common(&mut self, s: &mut Scratch, id: u32) -> bool {
         let u = &self.units[&id];
-        if u.inside != 0 && !matches!(u.order, Order::None | Order::Hold | Order::Enter(..)) {
+        let stays = match u.order {
+            Order::None | Order::Hold => true,
+            Order::Enter(b, _) => b == u.inside,
+            _ => false,
+        };
+        if u.inside != 0 && !stays {
             self.step_out(id);
         }
         let u = &self.units[&id];
@@ -589,9 +595,8 @@ impl World {
         if wet >= b.h { 0 } else { b.h - wet + 1 }
     }
 
-    pub fn enter(&mut self, id: u32, bid: u32, top: bool) {
-        let b = &self.blds[&bid];
-        let u = &self.units[&id];
+    /// True if a building has room for this many more people beside its garrison.
+    pub fn has_room(&self, b: &Building, pop: i32) -> bool {
         let held: i32 = b
             .inside
             .iter()
@@ -605,8 +610,14 @@ impl World {
             BK::Center => CENTER_HOUSING,
             _ => 0,
         };
+        held + pop <= room
+    }
+
+    pub fn enter(&mut self, id: u32, bid: u32, top: bool) {
+        let b = &self.blds[&bid];
+        let u = &self.units[&id];
         let man = top && b.garrison == 0 && b.kind == BK::Tower && u.kind == UK::Soldier;
-        if !man && held + u.pop() > room {
+        if !man && !self.has_room(b, u.pop()) {
             self.note(u.owner, "The building is full.");
             return;
         }
@@ -684,7 +695,9 @@ impl World {
             s.stand.push((to, u.owner, id));
             s.stand.sort_unstable();
             let u = self.units.get_mut(&id).unwrap();
-            u.queue.insert(0, u.order.clone());
+            if u.order != Order::None {
+                u.queue.insert(0, u.order.clone());
+            }
             u.order = Order::Move(to);
             u.path_to = 0;
         }
@@ -763,7 +776,12 @@ impl World {
                 }
             }
             Order::Hold => {
-                self.guard(s, id, true);
+                // A unit that is between two cells ends its step before it stands.
+                if self.units[&id].next.is_some() {
+                    self.advance(s, id);
+                } else {
+                    self.guard(s, id, true);
+                }
             }
             Order::Heal(_) | Order::None => {
                 if self.guard(s, id, u.inside != 0) {
@@ -840,8 +858,12 @@ impl World {
                 if self.go(s, id, Goal::Beside(b)) != Go::No {
                     return true;
                 }
+                // Nobody gets to it: for some time the units choose other structures.
+                let k = (self.blds[&b].cell, ROOF);
+                self.bad.insert(k, self.tick + RETRY_T * 3);
             }
-            self.units.get_mut(&id).unwrap().target = None;
+            let u = self.units.get_mut(&id).unwrap();
+            (u.target, u.wait, u.path_to) = (None, 0, 0);
             return false;
         }
         if !(self.tick + id).is_multiple_of(10) {
@@ -851,6 +873,7 @@ impl World {
         for c in self.grid.disc(u.cell, 6) {
             if let Some(b) = self.on(c)
                 && self.enemies(u.owner, b.owner)
+                && !self.bad.contains_key(&(b.cell, ROOF))
                 && self.players.get(u.owner as usize).is_some_and(|p| p.vis[c as usize] >> 15 == 1)
             {
                 let d = self.grid.dist(u.cell, c) + if b.kind == BK::Wall { 8 } else { 0 };
@@ -881,7 +904,12 @@ impl World {
             self.units.get_mut(&id).unwrap().order = Order::Move(to);
             return;
         }
-        let ladder = u.balanced() && u.mode != 2;
+        let ladder = u.balanced() && u.mode != 2 && h <= 13 && w.kind == BK::Wall;
+        if w.kind != BK::Wall && !u.is_brute() {
+            // No ladder stands against a gate (§5.6).
+            self.finish(id);
+            return;
+        }
         if u.is_brute() && !ladder {
             self.units.get_mut(&id).unwrap().order = Order::Attack(Target::Building(wall, cell));
             return;
@@ -892,7 +920,7 @@ impl World {
         let stack: Vec<&Unit> = self.units.values().filter(|v| v.ladder == wall).collect();
         let total: i32 = stack.iter().map(|v| v.soldiers()).sum();
         let u = &self.units[&id];
-        if ladder && total + u.soldiers() <= 12 && total < h {
+        if ladder && total + u.soldiers() <= 12 && (total == 0 || total + 1 < h) {
             let u = self.units.get_mut(&id).unwrap();
             u.ladder = wall;
             u.queue.clear();
@@ -950,7 +978,10 @@ impl World {
             // The ladder broke: the unit falls.
             let c = u.cell;
             let f = self.map.get(c).top() as u8;
-            let h = (u.climb_t / STEP).max(0);
+            let w = self.map.get(split(u.home).0).top();
+            // Levels above the ground on the way up, or on the way down.
+            let up = u.climb_t * LADDER_UP / 100 / STEP;
+            let h = if u.f == ROOF { (self.level_of(u.node()) - w).max(0) } else { up };
             let u = self.units.get_mut(&id).unwrap();
             u.climb = 0;
             u.f = f;
@@ -975,6 +1006,12 @@ impl World {
         if u.climb_t >= up {
             u.cell = cell;
             u.f = ROOF;
+            // An order to a wall top ends on the wall (§5.6).
+            if matches!(u.order, Order::Sweep(n) | Order::Move(n) if split(n).1 == ROOF) {
+                (u.climb, u.climb_t, u.path_to) = (0, 0, 0);
+                u.home = node(cell, ROOF);
+                return;
+            }
         }
         if u.climb_t >= up + down {
             let to = far.unwrap_or(from);

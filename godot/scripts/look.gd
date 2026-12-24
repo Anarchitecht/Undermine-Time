@@ -42,8 +42,26 @@ static func theme() -> Theme:
 	t.set_stylebox("panel", "ItemList", flat(Color(0.05, 0.06, 0.08), Color(0.30, 0.37, 0.46), 1, 4, 4))
 	t.set_stylebox("background", "ProgressBar", flat(Color(0.05, 0.06, 0.08), Color(0.25, 0.30, 0.37), 1, 3, 0))
 	t.set_stylebox("fill", "ProgressBar", flat(Color(0.30, 0.62, 0.80), Color(0.30, 0.62, 0.80), 0, 3, 0))
+	for x: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		t.set_stylebox(x, "CheckBox", StyleBoxEmpty.new())
+	t.set_color("font_color", "CheckBox", INK)
+	t.set_color("font_pressed_color", "CheckBox", INK)
+	t.set_color("font_hover_color", "CheckBox", Color.WHITE)
+	t.set_color("font_hover_pressed_color", "CheckBox", Color.WHITE)
+	t.set_icon("unchecked", "CheckBox", _tick(false))
+	t.set_icon("checked", "CheckBox", _tick(true))
 	_theme = t
 	return t
+
+
+# The box of a choice: a frame, and a bright square when it is on.
+static func _tick(on: bool) -> ImageTexture:
+	var i := Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	i.fill(Color(0.55, 0.65, 0.77))
+	i.fill_rect(Rect2i(1, 1, 16, 16), Color(0.05, 0.06, 0.08))
+	if on:
+		i.fill_rect(Rect2i(4, 4, 10, 10), Color(0.45, 0.85, 1.0))
+	return ImageTexture.create_from_image(i)
 
 
 static func label(text: String, size := 15, col := INK) -> Label:
@@ -78,6 +96,13 @@ static func column(items: Array, gap := 6) -> VBoxContainer:
 	for i: Control in items:
 		v.add_child(i)
 	return v
+
+
+# Puts a window in the middle; it keeps that place when its size changes.
+static func centre(p: Control) -> void:
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
 
 
 static func space() -> Control:

@@ -108,6 +108,18 @@ fn order_code(o: &Order) -> (i32, i32) {
     }
 }
 
+/// The places at which two lists of one length differ. Most parts are equal and are passed over
+/// as a whole.
+fn changes<T: PartialEq>(a: &[T], b: &[T]) -> Vec<u32> {
+    let mut out = Vec::new();
+    for (k, (x, y)) in a.chunks(64).zip(b.chunks(64)).enumerate() {
+        if x != y {
+            out.extend((0..x.len()).filter(|i| x[*i] != y[*i]).map(|i| (k * 64 + i) as u32));
+        }
+    }
+    out
+}
+
 impl Viewer {
     pub fn new(player: u8) -> Viewer {
         Viewer { player, fresh: true, ..Viewer::default() }
@@ -168,7 +180,7 @@ impl Viewer {
             }
         }
         // Sight and zones.
-        let new: Vec<u32> = (0..n as u32).filter(|c| self.vis[*c as usize] != x.vis[*c as usize]).collect();
+        let new = changes(&self.vis, &x.vis);
         put(&mut out, new.len() as i32);
         let mut at = 0;
         for c in new {
@@ -178,12 +190,11 @@ impl Viewer {
         }
         self.vis.copy_from_slice(&x.vis);
         // A zone shows only on ground that the player has seen.
-        let show = |c: u32| {
-            let z = w.zone[c as usize];
-            if z == NOBODY || w.friends(z, p) || x.vis[c as usize] != 0 { z } else { self.zone[c as usize] }
-        };
-        let new: Vec<(u32, u8)> =
-            (0..n as u32).map(|c| (c, show(c))).filter(|(c, z)| self.zone[*c as usize] != *z).collect();
+        let new: Vec<(u32, u8)> = changes(&self.zone, &w.zone)
+            .into_iter()
+            .map(|c| (c, w.zone[c as usize]))
+            .filter(|(c, z)| *z == NOBODY || w.friends(*z, p) || x.vis[*c as usize] != 0)
+            .collect();
         put(&mut out, new.len() as i32);
         let mut at = 0;
         for (c, z) in new {
@@ -288,7 +299,7 @@ impl Viewer {
         v.extend(x.black);
         v.extend(x.half);
         v.extend(x.priority.map(i32::from));
-        v.extend((0..5).map(|b| w.research_slots(p, b)));
+        v.extend(w.all_slots(p));
         v.push(x.research.len() as i32);
         for (t, n) in &x.research {
             v.push(i32::from(*t));

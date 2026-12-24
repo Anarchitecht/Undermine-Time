@@ -143,19 +143,26 @@ pub fn turn(mut q: i32, mut r: i32, n: usize) -> (i32, i32) {
 #[derive(Clone, Default)]
 pub struct Shared<T: Copy> {
     parts: Vec<Arc<[T; 64]>>,
+    /// How often each part was opened for a change. It is no part of the state.
+    age: Vec<u32>,
 }
 
 impl<T: Copy> Shared<T> {
     pub fn new(n: usize, v: T) -> Self {
         let one = Arc::new([v; 64]);
-        Shared { parts: (0..n.div_ceil(64)).map(|_| one.clone()).collect() }
+        Shared { parts: (0..n.div_ceil(64)).map(|_| one.clone()).collect(), age: alloc::vec![1; n.div_ceil(64)] }
     }
     #[inline]
     pub fn get(&self, i: u32) -> &T {
         &self.parts[i as usize >> 6][i as usize & 63]
     }
+    /// The parts of 64 values, each with a number that changes when the part may have changed.
+    pub fn parts(&self) -> impl Iterator<Item = (u32, &[T; 64])> {
+        self.age.iter().copied().zip(self.parts.iter().map(|p| &**p))
+    }
     #[inline]
     pub fn at(&mut self, i: u32) -> &mut T {
+        self.age[i as usize >> 6] = self.age[i as usize >> 6].wrapping_add(1).max(1);
         &mut Arc::make_mut(&mut self.parts[i as usize >> 6])[i as usize & 63]
     }
 }

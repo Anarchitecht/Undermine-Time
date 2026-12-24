@@ -179,6 +179,9 @@ impl Known {
         self.sight_changed = true;
         let n = self.cells.len();
         for _ in 0..r.int() {
+            if r.done() {
+                break;
+            }
             let c = r.int() as usize;
             let known = r.int() as u16;
             let (lo, hi) = (r.int() as u32, r.int() as u32);
@@ -209,17 +212,23 @@ impl Known {
                 self.mark(c as u32);
             }
         }
-        let mut c = 0;
+        let mut c = 0usize;
         for _ in 0..r.int() {
-            c += r.int() as usize;
+            if r.done() {
+                break;
+            }
+            c = c.wrapping_add(r.int() as usize);
             let v = r.int() as u16;
             if c < n {
                 self.vis[c] = v;
             }
         }
-        let mut c = 0;
+        let mut c = 0usize;
         for _ in 0..r.int() {
-            c += r.int() as usize;
+            if r.done() {
+                break;
+            }
+            c = c.wrapping_add(r.int() as usize);
             let v = r.int() as u8;
             if c < n {
                 self.zone[c] = v;
@@ -227,13 +236,19 @@ impl Known {
         }
         let mut build = whole;
         for _ in 0..r.int() {
+            if r.done() {
+                break;
+            }
             let k = (r.byte(), r.int() as u32);
-            let v: Item = (0..r.int().clamp(0, 1 << 20)).map(|_| r.int()).collect();
+            let v: Item = (0..r.int().clamp(0, (b.len() - r.i.min(b.len())) as i32)).map(|_| r.int()).collect();
             build |= k.0 == 3;
             self.items.insert(k, v);
             self.changed.push(k);
         }
         for _ in 0..r.int() {
+            if r.done() {
+                break;
+            }
             let k = (r.byte(), r.int() as u32);
             build |= k.0 == 3;
             self.items.remove(&k);
@@ -241,7 +256,7 @@ impl Known {
         }
         if build {
             self.built.clear();
-            for ((_, id), v) in self.items.range((3, 0)..(4, 0)) {
+            for ((_, id), v) in self.items.range((3, 0)..(4, 0)).filter(|x| x.1.len() > 20) {
                 for c in v.get(20..).unwrap_or(&[]) {
                     self.built.insert(*c as u32, (*id, v[3], v[3] + v[4]));
                 }

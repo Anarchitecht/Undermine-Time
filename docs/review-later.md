@@ -87,12 +87,20 @@ The GDD and the specification leave these points open, or the playable game depa
 | Gliders | A glider turns back at the map edge. A landed glider can only be recycled, or launched again from the top of a tower. |
 | Charge damage | A blast takes 70 % of the hit points of units, and from a structure twice the share of its prisms that was blasted. |
 | Merging in the field | Units merge only within 3 cells of each other. |
+| Workers in danger | A worker under attack passes over a tower or city center that is full. A worker that fled keeps its load and delivers it once it was not hit for 5 s. |
+| Building sites | Plants, wrecks and farm cells under a site vanish when the work starts, not when the site is placed. Nobody builds on the farm cells of another player. |
+| Trade beyond the room | A trade with the nonplayer market that brings more than the stores have room for does not take place. |
+| Buildings that nobody reaches | Units on an attack-move leave out a structure to which one of them found no way for 30 s, and attack another, such as the wall before it. |
 | Pumps | A pump reaches 4 cells. |
 | Intelligence | Facts about other players are recorded from the start and shown after the research. |
 | Embargo | A destroyed carrier brings the embargo without an order. |
 | Saved matches | A saved match holds the setup and every command. Loading computes the match again up to that moment, so a match saved by another version may not load. |
-| Seats | A seat without a person at the start goes to the computer. A seat whose player lost the connection does nothing until that player joins again under the same name. A player can hand the seat to the computer and take it back. |
-| Network | The connection is not encrypted. |
+| Seats | A seat without a person at the start goes to the computer. A seat whose player lost the connection does nothing until that player joins again from the same program or under the same name; nobody else gets it. A player can hand the seat to the computer and take it back. |
+| Network | The connection is not encrypted. Two programs play together only if the source text of their rules and messages is equal. |
+| Open matches | A match opened for others answers programs that look for it, but only on addresses of a home network, and tells them the name of the host, the map and the free seats. |
+| Lobby | Players choose a free seat, which gives the colour and the place on the map, and a team. The host sets the computer players and can send a player away. The mark "ready" is only shown: the host starts when it wants. |
+| Automatic saves | Every 3 minutes, when the match is closed, and at its end. The last 3 automatic and the last 10 finished matches stay; files that the player saved are never deleted. |
+| Recordings | Every saved match can be watched from its start at up to 64 times the speed, from the view of each player. |
 | Rewind | Crystals that were spent on the rewind but did not exist in the earlier world are not charged. |
 | Ground views | A view of a level shows structures above the cut as outlines. |
 | Computer players | Three strengths. Easy decides something every 4 s and does not attack before minute 15. Medium and hard train spies and blow up structures with block-shaped charges; only hard attacks city centers and time towers with them. Hard also farms intensively. A new match starts against easy. |
@@ -105,3 +113,15 @@ The GDD and the specification leave these points open, or the playable game depa
 | Colours | The colours of figures and structures were darkened twice by mistake. They now have the values written in `godot/scripts/art.gd`; the combining center is a dark grey hexagon with visible edges. |
 | Levels of graphics | The match menu offers Fast (no smoothing of edges, coarse shadows), Normal and Fine (more smoothing, sharper shadows, glow). Normal is the start value. |
 | Cost of a picture | Measured on 2026-12-23 without a graphics card, 3 times in turn on the same saved match: city 309 to 259 ms, wide view 237 to 208 ms, near view 346 to 241 ms, forest 266 to 234 ms. The saving comes from one shadow picture in place of two, back faces that are not drawn, and patterns that are computed once at the start. |
+| Sound | The GDD names only the attack alert (§18.8). The game also has sounds for selection and orders by kind of unit, work, fights, explosions by size, time, surroundings and music, all computed by formulas. The menu has a volume for effects, for surroundings and for music. Nobody has listened to them: they were checked by numbers only. |
+| Sound of a cave-in | The simulation tells a cave-in only when a structure loses its support, so only then is it heard. |
+| Groups | Ctrl with 1 to 8, or with F1 to F8, sets a group of units or structures. F1 to F8, or Alt with 1 to 8, selects it, and a second press moves the view there. The numbers 0 to 7 alone show levels (§18.5). A unit belongs to one group. |
+| Level of a unit | Key 8 cuts the ground at the level of the selected unit and goes back (§18.5). |
+| Keys | Every key except the numbers 0 to 7 and F1 to F8 can be changed in Settings, Keys. |
+| Numbers of a match | The server keeps 9 numbers of each player every 5 s: people, workers, soldiers, structures, cells of ground, goods in store, research, units lost, structures lost. During the match a player gets only its own; at the end every player sees all of them as a table and as curves. |
+| Hidden messages | A player can hide the messages of another player in the window Players. The other player is not told. |
+| Walls | A wall one cell thick is drawn straight and 0.58 cell widths thick between its neighbours, not along the edges of its hexagons. It is joined to towers. |
+| Building sites | A structure grows from the ground up behind a scaffold; its unfinished top is flat and brown. A site that is not paid yet is half transparent and has no scaffold. |
+| Movements | The figure of an own worker shows the work that its order names (pickaxe, axe, hammer, shovel, gathering, cranking). Of other players only that they work is known, so they show a pickaxe. |
+| Deaths | The figure of a dead unit falls and lies for 3 s. This has no effect on the rules. |
+| Working structures | Wheels turn and chimneys smoke while a structure of the player works. Of other players the program does not know it: their mines, quarries and mills always turn, and their other structures show no smoke. |

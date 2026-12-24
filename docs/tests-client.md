@@ -4,17 +4,24 @@
 
 | Run | What it uses |
 |---|---|
-| `pages` | Every page of the main menu |
+| `pages` | Every page of the main menu, opened by real clicks and left with Escape; no page is larger than the window; keys change places |
+| `interface` | A match with real events of the mouse and the keyboard (uses the match of `bench`): buttons held over many frames of the server, queue, rally point, box, groups, level keys, orders through the card, a wrong target, double click, facts beside the mouse, small map, menu, settings, the page of the end; no panel covers another |
 | `watch` | A match in which the computer also plays the seat of the person |
 | `look` | One picture of a grown city |
 | `guide` | The arrival by glider with keys and a right click, the landing, and the steps shown to a new player |
 | `nature` | Every known tree and bush is drawn; pictures of a forest near and far, and of water |
 | `effects` | An explosion and its pieces, water, the three levels of graphics (uses the match of `bench`) |
 | `bench` | The time of a picture in four views of one saved match that stands still. The first start plays and keeps the match (`user://bench.match`); later starts measure it. Two versions are compared on the same machine, in turn, with nothing else running |
+| `gallery` | Every structure, thing and figure in rows, building sites, damage, and 8 moments of every movement, for pictures; the number of triangles of each |
 | `play` | Selection, build card, placing a tower, a tunnel, all windows, saving, a rewind |
 | `spy` | Making a spy, drawing and saving a charge on three levels, placing it, the explosion, walls, a view below the surface |
 | `restore` | Opening the newest saved match (run `play` before it) |
-| `host` and `guest` | Two programs in one match over TCP, started at the same time |
+| `sound` | Every computed sound and 7 parts of music, by numbers: peak, loudness, offset, ends, joints of loops. Writes them into the folder as WAV files. It judges no sound by ear |
+| `sound_match` | The mixture of a match: silence at volume 0, distance, left and right, the number of voices, clipping, the depth, the music of a fight, the volumes in the menu, script time |
+| `host` and `guest` | Two programs in one match over TCP, started at the same time; the guest finds the match in the own network |
+| `watch_saved` | The newest saved match as a recording (run `play` before it) |
+
+The environment variables `SIZE` (for example `1280x720`) and `TEXT` (for example `1.3`, the size of the text) change the window of every run.
 
 A machine without a screen runs them under `xvfb-run` with `--rendering-driver opengl3 --audio-driver Dummy`.
 

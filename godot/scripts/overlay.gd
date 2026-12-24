@@ -4,13 +4,20 @@ extends Control
 const R := preload("res://scripts/rules.gd")
 const Art := preload("res://scripts/art.gd")
 const Look := preload("res://scripts/look.gd")
+const Settings := preload("res://scripts/settings.gd")
 
 var game: Node
 var box := Rect2()
-var bars := true
+var still := 0.0         # seconds for which the mouse has rested on the same thing
+var under := 0
+var numbers := {}        # id of a unit -> number of its group
 
 
-func _process(_d: float) -> void:
+func _process(delta: float) -> void:
+	if game != null and game.started:
+		var now: int = game.hover_unit if game.hover_unit != 0 else game.hover_bld
+		still = still + delta if now == under else 0.0
+		under = now
 	queue_redraw()
 
 
@@ -18,6 +25,11 @@ func _draw() -> void:
 	if game == null or not game.started:
 		return
 	var cam: Camera3D = game.cam
+	var all: bool = Settings.value("bars")
+	numbers.clear()
+	for g: int in game.groups:
+		for u: int in game.groups[g].units:
+			numbers[u] = g + 1
 	var font := get_theme_default_font()
 	var s := get_viewport_rect().size
 	for id: int in game.units:
@@ -31,8 +43,10 @@ func _draw() -> void:
 		if p.x < 0 or p.y < 0 or p.x > s.x or p.y > s.y:
 			continue
 		var own: bool = v[0] == game.player
-		if v[5] < 100 or game.selection.has(id) or game.hover_unit == id:
+		if all or v[5] < 100 or game.selection.has(id) or game.hover_unit == id:
 			_bar(p, 30.0, v[5] / 100.0, own)
+			if own and numbers.has(id):
+				draw_string(font, p + Vector2(-26, 5), str(numbers[id]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Look.GOLD)
 		if v[12] & R.CAUGHT:
 			draw_string(font, p + Vector2(-14, -6), "SPY", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Look.BAD)
 		if v[12] & R.FROZEN:
@@ -52,7 +66,7 @@ func _draw() -> void:
 		var picked: bool = id == game.chosen or game.chosen_more.has(id)
 		var own: bool = v[1] == game.player
 		var hurt: bool = v[8] == 1 and v[6] < v[7]
-		if not (picked or hurt or id == game.hover_bld or (own and v[8] == 0) or (v[10] + v[11] + v[12] > 0)):
+		if not (all or picked or hurt or id == game.hover_bld or (own and v[8] == 0) or (v[10] + v[11] + v[12] > 0)):
 			continue
 		var at: Vector3 = b.node.position + Vector3(0, maxi(1, v[4]) * Art.LH + 0.5, 0)
 		if cam.is_position_behind(at):
@@ -67,7 +81,7 @@ func _draw() -> void:
 			_bar(p, 44.0, w / 100.0, own, Look.GOLD)
 			if game.own.has(id) and game.own[id][0] == 0 and own:
 				draw_string(font, p + Vector2(-30, -6), "not paid yet", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Look.GOLD)
-		elif hurt or picked or id == game.hover_bld:
+		elif all or hurt or picked or id == game.hover_bld:
 			_bar(p, 44.0, float(v[6]) / maxf(1, v[7]), own)
 		var men := v[10] + v[11] + v[12]
 		if men > 0:
@@ -86,6 +100,16 @@ func _draw() -> void:
 			if not cam.is_position_behind(at):
 				var left := maxf(0.0, (c[0] - game.tick) / 20.0)
 				draw_string(font, cam.unproject_position(at), "%.0f s" % left, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Look.BAD)
+	# A line leads from each selected structure to its rally point.
+	if game.chosen != 0:
+		for id: int in [game.chosen] + game.chosen_more:
+			if game.own.has(id) and game.own[id][6] >= 0 and game.blds.has(id):
+				var n: int = game.own[id][6]
+				var a: Vector3 = game.blds[id].node.position + Vector3(0, 0.5, 0)
+				var b: Vector3 = game.place(n / 17, n % 17) + Vector3(0, 0.1, 0)
+				if not cam.is_position_behind(a) and not cam.is_position_behind(b):
+					draw_dashed_line(cam.unproject_position(a), cam.unproject_position(b), Color(0.5, 1, 0.6, 0.8), 2.0, 8.0)
+					draw_circle(cam.unproject_position(b), 4.0, Color(0.5, 1, 0.6))
 	if box.size.length() > 4:
 		draw_rect(box, Color(0.5, 1, 0.6, 0.12))
 		draw_rect(box, Color(0.5, 1, 0.6, 0.9), false, 1.0)
@@ -94,8 +118,31 @@ func _draw() -> void:
 		var t: String = game.tool.text
 		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 		m.x = minf(m.x, s.x - w - 16)
+		m.y = minf(m.y, s.y - 12)
 		draw_rect(Rect2(m - Vector2(6, 16), Vector2(w + 12, 22)), Color(0.05, 0.06, 0.08, 0.88))
 		draw_string(font, m, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Look.INK if game.tool.good else Look.BAD)
+
+
+	elif still > 0.35 and under != 0 and Settings.value("facts") and get_viewport().gui_get_hovered_control() == null:
+		_facts(game.hud.facts(), font, s)
+
+
+# A box beside the mouse: the first line is the name, the others are facts.
+func _facts(lines: Array, font: Font, s: Vector2) -> void:
+	if lines.is_empty():
+		return
+	var w := 0.0
+	for i in lines.size():
+		w = maxf(w, font.get_string_size(lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if i == 0 else 13).x)
+	var r := Rect2(game.mouse() + Vector2(18, 18), Vector2(w + 18, 12 + 18 * lines.size()))
+	if r.end.x > s.x - 4:
+		r.position.x = game.mouse().x - 10 - r.size.x
+	if r.end.y > s.y - 4:
+		r.position.y = game.mouse().y - 10 - r.size.y
+	draw_rect(r, Color(0.04, 0.05, 0.07, 0.94))
+	draw_rect(r, Color(0.45, 0.55, 0.66), false, 1.0)
+	for i in lines.size():
+		draw_string(font, r.position + Vector2(9, 20 + 18 * i), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if i == 0 else 13, Look.INK if i == 0 else Look.DIM.lightened(0.25))
 
 
 func _bar(p: Vector2, w: float, part: float, own: bool, col := Color.TRANSPARENT) -> void:

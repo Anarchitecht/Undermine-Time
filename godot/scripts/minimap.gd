@@ -75,12 +75,24 @@ func _draw() -> void:
 		var t := (4.3 - o.y) / d.y if d.y < -0.02 else 300.0
 		pts.append(_at(o + d * minf(t, 300.0)).clamp(a.position, a.end))
 	draw_polyline(pts, Color(1, 1, 1, 0.8), 1.0)
+	if not pings.is_empty() and fmod(pings[-1].t, 1.0) > 0.5:
+		draw_rect(Rect2(Vector2.ONE, size - Vector2(2, 2)), pings[-1].col, false, 2.0)
 
 
 func _gui_input(e: InputEvent) -> void:
 	if tex == null:
 		return
 	var go := false
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and game.tool.get("kind", "") == "target":
+		# An order that waits for a target takes it from the small map too.
+		var c: int = game.bridge.cell_at(_world(e.position).x, _world(e.position).z)
+		if c >= 0:
+			game.hover = PackedInt32Array([c, game.bridge.cell(c)[1], c])
+			game.hover_unit = 0
+			game.hover_bld = game.bridge.on(c)
+			game.use_tool(false)
+		accept_event()
+		return
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_RIGHT and not game.selection.is_empty():
 			var c: int = game.bridge.cell_at(_world(e.position).x, _world(e.position).z)
