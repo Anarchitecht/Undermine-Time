@@ -1496,7 +1496,7 @@ func _workers() -> void:
 			var k: int = {26: 0, 27: 0, 28: 1, 29: 1, 20: 2, 25: 2, 21: 3, 31: 3, 32: 3, 22: 4, 23: 5, 24: 6}.get(v[19], -1)
 			if k >= 0:
 				busy[k] += 1
-	var rows := [Look.label("Workers without an order build and dig first, then gather what is lowest in your stores. This list decides between equal needs and between resources that open work waits for. Work without a mark gets no worker. A worker keeps gathering until you press the button below, or until a site waits for a builder.", 14, Look.DIM)]
+	var rows := [Look.text("Workers without an order build and dig first, then gather what is lowest in your stores. This list decides between equal needs and between resources that open work waits for. Work without a mark gets no worker. A worker keeps gathering until you press the button below, or until a site waits for a builder.", 480)]
 	for i in 7:
 		var w: int = order[i]
 		var on := CheckBox.new()
