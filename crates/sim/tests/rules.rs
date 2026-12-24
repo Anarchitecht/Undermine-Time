@@ -584,7 +584,12 @@ fn a_breach_is_rebuilt_from_its_rubble() {
     let foe = man(&mut m.world, 0, [1, 0, 0], c);
     m.world.units.get_mut(&foe).unwrap().order = Order::Hold;
     let had = m.world.players[1].stock[ROCK];
-    tell(&mut m, 1, order::REBUILD, c as i32, 0, u);
+    // A click beside the breach finds it, one far away does not.
+    let far = at(&m.world, 32, 38);
+    tell(&mut m, 1, order::REBUILD, far as i32, 0, u);
+    assert_eq!(m.world.map.get(c).bld, 0);
+    let beside = at(&m.world, 32, 32);
+    tell(&mut m, 1, order::REBUILD, beside as i32, 0, u);
     m.world.units.get_mut(&foe).unwrap().stasis = u32::MAX;
     run(&mut m, 10 * TPS);
     let b = m.world.map.get(c).bld;

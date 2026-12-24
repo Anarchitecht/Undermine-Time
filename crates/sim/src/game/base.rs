@@ -298,9 +298,11 @@ impl World {
         }
     }
 
-    /// Lays sites for the destroyed cells of walls and gates that belong together with the one on
-    /// cell `c`: the same height and depth as before. Gives the sites.
+    /// Lays sites for the destroyed cells of walls and gates that belong together with the one
+    /// nearest to cell `c`, at most 3 cells away: the same height and depth as before. Gives the sites.
     pub fn rebuild(&mut self, p: u8, c: u32) -> Vec<u32> {
+        let own = self.gaps.iter().filter(|(_, g)| g.owner == p).map(|(q, _)| (self.grid.dist(*q, c), *q));
+        let c = own.min().filter(|(d, _)| *d <= 3).map_or(c, |(_, q)| q);
         if self.gaps.get(&c).is_none_or(|g| g.owner != p) {
             self.note(p, "Click a destroyed cell of your own wall.");
         }
