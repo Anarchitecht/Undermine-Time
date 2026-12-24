@@ -72,6 +72,8 @@ var group_key := ""
 var queue_bar := ProgressBar.new()
 var quiet := {}           # players whose messages are not shown
 var results_in := -1.0
+var full := false
+var full_said := 0
 var bottom_left: Control
 var middle: Control
 var guide := PanelContainer.new()
@@ -393,6 +395,12 @@ func refresh(delta: float) -> void:
 		results_in -= delta
 		if results_in <= 0.0:
 			open("results")
+	# Without room for more people nothing new is made: say so once when it happens.
+	var no_room: bool = me[11] > 0 and me[10] >= me[11] and not finished
+	if no_room and not full and Time.get_ticks_msec() > full_said:
+		full_said = Time.get_ticks_msec() + 90000
+		_line("Every house is full. Towers and city centers make room for more people.", Look.BAD)
+	full = no_room
 	var idle: int = game.idle_workers().size()
 	idle_button.text = "Idle: %d" % idle
 	idle_button.add_theme_color_override("font_color", Look.GOLD if idle > 0 else Look.DIM)
@@ -595,6 +603,32 @@ func _lacks(c: Array) -> String:
 	return "Missing: %s." % R.cost_text(out)
 
 
+func _cost_of(k: int, h: int) -> PackedInt32Array:
+	if k == R.K.CENTER and not game.blds.values().any(func(b: Dictionary) -> bool: return b.v[0] == R.K.CENTER and b.v[1] == game.player):
+		return PackedInt32Array([0, 0, 0, 0])  # Without a city center the next one is free.
+	return game.bridge.tower_cost(h) if k in [R.K.TOWER, R.K.GATE] else game.kinds[k][1]
+
+
+# " Missing: 50 timber." or nothing.
+func lacking(cost: Array) -> String:
+	return "" if _afford(cost) else "  " + _lacks(cost)
+
+
+# The words beside a structure that is being placed.
+func place_text(k: int, h: int) -> String:
+	var c := Array(_cost_of(k, h))
+	return "%s%s: %s%s" % [game.kinds[k][0].capitalize(), ", height %d (wheel)" % h if k in [R.K.TOWER, R.K.GATE] else "", R.cost_text(c), lacking(c)]
+
+
+# Texts of the server that say why something was not done.
+static func is_refusal(t: String) -> bool:
+	for w: String in ["costs ", "needs ", " need ", "only when", "is full", "cannot ", "No part", "Not enough", "holds at most", "forbids", "reaches 4", "There is no", "Another structure",
+			"ground is", " too ", "not researched", "has no ", "already", "belongs to another", "not been seen", "No building", "Only researched", "does not hold", "starts from a tower", "stands in a channel"]:
+		if w in t:
+			return true
+	return false
+
+
 func _build_card() -> void:
 	for i in BUILD.size():
 		var k: int = BUILD[i]
@@ -602,9 +636,7 @@ func _build_card() -> void:
 		var need: int = d[4]
 		var ok: bool = need < 0 or game.has(need)
 		var h := 5 if k == R.K.TOWER else 1
-		var cost: PackedInt32Array = game.bridge.tower_cost(h) if k in [R.K.TOWER, R.K.GATE] else d[1]
-		if k == R.K.CENTER and not game.blds.values().any(func(b: Dictionary) -> bool: return b.v[0] == R.K.CENTER and b.v[1] == game.player):
-			cost = PackedInt32Array([0, 0, 0, 0])  # Without a city center the next one is free.
+		var cost := _cost_of(k, h)
 		var tip := "%s\n%s\nCost: %s%s" % [d[0].capitalize(), Help.KINDS[k], R.cost_text(cost), " at height %d" % h if k in [R.K.TOWER, R.K.GATE] else ""]
 		if not ok:
 			tip += "\nNeeds the research item %s." % game.techs[need][0]
@@ -1388,6 +1420,14 @@ func _workers() -> void:
 	var me: PackedInt32Array = game.me
 	var order: Array = Array(me.slice(30, 37))
 	var off := me[20]
+	# How many workers do each kind of work now.
+	var busy := [0, 0, 0, 0, 0, 0, 0]
+	for id: int in game.units:
+		var v: PackedInt32Array = game.units[id].v
+		if v[0] == game.player and v[1] == 0 and v.size() > 19:
+			var k: int = {26: 0, 27: 0, 28: 1, 29: 1, 20: 2, 25: 2, 21: 3, 31: 3, 32: 3, 22: 4, 23: 5, 24: 6}.get(v[19], -1)
+			if k >= 0:
+				busy[k] += 1
 	var rows := [Look.label("Workers without an order take the first work on this list that is there to do.", 14, Look.DIM)]
 	for i in 7:
 		var w: int = order[i]
@@ -1411,7 +1451,7 @@ func _workers() -> void:
 				order[i + 1] = w
 				game.act(R.Op.PRIORITY, order)
 				_again("workers"))
-		rows.append(Look.row([Look.label("%d." % (i + 1)), on, up, down]))
+		rows.append(Look.row([Look.label("%d." % (i + 1)), on, up, down, Look.label("   %s now" % many(busy[w], "worker"), 14, Look.INK if busy[w] > 0 else Look.DIM)]))
 	var all: Array[int] = []
 	for id: int in game.units:
 		if game.units[id].v[0] == game.player and game.units[id].v[1] == 0:

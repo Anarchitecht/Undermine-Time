@@ -592,7 +592,10 @@ func thing(kind: int, id: int, v: PackedInt32Array) -> void:
 func event(v: PackedInt32Array, text: String) -> void:
 	match v[0]:
 		0:
-			hud.note(text)
+			if hud.is_refusal(text):
+				hud.refuse(text)
+			else:
+				hud.note(text)
 			if "complete" in text:
 				sound.play("done")
 		1:
@@ -975,6 +978,55 @@ func smart() -> void:
 	mark(spot, Color(0.5, 1, 0.6))
 
 
+# What a right click would do here, in a few words; "" where it only moves units or does nothing.
+func meaning() -> String:
+	if hover.size() != 3:
+		return ""
+	if selection.is_empty():
+		return "set the rally point" if chosen != 0 and own.has(chosen) and blds[chosen].v[0] in [R.K.CENTER, R.K.MELEE, R.K.MAGIC, R.K.RANGED, R.K.COMBINING] and hover_bld != chosen else ""
+	if not pilots().is_empty():
+		return "fly this way"
+	var ws := not workers().is_empty()
+	if hover_unit != 0 and units.has(hover_unit) and units[hover_unit].v[0] != player:
+		var v: PackedInt32Array = units[hover_unit].v
+		if hostile(v[0]) or v[1] >= 3 or v[12] & R.CAUGHT:
+			return "attack"
+	if hover_bld != 0 and blds.has(hover_bld):
+		var v: PackedInt32Array = blds[hover_bld].v
+		if v[1] != player and hostile(v[1]):
+			return "attack"
+		if ws:
+			var o: PackedInt32Array = own.get(hover_bld, PackedInt32Array())
+			if v[8] == 0 or (o.size() > 4 and (o[2] > v[4] or o[3] > v[5] or o[4] != 0)):
+				return "help to build"
+			if v[6] < v[7]:
+				return "repair"
+			if v[0] == R.K.GRANARY:
+				return "farm"
+			if v[0] == R.K.PUMP:
+				return "work the pump"
+		if v[8] == 1 and v[0] in [R.K.TOWER, R.K.HOSPITAL]:
+			return "go inside"
+		if v[0] in [R.K.WALL, R.K.GATE]:
+			return "go up onto it"
+		return ""
+	if not ws:
+		return ""
+	var c := bridge.cell(hover[0]) as PackedInt32Array
+	if table(R.It.DROP).has(hover[0]):
+		return "pick up"
+	if _ruin_on(hover[0]) != 0:
+		return "clear the ruin"
+	if _job_on(hover[0]) != 0:
+		return "dig here" if table(R.It.JOB)[_job_on(hover[0])][0] == 0 else "fill here"
+	var kind: int = c[10 + maxi(1, c[1])] if land.style == 0 else (c[11 + land.high()] if land.style == 1 else 0)
+	if land.style == 0 and c[6] > 0:
+		return "gather berries"
+	if land.style == 0 and c[5] > 0:
+		return "cut wood"
+	return {2: "mine stone", 3: "mine ore", 4: "mine crystal", 7: "recycle rubble"}.get(kind, "")
+
+
 func _ruin_on(c: int) -> int:
 	for id: int in table(R.It.RUIN):
 		if (table(R.It.RUIN)[id] as PackedInt32Array).slice(6).has(c):
@@ -1233,9 +1285,19 @@ func show_cells(node: MultiMeshInstance3D, list: Array) -> void:
 		mm.set_instance_color(i, e[3])
 
 
-func prisms_cells(prisms: Dictionary, col: Color, out: Array) -> void:
+# With `unknown`, prisms whose material the player has not seen are grey.
+func prisms_cells(prisms: Dictionary, col: Color, out: Array, unknown := false) -> void:
 	for c: int in prisms:
 		var m: int = prisms[c]
+		if unknown:
+			var x := bridge.cell(c) as PackedInt32Array
+			var hid := 0
+			for l in 15:
+				if m >> l & 1 and x[11 + l] == 6:
+					hid |= 1 << l
+			if hid:
+				prisms_cells({c: hid}, Color(0.75, 0.75, 0.8, 0.5), out)
+				m &= ~hid
 		var l := 0
 		while l < 15:
 			if m >> l & 1:
@@ -1304,6 +1366,8 @@ func draw_tool() -> void:
 							tool.text = t
 							tool.base = v[0] if v.size() > 0 else -1)
 				tool.level = f
+				if tool.good:
+					tool.text = hud.place_text(tool.what, tool.h)
 				var h: int = tool.h if tool.what in [R.K.TOWER, R.K.GATE] else kinds[tool.what][3]
 				for c: int in bridge.footprint(tool.what, hover[0], tool.turn):
 					var b: int = f if f >= 0 else bridge.cell(c)[1]
@@ -1335,16 +1399,16 @@ func draw_tool() -> void:
 					var k: PackedInt32Array = bridge.wall_cost(tool.h, tool.depth)
 					for r in 4:
 						cost[r] += k[r]
-			tool.text = "Wall height %d, depth %d, towers %d. Cost: %s" % [tool.h, tool.depth, tool.th, R.cost_text(cost)]
+			tool.text = "Wall height %d, depth %d, towers %d. Cost: %s" % [tool.h, tool.depth, tool.th, R.cost_text(cost)] + hud.lacking(cost)
 		"tunnel":
 			if on:
 				var p := tunnel(tool.points + [[hover[0], tunnel_level()]])
 				tool.good = p.ok
-				prisms_cells(p.prisms, Color(1.0, 0.85, 0.3, 0.7) if p.ok else bad, list)
+				prisms_cells(p.prisms, Color(1.0, 0.85, 0.3, 0.7) if p.ok else bad, list, true)
 				tool.text = "Tunnel %d wide, %d high%s, next point at level %+d: %s%s" % [tool.w, tool.h, _fits(tool.h), tunnel_level() - 7, volume_text(p.prisms), "" if p.ok else " The slope is too steep."]
 		"dig", "fill":
 			var d := volume()
-			prisms_cells(d, Color(1.0, 0.85, 0.3, 0.7) if tool.kind == "dig" else Color(0.4, 0.7, 1.0, 0.7), list)
+			prisms_cells(d, Color(1.0, 0.85, 0.3, 0.7) if tool.kind == "dig" else Color(0.4, 0.7, 1.0, 0.7), list, tool.kind == "dig")
 			var word := "deep" if tool.kind == "dig" else "high"
 			tool.text = "%d cells, %d level%s %s: %s The wheel changes the levels." % [d.size(), tool.deep, "" if tool.deep == 1 else "s", word, volume_text(d)]
 		"charge":
