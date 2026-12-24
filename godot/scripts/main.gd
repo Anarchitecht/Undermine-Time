@@ -40,7 +40,8 @@ func _ready() -> void:
 	menu()
 	var args := OS.get_cmdline_user_args()
 	if args.has("--test"):
-		var t: Node = load("res://scripts/test_run.gd").new()
+		var person: bool = Array(args).any(func(a: String) -> bool: return a.begins_with("person"))
+		var t: Node = load("res://scripts/test_person.gd" if person else "res://scripts/test_run.gd").new()
 		t.main = self
 		add_child(t)
 
