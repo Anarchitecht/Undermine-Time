@@ -116,6 +116,7 @@ impl World {
             blds: BTreeMap::new(),
             jobs: BTreeMap::new(),
             ruins: BTreeMap::new(),
+            gaps: BTreeMap::new(),
             drops: BTreeMap::new(),
             charges: BTreeMap::new(),
             shots: Vec::new(),

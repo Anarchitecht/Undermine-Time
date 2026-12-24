@@ -316,12 +316,19 @@ pub struct Building {
     pub burn: bool,
     /// Wall or gate: destroyed part of a siege (largest brute that hit it).
     pub breach: u8,
+    /// The largest other unit that hit it.
+    pub crowd: u8,
+    /// Hit points that the soldiers held in a combining center lack, and those of the unit in work.
+    pub hurt: i32,
+    pub forge_hurt: i32,
+    /// Height of the gate that is built into a standing wall.
+    pub gate_h: i32,
     pub last_hit: u8,
     /// Raiders fight inside a captured tower from this tick (§13.11).
     pub raid_t: u32,
     /// The segment of a wall, for selecting it as one.
     pub seg: u32,
-    /// An addition that workers build on top: 0 none, 1 launchpad, 2 university.
+    /// An addition that workers build: 0 none, 1 launchpad, 2 university, 3 a gate in a wall.
     pub up: u8,
     /// The player that lost a captured tower and can retake it (§13.11).
     pub former: u8,
@@ -604,6 +611,18 @@ pub struct Ruin {
     pub time_tower: Option<u8>,
 }
 
+/// A cell of a wall or a gate that was destroyed (§5.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gap {
+    pub owner: u8,
+    /// Soldiers of the largest unit that made the breach; 0 lets every unit through.
+    pub size: u8,
+    pub h: i32,
+    pub depth: i32,
+    pub seg: u32,
+    pub gate: bool,
+}
+
 /// An explosive charge or a stasis bomb (§12.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Charge {
@@ -803,6 +822,8 @@ pub struct World {
     pub blds: BTreeMap<u32, Building>,
     pub jobs: BTreeMap<u32, Job>,
     pub ruins: BTreeMap<u32, Ruin>,
+    /// Destroyed cells of walls and gates that nobody has built on since.
+    pub gaps: BTreeMap<u32, Gap>,
     pub drops: BTreeMap<u32, [i32; 5]>,
     pub charges: BTreeMap<u32, Charge>,
     pub shots: Vec<Shot>,
