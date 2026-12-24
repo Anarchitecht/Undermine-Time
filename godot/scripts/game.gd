@@ -26,6 +26,7 @@ var work_ms := 0.0      # time that this script needs for one picture
 var number := 0
 var started := false
 var arriving := false
+var whole := false      # the last frame held everything: nothing in it has just happened
 var units := {}         # id -> {v, node, from, to, t, pos, face}
 var blds := {}          # id -> {v, node, key}
 var own := {}           # id -> ints
@@ -198,6 +199,7 @@ func _step(delta: float) -> void:
 
 func take(m: Dictionary) -> void:
 	tick = m.tick
+	whole = m.whole
 	if m.whole:
 		for u: int in units:
 			units[u].node.queue_free()
@@ -312,7 +314,8 @@ func unit(id: int, v: PackedInt32Array) -> void:
 			to += Vector3(((id * 37) % 11 - 5) * 0.045, 0, ((id * 53) % 11 - 5) * 0.045)
 	var n := [v[2], v[3], v[4]]
 	var key := "%d|%s|%d|%d" % [v[1], n, v[0], v[18] if fl & R.CARRIES else -1]
-	if not units.has(id):
+	var known := units.has(id)
+	if not known:
 		var node := Node3D.new()
 		add_child(node)
 		node.position = to
@@ -333,7 +336,8 @@ func unit(id: int, v: PackedInt32Array) -> void:
 		u.fly.mesh = Art.glider(v[0], maxi(1, v[2] + v[3] + v[4]))
 		u.fly.material_override = Art.material()
 		u.node.add_child(u.fly)
-		sound.at("launch", to, cam)
+		if known:
+			sound.at("launch", to, cam)
 		u.fly.position.y = 0.9 + 0.2 * (v[2] + v[3] + v[4])
 	elif not (fl & R.FLIES) and u.fly != null:
 		u.fly.queue_free()
@@ -558,7 +562,8 @@ func thing(kind: int, id: int, v: PackedInt32Array) -> void:
 		n.position = at
 		if kind == R.It.PORTAL:
 			n.scale = Vector3(1.4, 1.4, 1.4)
-			sound.at("portal", at, cam)
+			if not whole:
+				sound.at("portal", at, cam)
 		add_child(n)
 		things[key] = n
 	elif kind == R.It.WORM:
@@ -618,6 +623,8 @@ func event(v: PackedInt32Array, text: String) -> void:
 			sound.play("chat")
 		9:
 			hud.over()
+		10:
+			sound.slide(v[2], place(v[1], bridge.cell(v[1])[1]), cam)
 
 
 func shot(v: PackedInt32Array) -> void:

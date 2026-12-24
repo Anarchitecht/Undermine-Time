@@ -101,6 +101,7 @@ impl World {
     /// 1 level, at most `SLIDES_MAX` slides in one update.
     pub fn settle(&mut self) {
         let mut n = 0;
+        let mut first = 0;
         while let Some(c) = self.slide.pop_first() {
             let x = *self.map.get(c);
             let t = x.top();
@@ -122,11 +123,17 @@ impl World {
                 let (_, s, m) = self.take_prism(c, t - 1);
                 self.put_soil(q, s, m);
                 self.lower_units(c);
+                if n == 0 {
+                    first = c;
+                }
                 n += 1;
                 if n >= SLIDES_MAX {
-                    return;
+                    break;
                 }
             }
+        }
+        if n > 0 {
+            self.event(Event::Slide { cell: first, n: n as u16 });
         }
     }
 
