@@ -238,6 +238,17 @@ impl<'a> Mind<'a> {
                 .sum();
             need = need.max((seen / (self.alive - 1).max(1)).min(AI_WAVE)).min(AI_WAVE + self.minute / 3);
         }
+        if self.ai >= 2 && waves > 0 {
+            // An enemy known to be weak gets no time to recover.
+            let known: i32 = self
+                .seen_foes(AI_RECALL)
+                .iter()
+                .map(|(n, k)| k * n.iter().map(|x| i32::from(*x)).sum::<i32>())
+                .sum();
+            if known > 0 && power >= 12 && power >= known * 3 / 2 {
+                need = need.min(power);
+            }
+        }
         // A full city gains nothing by waiting.
         let full = me.pop + 3 >= me.cap && power >= need * 2 / 3;
         if (power >= need || full && power >= 8)
@@ -257,7 +268,7 @@ impl<'a> Mind<'a> {
         if self.ai >= 3 {
             towers.sort_by_key(|b| (-b.h, b.id));
         }
-        for b in towers.into_iter().take(2 + self.ai as usize) {
+        for (n, b) in towers.into_iter().take(2 + self.ai as usize).enumerate() {
             if b.garrison != 0 || b.pad {
                 continue;
             }
@@ -266,6 +277,8 @@ impl<'a> Mind<'a> {
             }
             let best = (0..men.len())
                 .filter(|i| men[*i].order == Order::None && w.grid.dist(men[*i].cell, at) <= HOME)
+                // Large units are worth more in the field: only the first tower takes one.
+                .filter(|i| men[*i].soldiers() <= 3 || n == 0)
                 .min_by_key(|i| (men[*i].soldiers(), men[*i].id));
             if let Some(i) = best {
                 let u = men.remove(i);

@@ -492,6 +492,10 @@ impl Mind<'_> {
         let most = |t: usize| if mix[t] == 0 { 1 } else { AI_WAITING };
         let first = if self.plan.early && me.ai >= 3 { 9 } else { 12 };
         let foes = self.seen_foes(AI_RECALL);
+        // Research that waits for food comes before soldiers, unless enemies are near.
+        let next = me.research_queue.first().map_or(0, |t| TECHS[*t as usize].1[FOOD]);
+        let calm = self.kept(mind::SAFE) + 20 * TPS >= w.tick as i32;
+        let save = if me.ai >= 2 && calm && next > 0 { next + SOLDIER_FOOD } else { 0 };
         for b in w.blds.values().filter(|b| b.owner == p && b.works()) {
             match b.kind {
                 BK::Center if b.queue.is_empty() && workers < want && me.pop < me.cap => {
@@ -506,7 +510,7 @@ impl Mind<'_> {
                         self.say(op::FEED, alloc::vec![b.id as i32, i32::from(feed)]);
                     }
                     let full = if feed && b.tube != 0 { waiting[t] >= most(t) * centers } else { ones[t] >= most(t) * 2 };
-                    if b.queue.is_empty() && workers >= first && me.pop < me.cap && !full {
+                    if b.queue.is_empty() && workers >= first && me.pop < me.cap && !full && me.stock[FOOD] >= save {
                         self.say(op::PRODUCE, alloc::vec![b.id as i32, 1, 0, 0, 0, 1]);
                     }
                 }
@@ -621,7 +625,7 @@ impl Mind<'_> {
             self.out.push(cmd(op::FARM, alloc::vec![g as i32, fields, method as i32]));
         }
         // A rich city builds more at a time.
-        let rich = me.ai >= 2 && (1..4).all(|i| me.stock[i] >= 500);
+        let rich = me.ai >= 2 && (0..4).all(|i| me.stock[i] >= if i == 0 { 300 } else { 500 });
         let open = w.blds.values().filter(|b| b.owner == p && b.pending() && b.kind != BK::Wall).count();
         if open >= if rich { 1 + me.ai as usize } else { 2 } {
             return;
@@ -633,7 +637,8 @@ impl Mind<'_> {
             plan.swap(0, 1);
         }
         // Housing: a tower whenever the population comes near the cap.
-        let tower_h = 4 + i32::from(me.ai);
+        // Low towers house people at less cost, and are up sooner.
+        let tower_h = if me.ai >= 2 && me.cap < 45 { 3 } else { 4 + i32::from(me.ai) };
         let mut most = 60 + 40 * i32::from(me.ai);
         if me.ai >= 2 {
             most = most.min(AI_PEOPLE / w.players.len() as i32);
