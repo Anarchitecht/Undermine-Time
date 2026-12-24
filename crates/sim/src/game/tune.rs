@@ -45,6 +45,8 @@ pub const RANGE: [i32; 7] = [5, 5, 5, 5, 6, 6, 7];
 pub const HEAD_START: i32 = 4;
 pub const ORDINARY_STRUCT_PCT: i32 = 25;
 pub const BRUTE_TOWER_PCT: i32 = 10;
+/// Hit points that one worker repairs in one second.
+pub const REPAIR: i32 = 30;
 pub const UNDER_ATTACK_T: u32 = 200;
 
 // ---- production (§11, open) ----
@@ -172,20 +174,60 @@ pub const SPY_BUILDING_T: i32 = 40 * TPS;
 pub const NEUTRAL_FACTOR: i32 = 3;
 pub const EXPLOSIVE: i32 = 343;
 pub const PROXIMITY: i32 = 2;
-/// Computer players: strength 1 decides every so many seconds and does not attack before this
-/// minute; a wave holds at most this many soldiers before it goes.
+pub const SEEN_T: u32 = 30 * TPS as u32;
+pub const INSPECT_T: i32 = 2 * TPS;
+/// e^(n−1) in thousandths for 1 to 3 spies.
+pub const COMBO: [i32; 4] = [1000, 1000, 2718, 7389];
+
+// ---- computer players ----
+/// Strength 1 decides every so many seconds and does not attack before this minute.
 pub const AI_SLOW: u32 = 4;
 pub const AI_PEACE: i32 = 15;
+/// Strength 1 sends three soldiers at a time, so many seconds apart, and says so before; its waves
+/// start at this minute.
+pub const AI_VISIT: i32 = 240;
+pub const AI_NOTICE: i32 = 60;
+pub const AI_EASY_WAR: i32 = 28;
+/// Most soldiers of strength 1: minute and number, with a straight line between two entries.
+pub const AI_EASY_ARMY: [(i32, i32); 4] = [(5, 2), (15, 6), (25, 12), (40, 20)];
+/// Workers of strength 1, and the population that its towers are built for.
+pub const AI_EASY_WORKERS: i32 = 16;
+pub const AI_EASY_PEOPLE: i32 = 44;
+/// A computer player without a city center surrenders after this many seconds without an army.
+pub const AI_HOPE: i32 = 120;
+/// A wave holds at most this many soldiers before it goes; strength 3 adds one each 3 minutes.
 pub const AI_WAVE: i32 = 24;
 /// Soldiers of one type who wait for a merge before the barracks of a computer player pause.
 pub const AI_WAITING: i32 = 4;
 /// The charge of a computer player: greatest number of prisms, and seconds until it explodes.
 pub const SPY_BLOCK: i32 = 81;
 pub const SPY_FUSE: i32 = 8;
-pub const SEEN_T: u32 = 30 * TPS as u32;
-pub const INSPECT_T: i32 = 2 * TPS;
-/// e^(n−1) in thousandths for 1 to 3 spies.
-pub const COMBO: [i32; 4] = [1000, 1000, 2718, 7389];
+/// Greatest population that the towers of computer players of strength 2 and 3 are built for,
+/// divided by the number of seats.
+pub const AI_PEOPLE: i32 = 1000;
+/// Ticks for which a computer player counts an enemy unit that it has seen.
+pub const AI_RECALL: u32 = 480 * TPS as u32;
+/// What a complete set of three types is worth beside the result of fights, in quarter percents.
+pub const AI_SET: i32 = 24;
+/// Share in the strength of both sides, percent: below the first a group withdraws, from the
+/// second on the city's units meet an attack, at the third no further unit is called.
+pub const AI_YIELD: i32 = 26;
+pub const AI_STAND: i32 = 38;
+pub const AI_SURE: i32 = 70;
+/// Seconds without attacks after a group withdrew.
+pub const AI_REST: i32 = 60;
+/// Units with less than this share of their hit points go into a hospital, percent.
+pub const AI_HURT: i32 = 55;
+/// Before this minute single soldiers merge into units of 3, later into units of 6.
+pub const AI_SMALL: i32 = 12;
+/// Soldiers of a raid.
+pub const AI_PARTY: i32 = 9;
+/// Seconds that a rewind goes back before the start of the attack.
+pub const AI_BACK: i32 = 45;
+/// Radius of the ring of walls: least, greatest, and the one that is preferred.
+pub const RING_MIN: i32 = 11;
+pub const RING_MAX: i32 = 18;
+pub const RING_BEST: i32 = 14;
 
 // ---- gliders (§13) ----
 pub const GLIDER_COST: i32 = 25;

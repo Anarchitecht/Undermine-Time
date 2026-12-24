@@ -389,9 +389,13 @@ impl World {
                     let Some(b) = self.blds.get_mut(&b) else { continue };
                     b.hp -= s.plain;
                     b.last_hit = s.owner;
-                    if brute {
+                    if brute || size > 6 {
                         b.breach = b.breach.max(size);
+                    } else if s.n != [0; 3] {
+                        b.crowd = b.crowd.max(size);
                     }
+                    let hole = if b.breach > 0 { b.breach } else { b.crowd };
+                    let at = b.cell;
                     let (id, o, dead, wall) = (b.id, b.owner, b.hp <= 0, b.kind == BK::Wall);
                     let seen = !wall
                         || o != NOBODY && self.players[o as usize].vis[c as usize] >> 15 & 1 == 1;
@@ -399,7 +403,13 @@ impl World {
                         self.alarm(o, c);
                     }
                     if dead {
+                        if wall && seen && o != NOBODY {
+                            self.note(o, "The enemy has made a breach in your wall.");
+                        }
                         self.destroy(id);
+                        if let Some(g) = self.gaps.get_mut(&at) {
+                            g.size = hole;
+                        }
                     }
                 }
             }
@@ -564,6 +574,26 @@ impl World {
                 };
                 if u.inside == b {
                     self.finish(id);
+                    return true;
+                }
+                if x.kind == BK::Combining {
+                    if x.owner != u.owner || u.kind != UK::Soldier {
+                        self.finish(id);
+                        return true;
+                    }
+                    match self.go(s, id, Goal::Beside(b)) {
+                        Go::There => {
+                            // The center takes the soldiers in and merges them later (§11.2).
+                            let u = self.units.remove(&id).unwrap();
+                            let b = self.blds.get_mut(&b).unwrap();
+                            for t in 0..3 {
+                                b.held[t] += i32::from(u.n[t]);
+                            }
+                            b.hurt += u.max - u.hp;
+                        }
+                        Go::No => self.finish(id),
+                        Go::Going => {}
+                    }
                     return true;
                 }
                 // A spy goes in as a worker of the owner while nobody recognises it (§12.2).
@@ -796,6 +826,14 @@ impl World {
         {
             return;
         }
+        if u.inside == 0 && !u.moving() && u.order != Order::Hold && (self.tick + id).is_multiple_of(5) {
+            // Only one unit stands on a cell, also in a fight (§10.5).
+            self.spread(s, id);
+            if matches!(self.units[&id].order, Order::Move(_)) {
+                return;
+            }
+        }
+        let u = &self.units[&id];
         match u.order.clone() {
             Order::Attack(t) => {
                 let alive = match t {
@@ -821,15 +859,27 @@ impl World {
                     Target::Building(b, _) => Goal::Beside(b),
                 };
                 if self.go(s, id, g) == Go::No {
+                    if let Target::Building(b, c) = t
+                        && self.blds[&b].kind == BK::Wall
+                        && let Some(n) = self.other_wall(s, id, b, c)
+                    {
+                        let u = self.units.get_mut(&id).unwrap();
+                        u.order = Order::Attack(Target::Building(n, self.blds[&n].cell));
+                        return;
+                    }
                     // No way to it: fight what is in range.
                     self.guard(s, id, true);
                 }
             }
             Order::Sweep(n) => {
-                if self.guard(s, id, false) || self.raze(s, id) {
+                if self.guard(s, id, false) || self.raze(s, id, false) {
                     return;
                 }
                 if self.go(s, id, Goal::Node(n)) != Go::Going {
+                    // Shut out of its goal, it attacks what shuts it out.
+                    if self.units[&id].part && self.raze(s, id, true) {
+                        return;
+                    }
                     self.finish(id);
                     self.spread(s, id);
                 }
@@ -874,6 +924,24 @@ impl World {
         }
     }
 
+    /// The nearest cell of the same wall with a free place on the unit's side of it.
+    fn other_wall(&self, s: &Scratch, id: u32, b: u32, c: u32) -> Option<u32> {
+        let owner = self.blds[&b].owner;
+        let here = self.units[&id].cell;
+        self.grid.disc(c, 8).into_iter().find_map(|q| {
+            let x = self.on(q).filter(|x| x.kind == BK::Wall && x.owner == owner && x.id != b)?;
+            let d = self.grid.dist(q, here);
+            let near = self.grid.nbs(q).any(|k| {
+                let n = self.surface(k);
+                self.map.get(k).bld == 0
+                    && self.grid.dist(k, here) < d
+                    && self.at_goal(Goal::Beside(x.id), n)
+                    && s.stand.get(s.stand.partition_point(|e| e.0 < n)).is_none_or(|e| e.0 != n || e.2 == id)
+            });
+            near.then_some(x.id)
+        })
+    }
+
     /// Attacks an enemy in range and, unless the unit holds its place, follows it (§10.11).
     fn guard(&mut self, s: &mut Scratch, id: u32, hold: bool) -> bool {
         let u = &self.units[&id];
@@ -885,6 +953,14 @@ impl World {
             }
             return false;
         }
+        if u.owner == NOBODY
+            && let Some(Target::Unit(v)) = u.target
+            && self.strike(id, Target::Unit(v))
+        {
+            // A neutral unit defends itself against the one that attacked it (§5.8).
+            return true;
+        }
+        let u = &self.units[&id];
         let due = self.tick >= u.ready;
         if due && (u.target.is_some() || (self.tick + id).is_multiple_of(4) || hold) {
             if let Some(v) = self.pick(s, u) {
@@ -900,7 +976,7 @@ impl World {
         // Follow the last target.
         if let Some(Target::Unit(v)) = u.target {
             if let Some(v) = self.units.get(&v) {
-                let own = self.zone[u.cell as usize] == u.owner && self.zone[v.cell as usize] == u.owner;
+                let own = u.owner != NOBODY && self.zone[u.cell as usize] == u.owner && self.zone[v.cell as usize] == u.owner;
                 let near = self.grid.dist(split(u.home).0, v.cell) <= u.sight();
                 if v.hp > 0 && self.sees(u.owner, v) && (own || near) && v.fly.is_none() {
                     let g = Goal::Within(v.cell, u.range());
@@ -917,9 +993,11 @@ impl World {
         false
     }
 
-    /// A unit on an attack-move with no enemy unit in range attacks a structure near it.
-    fn raze(&mut self, s: &mut Scratch, id: u32) -> bool {
+    /// A unit on an attack-move with no enemy unit in range attacks a structure near it, and a
+    /// wall only if no way leads to its goal.
+    fn raze(&mut self, s: &mut Scratch, id: u32, now: bool) -> bool {
         let u = &self.units[&id];
+        let shut = u.part;
         if let Some(Target::Building(b, c)) = u.target {
             if self.blds.contains_key(&b) {
                 if u.next.is_none() && self.strike(id, Target::Building(b, c)) {
@@ -927,6 +1005,10 @@ impl World {
                 }
                 if self.go(s, id, Goal::Beside(b)) != Go::No {
                     return true;
+                }
+                if !self.room_beside(s, b) {
+                    self.units.get_mut(&id).unwrap().target = None;
+                    return false;
                 }
                 // Nobody gets to it: for some time the units choose other structures.
                 let k = (self.blds[&b].cell, ROOF);
@@ -936,14 +1018,16 @@ impl World {
             (u.target, u.wait, u.path_to) = (None, 0, 0);
             return false;
         }
-        if !(self.tick + id).is_multiple_of(10) {
+        if !now && !(self.tick + id).is_multiple_of(10) {
             return false;
         }
         let mut best: Option<(i32, u32)> = None;
         for c in self.grid.disc(u.cell, 6) {
             if let Some(b) = self.on(c)
                 && self.enemies(u.owner, b.owner)
+                && (shut || b.kind != BK::Wall)
                 && !self.bad.contains_key(&(b.cell, ROOF))
+                && self.room_beside(s, b.id)
                 && self.players.get(u.owner as usize).is_some_and(|p| p.vis[c as usize] >> 15 == 1)
             {
                 let d = self.grid.dist(u.cell, c) + if b.kind == BK::Wall { 8 } else { 0 };
@@ -975,8 +1059,15 @@ impl World {
             return;
         }
         let ladder = u.balanced() && u.mode != 2 && h <= 13 && w.kind == BK::Wall;
-        if w.kind != BK::Wall && !u.is_brute() {
-            // No ladder stands against a gate (§5.6).
+        let opens = || {
+            self.units.values().any(|v| {
+                v.owner == u.owner
+                    && v.is_brute()
+                    && matches!(v.order, Order::Cross(b, _) | Order::Attack(Target::Building(b, _)) if b == wall)
+            })
+        };
+        if w.kind != BK::Wall && !u.is_brute() && !opens() {
+            // No ladder stands against a gate, and no brute breaks it open (§5.6).
             self.finish(id);
             return;
         }
@@ -1157,7 +1248,14 @@ impl World {
             let spare = x.owner != maker && matches!(x.kind, BK::Center | BK::TimeTower) && b != goal;
             if !spare {
                 if x.hp <= x.max / 3 + 1 && self.tick >= u.ready {
-                    let need = ((self.tick - u.made) / TPS as u32) as i32;
+                    // One crystal for each second until it arrives at its time tower.
+                    let way = if x.kind == BK::Center {
+                        let t = near(BK::TimeTower, true).map_or(0, |t| self.grid.dist(self.blds[&t].cell, here));
+                        t * 2 * STEP / WALK / TPS
+                    } else {
+                        0
+                    };
+                    let need = ((self.tick - u.made) / TPS as u32) as i32 + way;
                     let (o, c) = (x.owner, x.crystals);
                     let eat = if x.kind == BK::Center && o != NOBODY {
                         self.players[o as usize].stock[CRYSTALS]

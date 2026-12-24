@@ -48,15 +48,39 @@ func check(ok: bool, text: String) -> void:
 	failed = failed or not ok
 
 
-func begin(ai: int, size: int, number := 1) -> void:
+func begin(ai: int, size: int, number := 1, enemy := 2) -> void:
 	main.hosting = true
-	main.bridge.host("Tester", number, size, 10, PackedInt32Array([0, 0, 2, 0]), 0)
+	main.bridge.host("Tester", number, size, 10, PackedInt32Array([0, 0, enemy, 0]), 0)
 	main.play()
 	main.bridge.begin()
 	await wait(2.0)
 	main.game.cam.edge = false
 	if ai > 0:
 		main.game.act(R.Op.AUTO, [ai])
+
+
+# The computer builds a city for the person until `done` holds, at the latest at second `most`.
+# The opponent is easy: before minute 15 it attacks nobody, and until minute 25 it has too few
+# soldiers for an attack. So no match depends on luck. The time is that of the match, so a slow
+# machine changes nothing. Then the person has the seat.
+func city(number: int, done: Callable, most := 1200) -> void:
+	await begin(3, 80, number, 1)
+	var g: Node = main.game
+	main.bridge.pace(64)
+	while not done.call() and g.status[6] < most and g.status[4] == 0:
+		var now: int = g.status[6]
+		# Near the end the match runs slower, because a slow machine draws few pictures.
+		main.bridge.pace(64 if now < most - 120 else 16)
+		while g.status[6] == now:
+			await get_tree().process_frame
+	main.bridge.pace(1)
+	g.act(R.Op.AUTO, [0])
+	await wait(0.6)
+	check(not mine(R.K.CENTER).is_empty() and g.status[4] == 0, "a city stands at %s, stock %s" % [R.clock(g.status[6]), g.stock()])
+
+
+func ready_made(kind: int) -> bool:
+	return mine(kind).any(func(b: int) -> bool: return main.game.blds[b].v[8] == 1)
 
 
 func run(what: String) -> void:
@@ -292,18 +316,15 @@ func men(kind: int) -> Array[int]:
 
 # The computer builds a city for the person, then the person takes over.
 func run_play() -> void:
-	await begin(3, 80, 2)
+	await city(2, func() -> bool:
+		if main.game.has(R.T.QUARRY):
+			main.game.act(R.Op.RESEARCH, [R.T.TIME_TOWER])
+		return ready_made(R.K.TIME_TOWER))
 	var g: Node = main.game
 	var h: Node = main.hud
-	main.bridge.pace(64)
-	for i in 25:
-		await wait(1.0)
-		if mine(R.K.TIME_TOWER).size() > 0 and g.blds[mine(R.K.TIME_TOWER)[0]].v[8] == 1:
-			break
-	main.bridge.pace(1)
-	g.act(R.Op.AUTO, [0])
-	await wait(0.6)
-	print(R.clock(g.status[6]), " ", g.stock())
+	check(ready_made(R.K.TIME_TOWER), "a time tower stands")
+	if failed:
+		return
 	g.go_home()
 	var home: int = g.blds[mine(R.K.CENTER)[0]].v[2]
 	# Select workers with a box around everything on the screen.
@@ -318,7 +339,7 @@ func run_play() -> void:
 	check(g.tool.get("kind", "") == "place", "the tool for a tower starts")
 	var spot := -1
 	for c: int in g.bridge.disc(home, 26):
-		if g.bridge.dist(c, home) > 5 and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0 and g.bridge.cell(q)[2] == 0):
+		if g.bridge.dist(c, home) > 5 and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[2] == 0 and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0):
 			spot = c
 			break
 	check(spot >= 0, "a free place exists")
@@ -362,31 +383,32 @@ func run_play() -> void:
 	check(DirAccess.get_files_at(main.SAVES).size() > 0, "the match is saved")
 	var before: int = g.tick
 	g.act(R.Op.REWIND, [20])
-	await wait(1.5)
+	var least := [before]
+	await until(func() -> bool:
+		least[0] = mini(least[0], g.tick)
+		return least[0] < before - 200)
 	await shot("play_rewind")
-	check(g.tick < before - 200, "the match went back: update %d, then %d" % [before, g.tick])
+	check(least[0] < before - 200, "the match went back: update %d, then %d" % [before, least[0]])
 
 
 # Spies, a charge drawn in three dimensions, walls, level views.
 func run_spy() -> void:
-	await begin(3, 80, 2)
+	await city(2, func() -> bool:
+		var g: Node = main.game
+		if g.has(R.T.QUARRY):
+			g.act(R.Op.RESEARCH, [R.T.TIME_TOWER])
+		if ready_made(R.K.TIME_TOWER):
+			# What the city gathers from now on is for the spy, and all kinds of work are on.
+			g.act(R.Op.AUTO, [0])
+			g.act(R.Op.OFF, [0])
+			g.act(R.Op.RESEARCH, [R.T.SHAPED])
+			for k: int in mine(R.K.COMBINING):
+				g.act(R.Op.UPGRADE, [k])
+				if g.own.has(k) and g.blds[k].v[15] == 1 and men(2).is_empty() and g.own[k][31] == 0:
+					g.act(R.Op.PRODUCE, [k, 2, 0, 0, 0, 1])
+		return not men(2).is_empty() and g.has(R.T.SHAPED), 1500)
 	var g: Node = main.game
 	var h: Node = main.hud
-	main.bridge.pace(64)
-	for i in 24:
-		await wait(1.0)
-		if mine(R.K.COMBINING).size() > 0:
-			g.act(R.Op.UPGRADE, [mine(R.K.COMBINING)[0]])
-			g.act(R.Op.RESEARCH, [R.T.SHAPED])
-			var k: int = mine(R.K.COMBINING)[0]
-			if g.blds[k].v[15] == 1 and men(2).is_empty() and g.own[k][31] == 0:
-				g.act(R.Op.PRODUCE, [k, 2, 0, 0, 0, 1])
-		if not men(2).is_empty() and g.has(R.T.SHAPED):
-			break
-	main.bridge.pace(1)
-	g.act(R.Op.AUTO, [0])
-	await wait(0.6)
-	print(R.clock(g.status[6]), " ", g.stock())
 	check(not men(2).is_empty(), "a spy was made")
 	if men(2).is_empty():
 		return

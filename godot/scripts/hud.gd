@@ -372,7 +372,7 @@ func refresh(delta: float) -> void:
 	spy_label.text = "Spies %d" % me[12]
 	clock_label.text = R.clock(st[6])
 	rewind_button.text = "Rewind"
-	rewind_button.disabled = me[4] <= 0 or me[19] <= 0
+	rewind_button.disabled = me[4] <= 0 or me[19] <= 0 or not game.blds.values().any(func(b: Dictionary) -> bool: return b.v[0] == R.K.TIME_TOWER and b.v[1] == game.player and b.v[8] == 1)
 	guide_t += delta
 	if guide_t > 0.7:
 		guide_t = 0.0
@@ -595,6 +595,9 @@ func _tool_card() -> void:
 			_say(t.get("say", "Click a target."))
 
 
+const FORMS := ["none", "line", "triangle", "double line", "circle", "arc", "U", "L", "cross"]
+
+
 # Where the dug soil goes: the workers' choice, or the cell of the next click (§6.3).
 func _pile_button(t: Dictionary) -> void:
 	if t.kind == "fill":
@@ -756,6 +759,7 @@ func _worker_card() -> void:
 	_put(10, "Go inside", func() -> void: _on_bld("Click a tower or a hospital.", [R.K.TOWER, R.K.HOSPITAL], func() -> void:
 		game.order(R.Do.ENTER, game.hover_bld)))
 	_put(11, "Leave", func() -> void: game.order(R.Do.LEAVE), "Leaves the structure.")
+	_put(12, "Rebuild wall", func() -> void: _target("Click a destroyed cell of your wall.", func() -> void: game.order(R.Do.REBUILD, game.hover[0], 0, game.workers())), "Closes a breach and all destroyed cells beside it, as they stood before. The rubble pays a part of the cost. An enemy in the breach stops the work.")
 
 
 func _soldier_card() -> void:
@@ -764,26 +768,29 @@ func _soldier_card() -> void:
 	_put(1, "Patrol", func() -> void: _target("Click the other end of the way.", func() -> void: game.order(R.Do.PATROL, game.hover[0] * 17 + game.hover[1])))
 	_put(2, "Hold", func() -> void: game.order(R.Do.HOLD), "Stays and fights only what is in range.")
 	_put(3, "Stop", func() -> void: game.order(R.Do.STOP))
-	_put(4, "Formation: " + ["block", "line", "wedge"][game.formation], func() -> void: game.formation = (game.formation + 1) % 3)
+	_put(4, "Formation: " + FORMS[game.formation], func() -> void: game.formation = (game.formation + 1) % FORMS.size(), "The shape in which the units arrive.")
 	var men := [0, 0, 0]
 	for i in ss:
 		for t in 3:
 			men[t] += game.units[i].v[2 + t]
 	var n: int = men[0] + men[1] + men[2]
-	var tip := "Joins the units into one: %s.\nCost: %s. They must stand within 3 cells of each other." % [R.army_name(men[0], men[1], men[2]), R.cost_text(R.merge_cost(men))]
+	var tip := "Joins the units into one: %s.\nCost: %s. They must stand within 3 cells of each other. It takes %d s." % [R.army_name(men[0], men[1], men[2]), R.cost_text(R.merge_cost(men)), n * 20]
 	if ss.size() < 2:
 		tip = "Select 2 or more units of soldiers to join them."
 	elif n > 6:
 		tip = "A unit holds at most 6 soldiers; %d are selected." % n
-	_put(5, "Merge", func() -> void: game.act(R.Op.MERGE, game.soldiers()), tip, ss.size() > 1 and n <= 6)
+	elif men.min() > 0:
+		tip = "Only the combining center joins all three types in one unit: send the soldiers into it."
+	_put(5, "Merge", func() -> void: game.act(R.Op.MERGE, game.soldiers()), tip, ss.size() > 1 and n <= 6 and men.min() == 0)
 	_put(6, "Split", func() -> void:
 		for i in ss:
 			if game.units[i].v[2] + game.units[i].v[3] + game.units[i].v[4] > 1:
-				game.act(R.Op.SPLIT, [i]), "Divides each unit into single soldiers." if n > ss.size() else "Every selected unit is a single soldier already.", n > ss.size())
-	_put(7, "Go inside", func() -> void: _on_bld("Click a tower or a hospital.", [R.K.TOWER, R.K.HOSPITAL], func() -> void:
-		game.order(R.Do.ENTER, game.hover_bld, 0)))
+				game.act(R.Op.SPLIT, [i]), "Divides each unit into single soldiers. It takes 5 s for each soldier." if n > ss.size() else "Every selected unit is a single soldier already.", n > ss.size())
+	_put(7, "Go inside", func() -> void: _on_bld("Click a tower, a hospital or a combining center.", [R.K.TOWER, R.K.HOSPITAL, R.K.COMBINING], func() -> void:
+		game.order(R.Do.ENTER, game.hover_bld, 0)), "Soldiers in a combining center can be joined into larger units.")
 	_put(8, "Tower top", func() -> void: _on_bld("Click a tower.", [R.K.TOWER], func() -> void:
 		game.order(R.Do.ENTER, game.hover_bld, 1)), "Climbs to the roof, where gliders start.")
+	_put(14, "Best merge", func() -> void: game.act(R.Op.REGROUP, game.soldiers()), "Regroups the selected units, which stand within 6 cells of each other, into the units that beat the most enemy units counted by the intelligence. Cost: 10 food, timber and metal for each soldier in a new unit.", ss.size() > 1 and game.has(R.T.INTELLIGENCE))
 	_put(9, "Leave", func() -> void: game.order(R.Do.LEAVE))
 	_put(10, "Cross wall", func() -> void: _on_bld("Click the wall to cross with a ladder.", [R.K.WALL, R.K.GATE], func() -> void:
 		var now: Array[int] = game.soldiers()
@@ -1489,7 +1496,7 @@ func _workers() -> void:
 			var k: int = {26: 0, 27: 0, 28: 1, 29: 1, 20: 2, 25: 2, 21: 3, 31: 3, 32: 3, 22: 4, 23: 5, 24: 6}.get(v[19], -1)
 			if k >= 0:
 				busy[k] += 1
-	var rows := [Look.label("Workers without an order take the first work on this list that is there to do.", 14, Look.DIM)]
+	var rows := [Look.label("Workers without an order build and dig first, then gather what is lowest in your stores. This list decides between equal needs and between resources that open work waits for. Work without a mark gets no worker. A worker keeps gathering until you press the button below, or until a site waits for a builder.", 14, Look.DIM)]
 	for i in 7:
 		var w: int = order[i]
 		var on := CheckBox.new()
@@ -1517,6 +1524,7 @@ func _workers() -> void:
 	for id: int in game.units:
 		if game.units[id].v[0] == game.player and game.units[id].v[1] == 0:
 			all.append(id)
+	rows.append(Look.button("Send one worker to the first work of the list", func() -> void: game.act(R.Op.SWITCH, []), "An idle worker, or the automatic worker that has brought the least. It stays at this work until it gets another order."))
 	rows.append(Look.button("Every worker takes up automatic work", func() -> void: game.order(R.Do.RELEASE, 0, 0, all)))
 	_open("workers", "Work of the workers", Look.column(rows, 6))
 

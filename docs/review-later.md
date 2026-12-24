@@ -87,10 +87,19 @@ The GDD and the specification leave these points open, or the playable game depa
 | Gliders | A glider turns back at the map edge. A landed glider can only be recycled, or launched again from the top of a tower. |
 | Charge damage | A blast takes 70 % of the hit points of units, and from a structure twice the share of its prisms that was blasted. |
 | Merging in the field | Units merge only within 3 cells of each other. |
+| Breaches | A breach made by ordinary units lets units through by the size of the largest of them, as a breach made by siege brutes does. Charges, mutants and undermining leave a hole that every unit passes. The limit ends when no wall stands beside the hole. |
+| Repair of a breach | The order Rebuild wall lays the destroyed cells beside each other as they stood before. One worker repairs 30 hit points in a second, half of what two matched brutes destroy. |
+| Gates in walls | A gate that is built into a standing wall costs the full price of a gate. The wall stays until the gate is complete. |
+| Jumping from walls | A unit with an order jumps from a wall top only if no other way leads to its goal. |
+| Soldiers sent into a combining center | The missing hit points of the soldiers held there are spread evenly over the units that it makes. |
+| Best merge | The computer forms, for each counted enemy unit, the smallest unit of whole selected units that beats it, small enemy units first. It does not compare every possible grouping. |
 | Workers in danger | A worker under attack passes over a tower or city center that is full. A worker that fled keeps its load and delivers it once it was not hit for 5 s. |
 | Building sites | Plants, wrecks and farm cells under a site vanish when the work starts, not when the site is placed. Nobody builds on the farm cells of another player. |
 | Trade beyond the room | A trade with the nonplayer market that brings more than the stores have room for does not take place. |
-| Buildings that nobody reaches | Units on an attack-move leave out a structure to which one of them found no way for 30 s, and attack another, such as the wall before it. |
+| Buildings that nobody reaches | Units on an attack-move leave out a structure to which one of them found no way for 30 s, and attack another. |
+| Attack-move beside walls | Units on an attack-move attack an enemy wall only if no way leads to their goal. Other enemy structures within 6 cells they attack. |
+| Shapes of formations | Line, triangle, double line, circle, arc, U, L and cross. Each unit goes to the nearest free place of the shape. |
+| Recycling neutral structures | The Recycle order takes down a neutral structure and gives a part of its stone and metal, as rubble does. |
 | Pumps | A pump reaches 4 cells. |
 | Intelligence | Facts about other players are recorded from the start and shown after the research. |
 | Embargo | A destroyed carrier brings the embargo without an order. |
@@ -103,7 +112,10 @@ The GDD and the specification leave these points open, or the playable game depa
 | Recordings | Every saved match can be watched from its start at up to 64 times the speed, from the view of each player. |
 | Rewind | Crystals that were spent on the rewind but did not exist in the earlier world are not charged. |
 | Ground views | A view of a level shows structures above the cut as outlines. |
-| Computer players | Three strengths. Easy decides something every 4 s and does not attack before minute 15. Medium and hard train spies and blow up structures with block-shaped charges; only hard attacks city centers and time towers with them. Hard also farms intensively. A new match starts against easy. |
+| Computer players: strengths | Easy decides something every 4 s. From minute 15 it sends 3 soldiers every 4 minutes and writes one minute before; its waves start at minute 28 with 6 soldiers. So that a new player can win, it has 16 workers, a garrison in one tower, units of at most 2 soldiers, and at most 6 soldiers at minute 15, 12 at minute 25 and 20 from minute 40. Medium and hard follow one of 4 or 5 plans, which the map number and the seat decide: steady, many workers, walls and tunnels, raids by glider, and, only for hard, an early attack. Hard has 38 workers and farms intensively, medium has 30; only hard attacks city centers and time towers with charges and calls no more units to a defence than it needs. A new match starts against easy. |
+| Computer players: army | Medium and hard count the enemy units they saw in the last 8 minutes and make the unit that does best against them. A group withdraws when it has less than 26 % (hard 34 %) of the strength on the spot, and rests for a minute. They raid farms and mines, surround the city with walls and gates, dig under walls, and land units of 3 by glider. |
+| Computer players: dealings | They accept trades at market value, from an enemy at 1.25 times the value. They answer peace with peace, and become the ally of the first player that asks while two enemies are left; then they send up to 5 units to its attacked city. |
+| Computer players: end | Medium goes back in time once and hard twice, when the last city center fell less than 40 s ago and the crystals last. A computer player without workers and without means to train one, or for 2 minutes without a city center and with fewer than 6 soldiers, surrenders. |
 | Waiting items | An item in the queue of a structure that has to wait for housing, soldiers or crystals lets the next item that can start go first. |
 | Eliminated players | The workers and spies of an eliminated player stand still until somebody converts them. |
 | First flight | The view follows the first glider until it lands. W, A, S and D set its direction, E lands. |
@@ -136,3 +148,4 @@ The GDD and the specification leave these points open, or the playable game depa
 | Numbers of a match | The server keeps 9 numbers of each player every 5 s: people, workers, soldiers, structures, cells of ground, goods in store, research, units lost, structures lost. During the match a player gets only its own; at the end every player sees all of them as a table and as curves. |
 | Hidden messages | A player can hide the messages of another player in the window Players. The other player is not told. |
 | Fairness of maps | On maps for 3 and 5 to 8 players every seat gets each source at the same distance from its base site, if its share has a place there; otherwise at the nearest distance that has one. The shape of the hills differs between seats. |
+| Builders | When a site can be paid and nobody goes to it, a worker that gathers without an order of its player builds after it has brought its load, until a third of the workers build. Before, no site was built while every worker had work. This differs from the answer to `Q-GEN-049` that no worker is taken off its work. |
