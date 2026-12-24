@@ -97,6 +97,7 @@ impl World {
                 entry: made.entries[i],
                 won: false,
                 spent: 0,
+                mind: [0; ai::mind::SLOTS],
             })
             .collect();
         let g = RESERVE * n as i64;
