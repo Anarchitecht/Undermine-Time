@@ -368,8 +368,8 @@ func water() -> void:
 		await press("Dig\n"))
 	await step(func() -> void:
 		await see(run.cell(l.LOW[0] - 7, l.LOW[1]))
-		var a: Vector2 = g.cam.unproject_position(g.place(run.cell(l.LOW[0] - 10, l.LOW[1]), 7))
-		var b: Vector2 = g.cam.unproject_position(g.place(run.cell(l.LOW[0] - 5, l.LOW[1]), 7))
+		var a: Vector2 = g.cam.unproject_position(g.place(run.cell(l.LOW[0] - 11, l.LOW[1]), 6))
+		var b: Vector2 = g.cam.unproject_position(g.place(run.cell(l.LOW[0] - 4, l.LOW[1]), 6))
 		t.move_to(a)
 		await t.wait(0.2)
 		t.button(a, true)
@@ -377,5 +377,5 @@ func water() -> void:
 			t.move_to(a.lerp(b, i / 4.0), MOUSE_BUTTON_MASK_LEFT)
 			await t.wait(0.12)
 		t.button(b, false))
-	await step(func() -> void: await click(run.cell(l.LOW[0] - 5, l.LOW[1])))
+	await step(func() -> void: await click(run.cell(l.LOW[0] - 4, l.LOW[1])))
 	await step(nothing, 120.0, 3)

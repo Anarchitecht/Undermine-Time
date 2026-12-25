@@ -50,10 +50,10 @@ static func steps(r: Node) -> Array:
 	var wet_from := func() -> bool: return Array(g.bridge.disc(r.cell(PIT[0], PIT[1]), 1)).has(g.own[pump.call()][19])
 	var pit: int = r.cell(PIT[0], PIT[1])
 	var low: int = r.cell(LOW[0], LOW[1])
-	var a: int = r.cell(LOW[0] - 10, LOW[1])
-	var b: int = r.cell(LOW[0] - 5, LOW[1])
+	var a: int = r.cell(LOW[0] - 11, LOW[1])
+	var b: int = r.cell(LOW[0] - 4, LOW[1])
 	var jobs := func() -> int: return g.table(R.It.JOB).size()
-	var open := func() -> bool: return Array(g.bridge.line(a, b)).all(func(c: int) -> bool: return g.bridge.cell(c)[1] < 7)
+	var open := func() -> bool: return Array(g.bridge.line(a, b)).all(func(c: int) -> bool: return g.bridge.cell(c)[1] < 6)
 	var harmed := func() -> bool:
 		var f: int = g.bridge.on(low)
 		return f == 0 or (g.blds.has(f) and g.blds[f].v[6] < g.blds[f].v[7])
@@ -61,7 +61,7 @@ static func steps(r: Node) -> Array:
 		if r.tool() != "dig" or g.tool.points.size() < 2:
 			return false
 		var v: Dictionary = g.volume()
-		return Array(g.bridge.line(a, b)).all(func(c: int) -> bool: return v.has(c) or g.bridge.cell(c)[1] < 7)
+		return Array(g.bridge.line(a, b)).all(func(c: int) -> bool: return v.get(c, 0) >> 5 & 1 or g.bridge.cell(c)[1] < 6)
 	var out: Array = r.place(R.K.PUMP, "Pump", r.cell(PUMP[0], PUMP[1]), "Water has filled the pit where your time crystals lie. A pump lifts it out. Press Pump.",
 		"Click the ground at the arrow, between the pit and the lake. A pump reaches 4 cells.")
 	out[0].start = func() -> void: g.act(R.Op.OFF, [124])
@@ -88,15 +88,15 @@ static func steps(r: Node) -> Array:
 			text = "Enough for now: your workers let go of the pump. The enemy's granary stands in a hollow, lower than the lake. A channel will bring the water there. Press Dig.", buttons = ["Dig\n", "Build …"],
 			hint = func() -> String: return "Press %s first: the buttons for digging show when nothing is selected." % r.key_name(KEY_ESCAPE) if g.chosen != 0 else "",
 			spot = func() -> int: return low, done = func() -> bool: return r.tool() == "dig"},
-		{text = "Hold the left button at the arrow, at the shore of the lake. Drag to the edge of the hollow, and let go there.",
+		{text = "Hold the left button at the arrow, in the shallow water of the lake. Drag over the land into the hollow, and let go at the next arrow.",
 			spot = func() -> int: return a if g.tool.get("points", []).is_empty() else b,
 			hint = func() -> String:
 				if r.tool() == "dig" and g.tool.points.size() == 2 and not covers.call():
-					return "The channel must reach from the lake to the hollow. Press %s to draw it again." % r.key_name(KEY_BACKSPACE)
+					return "The channel must begin in the water and end in the hollow. Press %s to draw it again." % r.key_name(KEY_BACKSPACE)
 				return "Drag to the arrow, and let go." if r.tool() == "dig" and g.tool.points.size() == 1 else "",
 			back = func() -> int: return r.at - 1 if r.tool() != "dig" and jobs.call() == 0 and not open.call() else -1,
 			done = func() -> bool: return covers.call() or open.call() or jobs.call() > 0},
-		{text = "One level deep is enough here, because the lake stands just below the ground. Click once more to give the order.",
+		{text = "The channel becomes as deep as the ground of the lake where you began, so the water can run along it. Click once more to give the order.",
 			spot = func() -> int: return b,
 			back = func() -> int: return r.at - 2 if r.tool() != "dig" and jobs.call() == 0 and not open.call() and r.time > 1.5 else -1,
 			done = func() -> bool: return jobs.call() > 0 or open.call()},
