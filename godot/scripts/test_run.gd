@@ -48,15 +48,39 @@ func check(ok: bool, text: String) -> void:
 	failed = failed or not ok
 
 
-func begin(ai: int, size: int, number := 1) -> void:
+func begin(ai: int, size: int, number := 1, enemy := 2) -> void:
 	main.hosting = true
-	main.bridge.host("Tester", number, size, 10, PackedInt32Array([0, 0, 2, 0]), 0)
+	main.bridge.host("Tester", number, size, 10, PackedInt32Array([0, 0, enemy, 0]), 0)
 	main.play()
 	main.bridge.begin()
 	await wait(2.0)
 	main.game.cam.edge = false
 	if ai > 0:
 		main.game.act(R.Op.AUTO, [ai])
+
+
+# The computer builds a city for the person until `done` holds, at the latest at second `most`.
+# The opponent is easy: before minute 15 it attacks nobody, and until minute 25 it has too few
+# soldiers for an attack. So no match depends on luck. The time is that of the match, so a slow
+# machine changes nothing. Then the person has the seat.
+func city(number: int, done: Callable, most := 1200) -> void:
+	await begin(3, 80, number, 1)
+	var g: Node = main.game
+	main.bridge.pace(64)
+	while not done.call() and g.status[6] < most and g.status[4] == 0:
+		var now: int = g.status[6]
+		# Near the end the match runs slower, because a slow machine draws few pictures.
+		main.bridge.pace(64 if now < most - 120 else 16)
+		while g.status[6] == now:
+			await get_tree().process_frame
+	main.bridge.pace(1)
+	g.act(R.Op.AUTO, [0])
+	await wait(0.6)
+	check(not mine(R.K.CENTER).is_empty() and g.status[4] == 0, "a city stands at %s, stock %s" % [R.clock(g.status[6]), g.stock()])
+
+
+func ready_made(kind: int) -> bool:
+	return mine(kind).any(func(b: int) -> bool: return main.game.blds[b].v[8] == 1)
 
 
 func run(what: String) -> void:
@@ -292,18 +316,15 @@ func men(kind: int) -> Array[int]:
 
 # The computer builds a city for the person, then the person takes over.
 func run_play() -> void:
-	await begin(3, 80, 2)
+	await city(2, func() -> bool:
+		if main.game.has(R.T.QUARRY):
+			main.game.act(R.Op.RESEARCH, [R.T.TIME_TOWER])
+		return ready_made(R.K.TIME_TOWER))
 	var g: Node = main.game
 	var h: Node = main.hud
-	main.bridge.pace(64)
-	for i in 25:
-		await wait(1.0)
-		if mine(R.K.TIME_TOWER).size() > 0 and g.blds[mine(R.K.TIME_TOWER)[0]].v[8] == 1:
-			break
-	main.bridge.pace(1)
-	g.act(R.Op.AUTO, [0])
-	await wait(0.6)
-	print(R.clock(g.status[6]), " ", g.stock())
+	check(ready_made(R.K.TIME_TOWER), "a time tower stands")
+	if failed:
+		return
 	g.go_home()
 	var home: int = g.blds[mine(R.K.CENTER)[0]].v[2]
 	# Select workers with a box around everything on the screen.
@@ -318,7 +339,7 @@ func run_play() -> void:
 	check(g.tool.get("kind", "") == "place", "the tool for a tower starts")
 	var spot := -1
 	for c: int in g.bridge.disc(home, 26):
-		if g.bridge.dist(c, home) > 5 and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0 and g.bridge.cell(q)[2] == 0):
+		if g.bridge.dist(c, home) > 5 and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[2] == 0 and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0):
 			spot = c
 			break
 	check(spot >= 0, "a free place exists")
@@ -362,31 +383,32 @@ func run_play() -> void:
 	check(DirAccess.get_files_at(main.SAVES).size() > 0, "the match is saved")
 	var before: int = g.tick
 	g.act(R.Op.REWIND, [20])
-	await wait(1.5)
+	var least := [before]
+	await until(func() -> bool:
+		least[0] = mini(least[0], g.tick)
+		return least[0] < before - 200)
 	await shot("play_rewind")
-	check(g.tick < before - 200, "the match went back: update %d, then %d" % [before, g.tick])
+	check(least[0] < before - 200, "the match went back: update %d, then %d" % [before, least[0]])
 
 
 # Spies, a charge drawn in three dimensions, walls, level views.
 func run_spy() -> void:
-	await begin(3, 80, 2)
+	await city(2, func() -> bool:
+		var g: Node = main.game
+		if g.has(R.T.QUARRY):
+			g.act(R.Op.RESEARCH, [R.T.TIME_TOWER])
+		if ready_made(R.K.TIME_TOWER):
+			# What the city gathers from now on is for the spy, and all kinds of work are on.
+			g.act(R.Op.AUTO, [0])
+			g.act(R.Op.OFF, [0])
+			g.act(R.Op.RESEARCH, [R.T.SHAPED])
+			for k: int in mine(R.K.COMBINING):
+				g.act(R.Op.UPGRADE, [k])
+				if g.own.has(k) and g.blds[k].v[15] == 1 and men(2).is_empty() and g.own[k][31] == 0:
+					g.act(R.Op.PRODUCE, [k, 2, 0, 0, 0, 1])
+		return not men(2).is_empty() and g.has(R.T.SHAPED), 1500)
 	var g: Node = main.game
 	var h: Node = main.hud
-	main.bridge.pace(64)
-	for i in 24:
-		await wait(1.0)
-		if mine(R.K.COMBINING).size() > 0:
-			g.act(R.Op.UPGRADE, [mine(R.K.COMBINING)[0]])
-			g.act(R.Op.RESEARCH, [R.T.SHAPED])
-			var k: int = mine(R.K.COMBINING)[0]
-			if g.blds[k].v[15] == 1 and men(2).is_empty() and g.own[k][31] == 0:
-				g.act(R.Op.PRODUCE, [k, 2, 0, 0, 0, 1])
-		if not men(2).is_empty() and g.has(R.T.SHAPED):
-			break
-	main.bridge.pace(1)
-	g.act(R.Op.AUTO, [0])
-	await wait(0.6)
-	print(R.clock(g.status[6]), " ", g.stock())
 	check(not men(2).is_empty(), "a spy was made")
 	if men(2).is_empty():
 		return
@@ -868,22 +890,31 @@ func run_interface() -> void:
 	check(h.notes.get_children().any(func(l: Label) -> bool: return l.text.contains("damaged")), "a wrong target says what is wanted")
 	await shot("if_refused")
 	tap(KEY_ESCAPE)
+	await wait(0.2)
+	# Escape opens the menu if nothing was left to cancel.
+	h.close()
 	# Double click: every worker in view.
-	g.act(R.Op.ORDER, [R.Do.HOLD, 0, 0, 0, ws[0]])
-	await wait(1.0)
-	g.choose([] as Array[int])
-	g.cam.jump(g.where(ws[0]))
-	await wait(0.4)
-	for i in 4:
-		await mouse(spot_of(ws[0]))
-		await mouse(spot_of(ws[0]), MOUSE_BUTTON_LEFT, 0.05, true)
+	# A worker without a wound that does not flee. An enemy spy looks like an own worker, but the
+	# player knows no order of it (short list).
+	for i in 6:
+		ws = men(0).filter(func(j: int) -> bool: return g.units[j].v.size() > 19 and g.units[j].v[12] & (R.HIDDEN | R.FLIES) == 0 and g.units[j].v[5] == 100 and g.units[j].v[19] != 7)
+		g.choose([] as Array[int])
+		g.cam.jump(g.where(ws[i]))
+		await wait(0.3)
+		if not g.units.has(ws[i]):
+			continue
+		await mouse(spot_of(ws[i]), MOUSE_BUTTON_LEFT, 0.05)
+		if g.units.has(ws[i]):
+			await mouse(spot_of(ws[i]), MOUSE_BUTTON_LEFT, 0.05, true)
 		if g.selection.size() > 1:
+			ws = [ws[i]] as Array[int]
 			break
 	check(g.selection.size() > 0 and g.selection.all(func(i: int) -> bool: return g.units[i].v[1] == 0), "a double click selects %d workers" % g.selection.size())
 	# Facts beside the mouse.
 	tap(KEY_ESCAPE)
 	check(await until(func() -> bool:
-		move_to(spot_of(ws[0]))
+		if g.units.has(ws[0]):
+			move_to(spot_of(ws[0]))
 		return h.facts().size() > 2), "facts of a unit: %s" % str(h.facts()))
 	await wait(0.6)
 	await shot("if_facts")
@@ -904,7 +935,10 @@ func run_interface() -> void:
 	whole("the settings in the match")
 	await shot("if_settings")
 	h.close()
-	g.act(R.Op.SURRENDER, [])
+	# Giving up works in a paused match too.
+	g.act(R.Op.PAUSE, [])
+	check(await until(func() -> bool: return g.status[0] >= 0), "the match is paused")
+	h._give_up()
 	check(await until(func() -> bool: return h.window_name == "results", 40.0), "the page of the end opens")
 	whole("the page of the end")
 	await wait(0.4)
@@ -1164,6 +1198,75 @@ func run_sound_match() -> void:
 		s.set_volume(k, s.START[k])
 	s.keep()
 
+
+# What stays from one match to the next, the time before the first picture, a rewind, and the
+# selection of structures.
+func run_again() -> void:
+	if not await bench_match():
+		return
+	var g: Node = main.game
+	var h: Node = main.hud
+	const Art := preload("res://scripts/art.gd")
+	g.show_level(-1)
+	check(Art._cut < 100.0, "a level view cuts the figures")
+	h.leave.emit()
+	await wait(0.5)
+	main.bridge.restore("Tester", FileAccess.get_file_as_bytes("user://bench.match"), 0)
+	main.play()
+	h = main.hud
+	g = main.game
+	check(Art._cut >= 1000.0, "the next match starts without a cut")
+	# Nothing has arrived yet: the menu opens, and the way out works.
+	await get_tree().process_frame
+	check(not g.started, "the match is still being computed")
+	tap(KEY_ESCAPE)
+	check(await until(func() -> bool: return h.window_name == "menu"), "Escape opens the menu before the match has started")
+	h.close()
+	for n: String in ["workers", "rewind", "research", "results"]:
+		h.open(n)
+	check(h.window == null, "windows that need the match stay closed")
+	h.pause_menu()
+	await press_text("Main menu")
+	check(await until(func() -> bool: return find_button("Quit") != null), "the main menu is back at once")
+	if not await bench_match():
+		return
+	g = main.game
+	h = main.hud
+	g.act(R.Op.RESUME, [])
+	await wait(0.5)
+	# The chosen speed stays in the menu.
+	h.pause_menu()
+	h.pace = 2
+	main.bridge.pace(4)
+	h.close()
+	h.pause_menu()
+	check(find_button("× 4") != null, "the menu shows the speed that runs")
+	h.close()
+	# Shift with a click on the same structure twice does not select it twice.
+	var home: int = mine(R.K.CENTER)[0]
+	g.chosen = home
+	g.chosen_more.assign([mine(R.K.TOWER)[0]])
+	tap(KEY_ESCAPE)
+	await wait(0.3)
+	check(g.chosen == 0 and g.chosen_more.is_empty(), "Escape forgets every selected structure")
+	# A rewind leaves the view where it is.
+	check(await until(func() -> bool: return g.me[4] >= 3 and g.me[19] >= 3, 90.0), "time crystals are there: %d" % g.me[4])
+	main.bridge.pace(1)
+	var p := Vector3(30, 4, 30)
+	g.cam.jump(p)
+	await wait(0.3)
+	var t: int = g.tick
+	g.act(R.Op.REWIND, [3])
+	check(await until(func() -> bool: return g.status[2] >= 0 or g.tick < t, 20.0), "the match goes back")
+	await wait(1.0)
+	check(g.cam.goal.distance_to(p) < 1.0, "the view stays where it was")
+	await shot("again_rewind")
+	# The end of a match that the player wins or loses is heard and seen.
+	check(await until(func() -> bool: return g.status[2] < 0, 30.0), "the match goes on")
+	h.finished = true
+	h.banner.text = "You have lost the match."
+	await wait(0.5)
+	check(not h.finished and h.banner.text == "", "a player who is alive again is not shown as beaten")
 
 # Sounds that go on: the camera goes to real water; a portal, a worm and a burning forest are put
 # into the picture of a paused match, as if a frame had brought them.

@@ -72,6 +72,10 @@ var group_key := ""
 var queue_bar := ProgressBar.new()
 var quiet := {}           # players whose messages are not shown
 var results_in := -1.0
+var full := false
+var narrow := false
+var top_buttons: Array[Button] = []
+var full_said := 0
 var bottom_left: Control
 var middle: Control
 var guide := PanelContainer.new()
@@ -164,6 +168,7 @@ func _top() -> void:
 		Look.button("Workers (O)", func() -> void: open("workers")),
 		Look.button("Charges (I)", func() -> void: open_designer(0), "Draw and save shapes of charges."),
 		Look.button("Menu", pause_menu, "Esc")]
+	top_buttons.assign(items.slice(-7))
 	var p := PanelContainer.new()
 	p.add_child(Look.row(items, 9))
 	p.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -348,15 +353,26 @@ func refresh(delta: float) -> void:
 	var me: PackedInt32Array = game.me
 	if me.size() < 30:
 		return
+	# With a large text the bar leaves out the keys and the room of the stores.
+	var small := root.size.x < 1490.0
+	if small != narrow:
+		narrow = small
+		for b in top_buttons:
+			if b.text.contains("("):
+				b.set_meta("whole", b.text)
+			if b.has_meta("whole"):
+				b.text = b.get_meta("whole").get_slice(" (", 0) if small else b.get_meta("whole")
+		for l in stock_labels:
+			l.custom_minimum_size.x = 48 if small else 92
 	for i in 5:
-		stock_labels[i].text = "%d / %d" % [me[i], me[5 + i]] if me[5 + i] < 1000000 else str(me[i])
+		stock_labels[i].text = "%d / %d" % [me[i], me[5 + i]] if me[5 + i] < 1000000 and not small else str(me[i])
 		stock_labels[i].add_theme_color_override("font_color", Look.GOLD if me[i] >= me[5 + i] and me[5 + i] > 0 else Look.INK)
 	pop_label.text = "People %d / %d" % [me[10], me[11]]
 	pop_label.add_theme_color_override("font_color", Look.BAD if me[10] >= me[11] else Look.INK)
 	spy_label.text = "Spies %d" % me[12]
 	clock_label.text = R.clock(st[6])
 	rewind_button.text = "Rewind"
-	rewind_button.disabled = me[4] <= 0 or me[19] <= 0
+	rewind_button.disabled = me[4] <= 0 or me[19] <= 0 or not game.blds.values().any(func(b: Dictionary) -> bool: return b.v[0] == R.K.TIME_TOWER and b.v[1] == game.player and b.v[8] == 1)
 	guide_t += delta
 	if guide_t > 0.7:
 		guide_t = 0.0
@@ -382,7 +398,7 @@ func refresh(delta: float) -> void:
 	elif back:
 		text = "Time runs back: %s watched again" % R.clock(st[2])
 	elif st[0] >= 0:
-		text = "%s paused the match (%d s left). F10 goes on." % [player_name(st[0]), st[1]]
+		text = "%s paused the match%s. %s goes on." % [player_name(st[0]), " (%d s left)" % st[1] if st[1] > 0 else "", Settings.key_name(KEY_F10)]
 	elif me[16] == 0 and me[17] == 1:
 		text = "Fly: W A S D     Land: E"
 	elif me[15] >= 0:
@@ -393,6 +409,12 @@ func refresh(delta: float) -> void:
 		results_in -= delta
 		if results_in <= 0.0:
 			open("results")
+	# Without room for more people nothing new is made: say so once when it happens.
+	var no_room: bool = me[11] > 0 and me[10] >= me[11] and not finished
+	if no_room and not full and Time.get_ticks_msec() > full_said:
+		full_said = Time.get_ticks_msec() + 90000
+		_line("Every house is full. Towers and city centers make room for more people.", Look.BAD)
+	full = no_room
 	var idle: int = game.idle_workers().size()
 	idle_button.text = "Idle: %d" % idle
 	idle_button.add_theme_color_override("font_color", Look.GOLD if idle > 0 else Look.DIM)
@@ -573,6 +595,9 @@ func _tool_card() -> void:
 			_say(t.get("say", "Click a target."))
 
 
+const FORMS := ["none", "line", "triangle", "double line", "circle", "arc", "U", "L", "cross"]
+
+
 # Where the dug soil goes: the workers' choice, or the cell of the next click (§6.3).
 func _pile_button(t: Dictionary) -> void:
 	if t.kind == "fill":
@@ -621,6 +646,32 @@ func _lacks(c: Array) -> String:
 	return "Missing: %s." % R.cost_text(out)
 
 
+func _cost_of(k: int, h: int) -> PackedInt32Array:
+	if k == R.K.CENTER and not game.blds.values().any(func(b: Dictionary) -> bool: return b.v[0] == R.K.CENTER and b.v[1] == game.player):
+		return PackedInt32Array([0, 0, 0, 0])  # Without a city center the next one is free.
+	return game.bridge.tower_cost(h) if k in [R.K.TOWER, R.K.GATE] else game.kinds[k][1]
+
+
+# " Missing: 50 timber." or nothing.
+func lacking(cost: Array) -> String:
+	return "" if _afford(cost) else "  " + _lacks(cost)
+
+
+# The words beside a structure that is being placed.
+func place_text(k: int, h: int) -> String:
+	var c := Array(_cost_of(k, h))
+	return "%s%s: %s%s" % [game.kinds[k][0].capitalize(), ", height %d (wheel)" % h if k in [R.K.TOWER, R.K.GATE] else "", R.cost_text(c), lacking(c)]
+
+
+# Texts of the server that say why something was not done.
+static func is_refusal(t: String) -> bool:
+	for w: String in ["costs ", "needs ", " need ", "only when", "is full", "cannot ", "No part", "Not enough", "holds at most", "forbids", "reaches 4", "There is no", "Another structure",
+			"ground is", " too ", "not researched", "has no ", "already", "belongs to another", "not been seen", "No building", "Only researched", "does not hold", "starts from a tower", "stands in a channel"]:
+		if w in t:
+			return true
+	return false
+
+
 func _build_card() -> void:
 	for i in BUILD.size():
 		var k: int = BUILD[i]
@@ -628,9 +679,7 @@ func _build_card() -> void:
 		var need: int = d[4]
 		var ok: bool = need < 0 or game.has(need)
 		var h := 5 if k == R.K.TOWER else 1
-		var cost: PackedInt32Array = game.bridge.tower_cost(h) if k in [R.K.TOWER, R.K.GATE] else d[1]
-		if k == R.K.CENTER and not game.blds.values().any(func(b: Dictionary) -> bool: return b.v[0] == R.K.CENTER and b.v[1] == game.player):
-			cost = PackedInt32Array([0, 0, 0, 0])  # Without a city center the next one is free.
+		var cost := _cost_of(k, h)
 		var tip := "%s\n%s\nCost: %s%s" % [d[0].capitalize(), Help.KINDS[k], R.cost_text(cost), " at height %d" % h if k in [R.K.TOWER, R.K.GATE] else ""]
 		if not ok:
 			tip += "\nNeeds the research item %s." % game.techs[need][0]
@@ -710,6 +759,7 @@ func _worker_card() -> void:
 	_put(10, "Go inside", func() -> void: _on_bld("Click a tower or a hospital.", [R.K.TOWER, R.K.HOSPITAL], func() -> void:
 		game.order(R.Do.ENTER, game.hover_bld)))
 	_put(11, "Leave", func() -> void: game.order(R.Do.LEAVE), "Leaves the structure.")
+	_put(12, "Rebuild wall", func() -> void: _target("Click a destroyed cell of your wall.", func() -> void: game.order(R.Do.REBUILD, game.hover[0], 0, game.workers())), "Closes a breach and all destroyed cells beside it, as they stood before. The rubble pays a part of the cost. An enemy in the breach stops the work.")
 
 
 func _soldier_card() -> void:
@@ -718,26 +768,29 @@ func _soldier_card() -> void:
 	_put(1, "Patrol", func() -> void: _target("Click the other end of the way.", func() -> void: game.order(R.Do.PATROL, game.hover[0] * 17 + game.hover[1])))
 	_put(2, "Hold", func() -> void: game.order(R.Do.HOLD), "Stays and fights only what is in range.")
 	_put(3, "Stop", func() -> void: game.order(R.Do.STOP))
-	_put(4, "Formation: " + ["block", "line", "wedge"][game.formation], func() -> void: game.formation = (game.formation + 1) % 3)
+	_put(4, "Formation: " + FORMS[game.formation], func() -> void: game.formation = (game.formation + 1) % FORMS.size(), "The shape in which the units arrive.")
 	var men := [0, 0, 0]
 	for i in ss:
 		for t in 3:
 			men[t] += game.units[i].v[2 + t]
 	var n: int = men[0] + men[1] + men[2]
-	var tip := "Joins the units into one: %s.\nCost: %s. They must stand within 3 cells of each other." % [R.army_name(men[0], men[1], men[2]), R.cost_text(R.merge_cost(men))]
+	var tip := "Joins the units into one: %s.\nCost: %s. They must stand within 3 cells of each other. It takes %d s." % [R.army_name(men[0], men[1], men[2]), R.cost_text(R.merge_cost(men)), n * 20]
 	if ss.size() < 2:
 		tip = "Select 2 or more units of soldiers to join them."
 	elif n > 6:
 		tip = "A unit holds at most 6 soldiers; %d are selected." % n
-	_put(5, "Merge", func() -> void: game.act(R.Op.MERGE, game.soldiers()), tip, ss.size() > 1 and n <= 6)
+	elif men.min() > 0:
+		tip = "Only the combining center joins all three types in one unit: send the soldiers into it."
+	_put(5, "Merge", func() -> void: game.act(R.Op.MERGE, game.soldiers()), tip, ss.size() > 1 and n <= 6 and men.min() == 0)
 	_put(6, "Split", func() -> void:
 		for i in ss:
 			if game.units[i].v[2] + game.units[i].v[3] + game.units[i].v[4] > 1:
-				game.act(R.Op.SPLIT, [i]), "Divides each unit into single soldiers." if n > ss.size() else "Every selected unit is a single soldier already.", n > ss.size())
-	_put(7, "Go inside", func() -> void: _on_bld("Click a tower or a hospital.", [R.K.TOWER, R.K.HOSPITAL], func() -> void:
-		game.order(R.Do.ENTER, game.hover_bld, 0)))
+				game.act(R.Op.SPLIT, [i]), "Divides each unit into single soldiers. It takes 5 s for each soldier." if n > ss.size() else "Every selected unit is a single soldier already.", n > ss.size())
+	_put(7, "Go inside", func() -> void: _on_bld("Click a tower, a hospital or a combining center.", [R.K.TOWER, R.K.HOSPITAL, R.K.COMBINING], func() -> void:
+		game.order(R.Do.ENTER, game.hover_bld, 0)), "Soldiers in a combining center can be joined into larger units.")
 	_put(8, "Tower top", func() -> void: _on_bld("Click a tower.", [R.K.TOWER], func() -> void:
 		game.order(R.Do.ENTER, game.hover_bld, 1)), "Climbs to the roof, where gliders start.")
+	_put(14, "Best merge", func() -> void: game.act(R.Op.REGROUP, game.soldiers()), "Regroups the selected units, which stand within 6 cells of each other, into the units that beat the most enemy units counted by the intelligence. Cost: 10 food, timber and metal for each soldier in a new unit.", ss.size() > 1 and game.has(R.T.INTELLIGENCE))
 	_put(9, "Leave", func() -> void: game.order(R.Do.LEAVE))
 	_put(10, "Cross wall", func() -> void: _on_bld("Click the wall to cross with a ladder.", [R.K.WALL, R.K.GATE], func() -> void:
 		var now: Array[int] = game.soldiers()
@@ -1247,6 +1300,13 @@ func open(name: String) -> void:
 			_open("help", "How to play", Help.page(minf(560.0, get_window().get_visible_rect().size.y - 190.0)))
 
 
+# A paused match takes no orders, so the pause of the player ends first.
+func _give_up() -> void:
+	if game.status[0] >= 0:
+		game.act(R.Op.RESUME, [])
+	game.act(R.Op.SURRENDER, [])
+
+
 func _sure(text: String, act: Callable) -> void:
 	_open("sure", text, Look.row([Look.button("Yes", func() -> void: close(); act.call(), "", 17), Look.button("No", close, "", 17)], 12))
 
@@ -1262,13 +1322,13 @@ func _research() -> void:
 		for i in game.techs.size():
 			if game.techs[i][4] == b:
 				var x := Look.button(game.techs[i][0], _tech.bind(i), "", 14)
-				x.custom_minimum_size = Vector2(176, 34)
+				x.custom_minimum_size = Vector2(168, 34)
 				tech_buttons[i] = x
 				cells.add_child(x)
 		items.append(cells)
 		cols.append(Look.column(items))
-	_open("research", "Research", Look.column([Look.row(cols, 12),
-		Look.label("A click starts an item, with everything it needs before it. A second click stops it and returns its cost. Each city center researches 1 item until the first university stands; after that each university does.", 13, Look.DIM)]))
+	_open("research", "Research", Look.column([Look.row(cols, 8),
+		Look.text("A click starts an item, with everything it needs before it. A second click stops it and returns its cost. Each city center researches 1 item until the first university stands; after that each university does.", 1000)]))
 	_mark_techs()
 
 
@@ -1428,7 +1488,15 @@ func _workers() -> void:
 	var me: PackedInt32Array = game.me
 	var order: Array = Array(me.slice(30, 37))
 	var off := me[20]
-	var rows := [Look.label("Workers without an order take the first work on this list that is there to do.", 14, Look.DIM)]
+	# How many workers do each kind of work now.
+	var busy := [0, 0, 0, 0, 0, 0, 0]
+	for id: int in game.units:
+		var v: PackedInt32Array = game.units[id].v
+		if v[0] == game.player and v[1] == 0 and v.size() > 19:
+			var k: int = {26: 0, 27: 0, 28: 1, 29: 1, 20: 2, 25: 2, 21: 3, 31: 3, 32: 3, 22: 4, 23: 5, 24: 6}.get(v[19], -1)
+			if k >= 0:
+				busy[k] += 1
+	var rows := [Look.text("Workers without an order build and dig first, then gather what is lowest in your stores. This list decides between equal needs and between resources that open work waits for. Work without a mark gets no worker. A worker keeps gathering until you press the button below, or until a site waits for a builder.", 480)]
 	for i in 7:
 		var w: int = order[i]
 		var on := CheckBox.new()
@@ -1451,11 +1519,12 @@ func _workers() -> void:
 				order[i + 1] = w
 				game.act(R.Op.PRIORITY, order)
 				_again("workers"))
-		rows.append(Look.row([Look.label("%d." % (i + 1)), on, up, down]))
+		rows.append(Look.row([Look.label("%d." % (i + 1)), on, up, down, Look.label("   %s now" % many(busy[w], "worker"), 14, Look.INK if busy[w] > 0 else Look.DIM)]))
 	var all: Array[int] = []
 	for id: int in game.units:
 		if game.units[id].v[0] == game.player and game.units[id].v[1] == 0:
 			all.append(id)
+	rows.append(Look.button("Send one worker to the first work of the list", func() -> void: game.act(R.Op.SWITCH, []), "An idle worker, or the automatic worker that has brought the least. It stays at this work until it gets another order."))
 	rows.append(Look.button("Every worker takes up automatic work", func() -> void: game.order(R.Do.RELEASE, 0, 0, all)))
 	_open("workers", "Work of the workers", Look.column(rows, 6))
 
@@ -1568,7 +1637,7 @@ func pause_menu() -> void:
 		if finished:
 			items.append(wide.call(Look.button("Numbers of the match", func() -> void: open("results"), "", 17)))
 		else:
-			items.append(wide.call(Look.button("Give up", func() -> void: _sure("Give up the match?", func() -> void: game.act(R.Op.SURRENDER, [])), "", 17)))
+			items.append(wide.call(Look.button("Give up", func() -> void: _sure("Give up the match?", func() -> void: _give_up()), "", 17)))
 	items.append(wide.call(Look.button("Main menu", _leave, "", 17)))
 	var v := Look.column(items, 8)
 	v.custom_minimum_size.x = 420

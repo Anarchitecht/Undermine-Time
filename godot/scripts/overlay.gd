@@ -16,6 +16,8 @@ var numbers := {}        # id of a unit -> number of its group
 func _process(delta: float) -> void:
 	if game != null and game.started:
 		var now: int = game.hover_unit if game.hover_unit != 0 else game.hover_bld
+		if now == 0 and game.hover.size() == 3:
+			now = -1 - game.hover[0]
 		still = still + delta if now == under else 0.0
 		under = now
 	queue_redraw()
@@ -100,6 +102,22 @@ func _draw() -> void:
 			if not cam.is_position_behind(at):
 				var left := maxf(0.0, (c[0] - game.tick) / 20.0)
 				draw_string(font, cam.unproject_position(at), "%.0f s" % left, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Look.BAD)
+	# Thin lines show where the selected units go.
+	for id: int in (game.selection as Array).slice(0, 24):
+		var v: PackedInt32Array = game.units[id].v
+		if v.size() < 21 or v[19] == 0 or v[12] & R.FLIES:
+			continue
+		var to := Vector3.INF
+		if v[19] in [1, 2, 3]:
+			to = game.place(v[20] / 17, v[20] % 17)
+		elif v[19] in [4, 7, 8, 25, 26, 27, 33]:
+			to = game.where(v[20])
+		elif v[19] >= 20 and v[19] != 34:
+			to = game.place(v[20], game.bridge.cell(v[20])[1])
+		var from: Vector3 = game.units[id].node.position
+		if to != Vector3.INF and from.distance_to(to) > 1.0 and not cam.is_position_behind(to) and not cam.is_position_behind(from):
+			var col := Color(1.0, 0.4, 0.3, 0.55) if v[19] in [2, 4] else Color(0.6, 1.0, 0.7, 0.4)
+			draw_line(cam.unproject_position(from), cam.unproject_position(to), col, 1.5, true)
 	# A line leads from each selected structure to its rally point.
 	if game.chosen != 0:
 		for id: int in [game.chosen] + game.chosen_more:
@@ -124,7 +142,11 @@ func _draw() -> void:
 
 
 	elif still > 0.35 and under != 0 and Settings.value("facts") and get_viewport().gui_get_hovered_control() == null:
-		_facts(game.hud.facts(), font, s)
+		var lines: Array = game.hud.facts()
+		var does: String = game.meaning()
+		if does != "":
+			lines.append("Right click: " + does)
+		_facts(lines, font, s)
 
 
 # A box beside the mouse: the first line is the name, the others are facts.

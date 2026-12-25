@@ -217,13 +217,16 @@ static func keys_page() -> Control:
 		var grid := GridContainer.new()
 		grid.columns = 4 if g[1].size() > 12 else 2
 		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 3)
 		for a: Array in g[1]:
 			var b := Catch.new()
 			b.usual = a[0]
 			b.show_all = show
-			b.custom_minimum_size = Vector2(84, 26)
+			b.custom_minimum_size = Vector2(84, 22)
 			b.focus_mode = Control.FOCUS_NONE
 			b.add_theme_font_size_override("font_size", 13)
+			b.add_theme_stylebox_override("normal", Look.flat(Color(0.15, 0.18, 0.23), Color(0.30, 0.37, 0.46), 1, 4, 2))
+			b.add_theme_stylebox_override("hover", Look.flat(Color(0.22, 0.28, 0.36), Color(0.55, 0.68, 0.82), 1, 4, 2))
 			buttons[a[0]] = b
 			grid.add_child(b)
 			grid.add_child(Look.label(a[1], 13))

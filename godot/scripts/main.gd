@@ -47,7 +47,7 @@ func _ready() -> void:
 		Settings.use(get_window())
 	menu()
 	if args.has("--test"):
-		var t: Node = load("res://scripts/test_run.gd").new()
+		var t: Node = load("res://scripts/person.gd" if args.has("person") else "res://scripts/test_run.gd").new()
 		t.main = self
 		add_child(t)
 

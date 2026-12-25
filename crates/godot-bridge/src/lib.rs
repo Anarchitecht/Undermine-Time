@@ -571,6 +571,8 @@ impl Bridge {
                 [120, 170, 205]
             } else if x.tree > 0 {
                 [g * 3 / 5, g * 4 / 5, g * 3 / 5]
+            } else if x.forage > 0 {
+                [250, 60, 70]
             } else {
                 match x.show(t - 1) {
                     2 => [g + 40, g + 40, g + 45],

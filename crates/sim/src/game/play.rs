@@ -18,6 +18,8 @@ pub struct Replay {
     pub player: u8,
     pub spent: Vec<i32>,
     pub tear: bool,
+    /// Slots and values that a computer player keeps in mind beyond the rewind.
+    pub mind: Vec<i32>,
 }
 
 pub struct Match {
@@ -119,6 +121,9 @@ impl Match {
             if r.tear {
                 self.pending.push((0, Command { op: TEAR, ..Command::default() }));
             }
+            for m in r.mind.chunks_exact(2) {
+                self.pending.push((r.player, Command { op: op::MIND, a: m.to_vec(), ..Command::default() }));
+            }
         }
         self.clock += 1;
         let all = core::mem::take(&mut self.pending);
@@ -127,10 +132,21 @@ impl Match {
         if self.start_rewind(&rewinds) {
             return;
         }
+        let computer = cmds.len();
         for p in 0..self.world.players.len() as u8 {
             let x = &self.world.players[p as usize];
             if x.ai > 0 && x.ai != super::practice::STILL && x.alive && (self.world.tick + u32::from(p) * 7).is_multiple_of(20) && !self.world.over {
                 cmds.extend(ai::think(&self.world, p).into_iter().map(|c| (p, c)));
+            }
+        }
+        // A rewind that a computer player asks for starts with the next tick.
+        let mut i = computer;
+        while i < cmds.len() {
+            if cmds[i].1.op == op::REWIND {
+                let c = cmds.remove(i);
+                self.pending.push(c);
+            } else {
+                i += 1;
             }
         }
         if !cmds.is_empty() {
@@ -151,6 +167,7 @@ impl Match {
     /// Carries out the longest of the rewinds that were asked for in one tick (§15.4).
     fn start_rewind(&mut self, asked: &[(u8, Command)]) -> bool {
         let mut best: Option<(i32, u8)> = None;
+        let mut mind = Vec::new();
         let mut same = 0u64;
         for (p, c) in asked {
             let Some(x) = self.world.players.get(*p as usize) else { continue };
@@ -176,6 +193,7 @@ impl Match {
                 let lot = (u64::from(self.clock) * 0x9E37_79B9 >> 8) % same;
                 if best.is_none_or(|b| n > b.0 || n == b.0 && lot == 0) {
                     best = Some((n, *p));
+                    mind = c.a.get(1..).unwrap_or(&[]).to_vec();
                 }
             }
         }
@@ -196,7 +214,7 @@ impl Match {
         self.scratch.dirty.iter_mut().for_each(Vec::clear);
         self.scratch.tops_age.clear();
         self.world.event(Event::Rewind { player: p, seconds: n });
-        self.replay = Some(Replay { to, player: p, spent, tear });
+        self.replay = Some(Replay { to, player: p, spent, tear, mind });
         self.epoch += 1;
         true
     }

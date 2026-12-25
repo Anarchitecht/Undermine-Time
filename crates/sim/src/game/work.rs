@@ -167,8 +167,10 @@ impl World {
             }
             Order::None if u.carry.is_some() => {
                 if u.inside != 0 {
-                    // It stays in its shelter until the danger is over.
-                    if scared {
+                    // It stays until the danger is over, and in a hospital until it is healed.
+                    let heals = u.hp < u.max
+                        && self.blds.get(&u.inside).is_some_and(|b| b.kind == BK::Hospital && b.works());
+                    if scared || heals {
                         return;
                     }
                     self.step_out(id);
@@ -222,7 +224,8 @@ impl World {
                         u.delivered += k;
                         // The store is full: the rest is lost and the worker is free for other work.
                         u.carry = None;
-                        if k < n && matches!(u.order, Order::Work(Work::Gather { .. } | Work::Farm { .. })) {
+                        let gathers = matches!(u.order, Order::Work(Work::Gather { .. } | Work::Farm { .. }));
+                        if gathers && (k < n || self.site_waits(id)) {
                             self.finish(id);
                         }
                     }
@@ -439,7 +442,13 @@ impl World {
                     }
                     Go::There => {}
                 }
-                self.build_on(b, pace);
+                let c = self.blds[&b].cell;
+                let held = self.gaps.contains_key(&c)
+                    && self.units.values().any(|v| v.cell == c && v.inside == 0 && self.enemies(v.owner, p));
+                // No repair while an enemy stands in the breach (§5.7).
+                if !held {
+                    self.build_on(b, pace);
+                }
             }
             Work::Repair(b) => {
                 let Some(x) = self.blds.get(&b).filter(|x| x.hp < x.max || x.broken) else {
@@ -449,10 +458,10 @@ impl World {
                 let _ = x;
                 at!(Goal::Beside(b), 1, None);
                 let x = self.blds.get_mut(&b).unwrap();
-                x.hp = (x.hp + 30 * HP / TPS * pace / 10).min(x.max);
+                x.hp = (x.hp + REPAIR * HP / TPS * pace / 10).min(x.max);
                 if x.hp == x.max && !x.flooded {
                     x.broken = false;
-                    x.breach = 0;
+                    (x.breach, x.crowd) = (0, 0);
                 }
             }
             Work::Dig { job, cell, li } => {
@@ -537,6 +546,12 @@ impl World {
                 self.next_like(id, w);
             }
             Work::Recycle { cell, li } => {
+                if let Some(b) = self.on(cell).filter(|b| b.owner == NOBODY).map(|b| b.id) {
+                    // A worker takes a neutral building down and then clears its rubble (§5.8).
+                    at!(Goal::Beside(b), RECYCLE_T * 10, Some((cell, li)));
+                    self.destroy(b);
+                    return;
+                }
                 if !self.rubble.contains_key(&(cell, li)) && !self.scrap.contains_key(&cell) {
                     self.next_like(id, w);
                     return;
@@ -873,6 +888,34 @@ impl World {
             .map(|b| Work::Build(b.id))
     }
 
+    /// True if a site that can be paid waits for its first builder, and this worker gathers
+    /// without an order of its player. It then builds after its load, unless a third of the
+    /// workers build already. Without this rule no site would be built while all have work.
+    fn site_waits(&self, id: u32) -> bool {
+        let u = &self.units[&id];
+        let p = u.owner;
+        if u.assigned || !u.queue.is_empty() || u.kind != UK::Worker || self.players[p as usize].off & 1 != 0 {
+            return false;
+        }
+        let (mut all, mut busy) = (0, BTreeSet::new());
+        let mut builders = 0;
+        for u in self.units.values().filter(|u| u.owner == p && u.kind == UK::Worker) {
+            all += 1;
+            if let Order::Work(Work::Build(b)) = u.order {
+                builders += 1;
+                busy.insert(b);
+            }
+        }
+        builders * 3 < all
+            && self.blds.values().any(|b| {
+                b.owner == p
+                    && b.pending()
+                    && !busy.contains(&b.id)
+                    && self.bad.get(&(b.cell, 100)).is_none_or(|t| *t <= self.tick)
+                    && (b.paid || self.can_pay(p, &self.site_cost(b)))
+            })
+    }
+
     /// The automatic assignment (§9.4, card Q-GEN-049).
     pub fn assign(&mut self, p: u8) {
         let free: Vec<u32> = self
@@ -953,7 +996,8 @@ impl World {
                 let mut order: Vec<usize> = (0..5).filter(|i| off >> (i + 2) & 1 == 0).collect();
                 let pl = &self.players[p as usize];
                 order.retain(|i| pl.stock[*i] < pl.room[*i]);
-                order.sort_by_key(|i| (supply[*i], rank(i + 2)));
+                // Among the resources that queued work waits for, the list of the player decides.
+                order.sort_by_key(|i| (supply[*i].max(-1), rank(i + 2)));
                 for res in order {
                     work = self.source_for(p, res, at, &taken);
                     if work.is_none() && res >= ROCK {
@@ -983,6 +1027,45 @@ impl World {
                 self.units.get_mut(&id).unwrap().assigned = false;
             }
         }
+    }
+
+    /// Sends one worker to the kind of work at the top of the priority list: an idle one, or the
+    /// free gatherer that has delivered the least (§9.4).
+    pub fn switch_worker(&mut self, p: u8) {
+        let taken = self.claims();
+        let kind = self.players[p as usize].priority[0];
+        let who = self
+            .units
+            .values()
+            .filter(|u| {
+                u.owner == p && u.kind == UK::Worker && !u.assigned && u.fly.is_none() && u.climb == 0
+            })
+            .filter(|u| match u.order {
+                Order::None => true,
+                Order::Work(Work::Gather { res, .. }) => res + 2 != kind,
+                Order::Work(Work::Farm { .. }) => kind != FOOD as u8 + 2,
+                _ => false,
+            })
+            .min_by_key(|u| (u.order != Order::None, u.delivered, u.id))
+            .map(|u| (u.id, u.cell));
+        let Some((id, at)) = who else {
+            self.note(p, "No worker is free to change its work.");
+            return;
+        };
+        let work = match kind {
+            0 => self.open_site(p, at, false),
+            1 => self.jobs.values().filter(|j| j.owner == p).find_map(|j| self.next_prism(j, at, &taken)),
+            k => self.source_for(p, usize::from(k) - 2, at, &taken),
+        };
+        let Some(w) = work else {
+            self.note(p, "There is no such work now.");
+            return;
+        };
+        if let Work::Farm { granary, farm } = w {
+            self.blds.get_mut(&granary).unwrap().farms[farm as usize].worker = id;
+        }
+        self.set_work(id, w);
+        self.units.get_mut(&id).unwrap().assigned = true;
     }
 
     /// Digs down to a known deposit that soil covers: one column at a time (§6.2).

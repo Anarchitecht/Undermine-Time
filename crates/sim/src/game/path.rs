@@ -72,6 +72,10 @@ pub struct Body {
     pub n: i32,
     pub kind: UK,
     pub ghost: bool,
+    /// It may jump down from a wall top (§5.1).
+    pub jump: bool,
+    /// It looks for a place to fight from, on which nobody else stands (§10.5).
+    pub fights: bool,
     /// A disguised spy: the players that know it, and the tick until which all do. A cloaked spy
     /// opens no gate.
     pub known: u8,
@@ -83,7 +87,16 @@ impl Unit {
         let ghost = self.kind == UK::Mutant;
         let known = if self.cloak { u8::MAX } else { self.known };
         let seen_until = self.seen_until;
-        Body { owner: self.owner, n: self.soldiers().max(1), kind: self.kind, ghost, known, seen_until }
+        Body {
+            owner: self.owner,
+            n: self.soldiers().max(1),
+            kind: self.kind,
+            ghost,
+            jump: false,
+            fights: false,
+            known,
+            seen_until,
+        }
     }
 }
 
@@ -112,7 +125,7 @@ impl World {
     }
 
     pub fn can_open(&self, b: &Building, u: &Body) -> bool {
-        b.open >= GATE_CLOSE_T || (b.mode == 2 && self.opens_for(b, u))
+        b.open > 0 || (b.mode == 2 && self.opens_for(b, u))
     }
 
     /// Every step from a node, with the progress that it needs.
@@ -123,6 +136,7 @@ impl World {
         let on = self.on(c).filter(|b| b.done);
         let own_tower = f == ROOF
             && on.is_some_and(|b| b.kind == BK::Tower && self.friends(b.owner, u.owner));
+        let ledge = f == ROOF && on.is_some_and(|b| matches!(b.kind, BK::Wall | BK::Gate));
         for q in self.grid.nbs(c) {
             let x = self.map.get(q);
             let b = self.on(q).filter(|b| b.done || b.work > 0);
@@ -130,6 +144,11 @@ impl World {
             let mut floor = |fl: i32| {
                 let e = x.swim(fl);
                 let dz = e - z;
+                if u.jump && ledge && dz < -1 && fl == t && x.bld == 0 {
+                    // The hit points that the fall costs weigh as much as a long way.
+                    out(node(q, fl as u8), STEP * (1 - 4 * dz));
+                    return;
+                }
                 let climb = if own_tower && fl == t { (dz.abs() - 1).max(0) } else { 0 };
                 if dz.abs() > 1 && !u.ghost && climb == 0 {
                     return;
@@ -151,6 +170,19 @@ impl World {
                     match pass {
                         Some(p) => pct = p,
                         None => return,
+                    }
+                }
+                if fl == t
+                    && !u.ghost
+                    && let Some(g) = self.gaps.get(&q).filter(|g| g.size > 0)
+                    && self.grid.nbs(q).any(|k| self.on(k).is_some_and(|b| b.done && b.kind.is_fort()))
+                {
+                    // A breach lets units through by the size of the brute that made it (§5.7).
+                    match u.n - i32::from(g.size) {
+                        ..=0 => {}
+                        1 => pct = 272,
+                        2 => pct = 739,
+                        _ => return,
                     }
                 }
                 if fl < t {
@@ -279,7 +311,7 @@ impl World {
             if e > base + est(n) {
                 continue;
             }
-            if self.at_goal(g, n) {
+            if self.at_goal(g, n) && (!u.fights || n == from || !taken(&s.stand, n)) {
                 end = Some(n);
                 break;
             }
@@ -348,7 +380,29 @@ impl World {
         if s.budget == 0 {
             return Go::Going;
         }
-        let r = self.route(s, u.body(), here, g, u32::MAX);
+        let fights = u.kind == UK::Soldier
+            && matches!(u.order, Order::Attack(_) | Order::Sweep(_) | Order::Patrol(..) | Order::None);
+        if fights
+            && let Goal::Beside(b) = g
+            && !self.room_beside(s, b)
+        {
+            let u = self.units.get_mut(&id).unwrap();
+            u.path.clear();
+            u.path_to = 0;
+            return Go::No;
+        }
+        let u = &self.units[&id];
+        let body = Body { fights, ..u.body() };
+        let mut r = self.route(s, body, here, g, u32::MAX);
+        let ledge = here % 17 == u32::from(ROOF)
+            && matches!(u.order, Order::Move(_) | Order::Sweep(_) | Order::Attack(_) | Order::Work(_) | Order::Enter(..));
+        if ledge && r.as_ref().is_none_or(|r| r.1) {
+            // No other way leads down: it jumps.
+            let j = self.route(s, Body { jump: true, ..body }, here, g, u32::MAX);
+            if j.as_ref().is_some_and(|j| !j.1) {
+                r = j;
+            }
+        }
         let u = self.units.get_mut(&id).unwrap();
         u.path_to = key;
         match r {
@@ -372,7 +426,7 @@ impl World {
     /// Goes on with the present step, or starts the next one of the route.
     pub fn advance(&mut self, s: &mut Scratch, id: u32) {
         let u = &self.units[&id];
-        let body = u.body();
+        let body = Body { jump: true, ..u.body() };
         let here = u.node();
         if u.next.is_none() {
             let Some(&n) = u.path.last() else { return };
@@ -386,6 +440,9 @@ impl World {
                     need = k;
                 }
             });
+            if need > 8 * STEP && here % 17 == u32::from(ROOF) && n % 17 != u32::from(ROOF) {
+                need = STEP; // A jump takes the time of one step.
+            }
             if need == 0 {
                 // The ground has changed: plan again.
                 let u = self.units.get_mut(&id).unwrap();
@@ -417,6 +474,17 @@ impl World {
                 }
                 return;
             }
+            let (c, _) = split(n);
+            if (self.gaps.contains_key(&c) || self.on(c).is_some_and(|b| b.kind == BK::Gate))
+                && self.around(s, c, 1).iter().any(|v| {
+                    let v = &self.units[v];
+                    v.id != id && v.next.is_some_and(|x| x.0 == c) && v.need > STEP * 5 / 2
+                })
+            {
+                // Another unit ducks through the opening: the next ones wait behind it (§5.5).
+                self.units.get_mut(&id).unwrap().wait = 5;
+                return;
+            }
             let u = self.units.get_mut(&id).unwrap();
             u.path.pop();
             let (c, f) = split(n);
@@ -427,14 +495,47 @@ impl World {
         let u = self.units.get_mut(&id).unwrap();
         u.prog += WALK;
         if u.prog >= u.need {
+            let from = u.node();
+            let u = self.units.get_mut(&id).unwrap();
             if let Some((c, f)) = u.next.take() {
                 u.cell = c;
                 u.f = f;
                 u.prog = 0;
-                self.arrive(id);
+                if from % 17 == u32::from(ROOF) && f != ROOF {
+                    self.land(id, from);
+                }
+                if self.units.contains_key(&id) {
+                    self.arrive(id);
+                }
                 return;
             }
             u.prog = 0;
+        }
+    }
+
+    /// True if a place beside a structure is free for one more attacker (§5.7).
+    pub fn room_beside(&self, s: &Scratch, b: u32) -> bool {
+        let Some(x) = self.blds.get(&b) else { return false };
+        x.cells.iter().any(|c| {
+            self.grid.nbs(*c).any(|q| {
+                let y = self.map.get(q);
+                let floor = |f: i32| {
+                    let n = node(q, f as u8);
+                    y.floor(f) && self.at_goal(Goal::Beside(b), n) && !taken(&s.stand, n)
+                };
+                y.bld == 0 && (floor(y.top()) || (0..y.top()).any(floor))
+                    || y.bld != 0 && self.at_goal(Goal::Beside(b), node(q, ROOF)) && !taken(&s.stand, node(q, ROOF))
+            })
+        })
+    }
+
+    /// Damage of a jump from a wall top to the ground (§10.5).
+    fn land(&mut self, id: u32, from: u32) {
+        let wall = self.on(split(from).0).is_some_and(|b| matches!(b.kind, BK::Wall | BK::Gate));
+        let u = &self.units[&id];
+        let fall = self.level_of(from) - self.level_of(u.node());
+        if wall && fall > 1 && u.kind != UK::Mutant && !self.map.get(u.cell).wet(i32::from(u.f)) {
+            self.hurt(id, fall * FALL_PCT, None);
         }
     }
 
@@ -484,6 +585,11 @@ impl World {
         }
         None
     }
+}
+
+/// True if a unit stands on a node.
+fn taken(stand: &[(u32, u8, u32)], n: u32) -> bool {
+    stand.get(stand.partition_point(|x| x.0 < n)).is_some_and(|x| x.0 == n)
 }
 
 fn u_failed(u: &Unit, key: u32) -> bool {

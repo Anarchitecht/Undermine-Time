@@ -6,12 +6,14 @@
 |---|---|
 | `pages` | Every page of the main menu, opened by real clicks and left with Escape; no page is larger than the window; keys change places |
 | `interface` | A match with real events of the mouse and the keyboard (uses the match of `bench`): buttons held over many frames of the server, queue, rally point, box, groups, level keys, orders through the card, a wrong target, double click, facts beside the mouse, small map, menu, settings, the page of the end; no panel covers another |
+| `again` | Two matches one after the other (uses the match of `bench`): nothing of the first stays, the menu and the way out work while a saved match is computed, the view stays during a rewind |
 | `watch` | A match in which the computer also plays the seat of the person |
 | `look` | One picture of a grown city |
 | `guide` | The arrival by glider with keys and a right click, the landing, and the steps shown to a new player |
 | `nature` | Every known tree and bush is drawn; pictures of a forest near and far, and of water |
 | `effects` | An explosion and its pieces, water, the three levels of graphics (uses the match of `bench`) |
 | `bench` | The time of a picture in four views of one saved match that stands still. The first start plays and keeps the match (`user://bench.match`); later starts measure it. Two versions are compared on the same machine, in turn, with nothing else running |
+| `person` | Nothing by itself: it carries out the steps that somebody writes into `steps.txt` in the folder while the program runs (keys, clicks, pictures, the words on the screen; the list is at the top of `godot/scripts/person.gd`), and answers in `done.txt`. For playing a whole match with nothing but what the screen shows |
 | `play` | Selection, build card, placing a tower, a tunnel, all windows, saving, a rewind |
 | `spy` | Making a spy, drawing and saving a charge on three levels, placing it, the explosion, walls, a view below the surface |
 | `restore` | Opening the newest saved match (run `play` before it) |
@@ -22,6 +24,8 @@
 | `watch_saved` | The newest saved match as a recording (run `play` before it) |
 
 The environment variables `SIZE` (for example `1280x720`) and `TEXT` (for example `1.3`, the size of the text) change the window of every run.
+
+In `play` and `spy` the computer builds the city first, against the easy opponent, and the check goes on as soon as the city has what it needs.
 
 A machine without a screen runs them under `xvfb-run` with `--rendering-driver opengl3 --audio-driver Dummy`.
 
