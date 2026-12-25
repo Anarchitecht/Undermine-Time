@@ -96,11 +96,14 @@ func step(line: String) -> bool:
 		"drag":
 			var from := Vector2(n.call(1), n.call(2))
 			var till := Vector2(n.call(3), n.call(4))
-			await move_to(from)
-			await button(from, true)
-			await move_to((from + till) * 0.5, MOUSE_BUTTON_MASK_LEFT)
-			await move_to(till, MOUSE_BUTTON_MASK_LEFT)
-			await button(till, false)
+			for p: Vector2 in [from, (from + till) * 0.5, till]:
+				move_to(p, 0 if p == from else MOUSE_BUTTON_MASK_LEFT)
+				await wait(0.12)
+				if p == from:
+					button(from, true)
+					await wait(0.12)
+			button(till, false)
+			await wait(0.15)
 		"wheel":
 			for i in absi(int(n.call(1))):
 				var p := get_viewport().get_mouse_position()
@@ -114,6 +117,7 @@ func step(line: String) -> bool:
 			for k: Array in [["shift", KEY_SHIFT], ["ctrl", KEY_CTRL]]:
 				if a.has(k[0]):
 					await held(k[1], false)
+			await wait(0.2)
 		"hold":
 			await held(OS.find_keycode_from_string(a[1]), true)
 			await wait(n.call(2))

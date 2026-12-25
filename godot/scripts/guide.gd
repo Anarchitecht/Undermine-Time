@@ -40,6 +40,9 @@ static func next(g: Node, designs: int) -> String:
 			return "Your workers go to the site of the %s and build it. A click on the site shows what is missing." % g.kinds[k][0].to_lower()
 	if _done(g, R.K.CENTER) == 0:
 		return "Place a city center near trees, berries and stone: button City Center at the lower right, then click the ground."
+	# me[10] people of me[11] that the structures can house.
+	if g.me[10] >= g.me[11] and g.has(R.T.TOWER) and not _site(g, R.K.TOWER):
+		return "Every place for people is taken (People, at the top). Build a tower: it houses more."
 	if _people(g, 0) < 8 and _done(g, R.K.COMBINING) == 0:
 		return "Click the city center and order workers until you have 8. They look for work by themselves."
 	if not g.has(R.T.COMBINING):
@@ -63,10 +66,21 @@ static func next(g: Node, designs: int) -> String:
 	if _done(g, R.K.TIME_TOWER) == 0:
 		return "Bring time crystals (cyan) home, then research and build a time tower. It lets you turn the match back."
 	if g.me[12] == 0 and g.table(R.It.CHARGE).is_empty():
-		return "Click the combining center, add the university, and train a spy."
+		if not g.blds.values().any(func(b: Dictionary) -> bool: return b.v[0] == R.K.COMBINING and b.v[1] == g.player and b.v[15] == 1):
+			return "Click the combining center and press Add university. It trains spies."
+		return "Click the combining center and train a spy."
 	if designs == 0:
 		return "Open Charges (I), draw the shape of a charge level by level, and save it under a name."
-	return "Select the spy, choose a charge, and place it under an enemy tower."
+	var brutes := 0
+	for u: int in g.units:
+		var v: PackedInt32Array = g.units[u].v
+		if v[0] == g.player and v[1] == 1 and mini(v[2], mini(v[3], v[4])) > 0:
+			brutes += 1
+	if brutes < 6:
+		return "Combine 6 siege brutes before you attack: 1 or 2 soldiers of each of the three kinds in one unit. They break structures 4 times as fast, and fire from towers hardly hurts them. You have %d." % brutes
+	if not g.blds.values().any(func(b: Dictionary) -> bool: return b.v[1] != g.player and b.v[1] < 8):
+		return "Find the enemy: send one soldier to the dark parts of the small map. A click with the right button there gives the order."
+	return "Send the spy to place a charge under an enemy tower, then select the army, press Attack-move and click in the enemy city. A player who has neither a city center nor a time tower for 5 minutes loses."
 
 
 static func wanted() -> bool:

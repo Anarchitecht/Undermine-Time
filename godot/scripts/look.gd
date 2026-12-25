@@ -72,6 +72,14 @@ static func label(text: String, size := 15, col := INK) -> Label:
 	return l
 
 
+# A small explanation that breaks into lines of this width.
+static func text(words: String, width: int) -> Label:
+	var l := label(words, 13, DIM)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = width
+	return l
+
+
 static func button(text: String, act: Callable, tip := "", size := 15) -> Button:
 	var b := Button.new()
 	b.text = text
