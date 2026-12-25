@@ -6,6 +6,7 @@
 |---|---|
 | `pages` | Every page of the main menu, opened by real clicks and left with Escape; no page is larger than the window; keys change places |
 | `interface` | A match with real events of the mouse and the keyboard (uses the match of `bench`): buttons held over many frames of the server, queue, rally point, box, groups, level keys, orders through the card, a wrong target, double click, facts beside the mouse, small map, menu, settings, the page of the end; no panel covers another |
+| `again` | Two matches one after the other (uses the match of `bench`): nothing of the first stays, the menu and the way out work while a saved match is computed, the view stays during a rewind |
 | `watch` | A match in which the computer also plays the seat of the person |
 | `look` | One picture of a grown city |
 | `guide` | The arrival by glider with keys and a right click, the landing, and the steps shown to a new player |
