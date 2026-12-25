@@ -955,6 +955,10 @@ func smart() -> void:
 			order(R.Do.MOVE, v[2] * 17 + 16, 0, rest)
 			mark(p, Color(0.5, 1, 0.6))
 			return
+		if hover.size() == 3 and rest.size() < selection.size():
+			# The workers have their order already; the others only come along.
+			order(R.Do.MOVE, hover[0] * 17 + hover[1], 0, rest)
+			return
 	if hover.size() != 3:
 		return
 	var cell := hover[0]
@@ -1430,7 +1434,8 @@ func tunnel(points: Array) -> Dictionary:
 				var x := bridge.cell(c) as PackedInt32Array
 				var m := 0
 				for l in range(maxi(0, f), mini(15, f + h)):
-					if l < x[1]:
+					# Ground that nobody has looked into counts as solid.
+					if l < x[1] or x[11 + l] == 6:
 						m |= 1 << l
 				if m:
 					out[c] = out.get(c, 0) | m

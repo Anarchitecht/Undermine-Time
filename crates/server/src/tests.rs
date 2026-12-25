@@ -548,3 +548,28 @@ fn a_burst_of_costly_commands_does_not_stop_the_match() {
         assert!(t < Duration::from_secs(8), "command {}: {t:?}", m[1] >> 1);
     }
 }
+
+/// Only a practice match on this computer takes a prepared start.
+#[test]
+fn only_a_practice_match_is_prepared() {
+    let started = |practice: bool, port: Option<u16>| {
+        let o = Options { practice, port, ..Options::default() };
+        let mut s = Server::new(against("A", 1, 64, 10, &[(0, 0), (1, 0)]), o);
+        let (out, _from) = sync_channel(WAITING);
+        s.hear(In::Join(1, out));
+        let mut hello = Out::new(ask::HELLO);
+        hello.int(VERSION);
+        hello.text("A");
+        hello.text("key");
+        s.hear(In::Say(1, hello.0, None));
+        s.hear(In::Say(1, vec![ask::START], None));
+        let mut o = Out::new(ask::COMMAND);
+        o.command(&Command { op: op::PREPARE, a: vec![0, 3, 0, 2080, 4], text: String::new() });
+        s.hear(In::Say(1, o.0, None));
+        s.update(false);
+        s.m.as_ref().unwrap().world.players[0].landed
+    };
+    assert!(started(true, None));
+    assert!(!started(false, None));
+    assert!(!started(true, Some(1)));
+}

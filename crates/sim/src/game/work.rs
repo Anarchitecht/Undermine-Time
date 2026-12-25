@@ -268,7 +268,7 @@ impl World {
         let clear = |c: u32| {
             self.grid.nbs(c).chain([c]).all(|q| {
                 let x = self.map.get(q);
-                x.bld == 0 && x.farm == 0 && job.is_none_or(|j| !j.prisms.contains_key(&q))
+                x.bld == 0 && x.farm == 0 && job.is_none_or(|j| !j.whole.contains_key(&q))
             })
         };
         let mut best = (i32::MAX, at);
@@ -474,7 +474,10 @@ impl World {
                 let (k, a, m) = self.take_prism(cell, l);
                 self.lower_units(cell);
                 // The place chosen for the soil also holds for the last load of the job.
-                let pile = self.jobs.get(&job).map_or(u32::MAX, |j| j.pile);
+                // It is chosen while the job still names what was dug, so that no soil falls back.
+                let at = self.units[&id].cell;
+                let j = self.jobs.get(&job);
+                let pile = j.map(|j| j.pile).filter(|c| *c != u32::MAX).unwrap_or_else(|| self.pile_site(p, at, j));
                 self.job_done(job, cell, li);
                 let load = if k == SOIL {
                     Load::Soil(a, m)
@@ -484,7 +487,7 @@ impl World {
                 };
                 let u = self.units.get_mut(&id).unwrap();
                 u.carry = Some(load);
-                u.home = if pile == u32::MAX { 0 } else { 0x8000_0000 | pile };
+                u.home = 0x8000_0000 | pile;
             }
             Work::Fill { job, cell, li } => {
                 let l = i32::from(li);
@@ -671,7 +674,7 @@ impl World {
         }
     }
 
-    fn job_done(&mut self, job: u32, cell: u32, li: u8) {
+    pub fn job_done(&mut self, job: u32, cell: u32, li: u8) {
         if let Some(j) = self.jobs.get_mut(&job) {
             if let Some(m) = j.prisms.get_mut(&cell) {
                 *m &= !(1 << li);
@@ -741,7 +744,9 @@ impl World {
                     if x.kind(l) == OPEN || (x.kind(l) != SOIL && !j.mine) {
                         continue;
                     }
-                    if !face(c, l + 1) && !self.grid.nbs(c).any(|q| face(q, l)) {
+                    // A tunnel that climbs is also dug from below, by a worker under the prism.
+                    let below = x.floor(l - 1) && face(c, l - 1);
+                    if !below && !face(c, l + 1) && !self.grid.nbs(c).any(|q| face(q, l)) {
                         continue;
                     }
                     d - l * 2

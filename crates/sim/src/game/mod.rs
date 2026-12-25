@@ -14,6 +14,7 @@ pub mod mapgen;
 pub mod market;
 pub mod path;
 pub mod play;
+pub mod practice;
 pub mod sight;
 pub mod spy;
 pub mod time;

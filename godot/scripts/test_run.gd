@@ -1231,3 +1231,8 @@ func water_cell(g: Node) -> int:
 		if v[2] != 0 and v[2] >> mini(v[1], 14) & 1 == 1:
 			return i
 	return -1
+
+
+# The lessons of the practice, solved with real events. LESSON chooses one of them.
+func run_practice() -> void:
+	await load("res://scripts/practice_test.gd").new().all(self)

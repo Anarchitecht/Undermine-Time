@@ -136,3 +136,5 @@ The GDD and the specification leave these points open, or the playable game depa
 | Numbers of a match | The server keeps 9 numbers of each player every 5 s: people, workers, soldiers, structures, cells of ground, goods in store, research, units lost, structures lost. During the match a player gets only its own; at the end every player sees all of them as a table and as curves. |
 | Hidden messages | A player can hide the messages of another player in the window Players. The other player is not told. |
 | Fairness of maps | On maps for 3 and 5 to 8 players every seat gets each source at the same distance from its base site, if its share has a place there; otherwise at the nearest distance that has one. The shape of the hills differs between seats. |
+| Practice | The main menu offers 8 short lessons. Command 100 prepares their ground, goods, units and structures; the server takes it only in a practice match on the own computer. |
+| Digging upwards | A worker also digs the prism right above its head, so that a tunnel can climb to the surface. Soil that slides out of a planned prism counts as dug. |

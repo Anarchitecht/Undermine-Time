@@ -6,7 +6,7 @@ Linux: unpack the folder and start `UndermineTime.x86_64`. The file `libgodot_br
 
 The game needs a graphics card with OpenGL 3.3.
 
-"Play against the computer" starts a match on your computer. "How to play" in the main menu explains the first ten minutes, the views under the ground, the charge designs and the keys.
+"Play against the computer" starts a match on your computer. "Practice" offers 8 short lessons in which you try each part of the game yourself. "How to play" in the main menu explains the first ten minutes, the views under the ground, the charge designs and the keys.
 
 ## Playing with others
 

@@ -227,6 +227,43 @@ fn an_eliminated_player_leaves_no_worker_at_work() {
     assert_eq!(loaded(&m, NOBODY), 0);
 }
 
+/// A tunnel that climbs to the surface is dug to its end from below, and soil that slides away
+/// from it is not waited for.
+#[test]
+fn a_tunnel_that_climbs_is_dug_to_its_end() {
+    let c = |x: i32, y: i32| (32 + y) * 64 + 32 + x;
+    for (from, low, to) in [(-4i32, 1i32, 10), (-2, 2, 9)] {
+        let mut m = Match::new(&setup(1, 2, 0, 64));
+        // Flat ground with a cliff across it, so that nobody reaches the far end from above.
+        let mut a = vec![0, 3, 0, c(-8, 3), 8, 0, 3, 1, c(0, 0), 0, 1, 3, c(0, 0), 26, 8, 5, 6, 0, 100, 200, 100, 0, 0];
+        a.extend([3, 6, 0, 2, c(-13, 0), 0, 1, 0]);
+        a.extend((-32..32).filter(|y| *y != 0).flat_map(|y| [8, 2, c(4, y), 14]));
+        a.extend([3, 6, 1, 2, c(4, 0), 0, 3, 1]);
+        m.push(0, Command { op: op::PREPARE, a, ..Command::default() });
+        // The workers do nothing but dig.
+        m.push(0, Command { op: op::OFF, a: vec![125], ..Command::default() });
+        run(&mut m, 20);
+        let mut list = Vec::new();
+        for x in from..=to {
+            // Two levels high, down to level index 4 and up again, 1 level in each cell at most.
+            let f = (4 + (low - x).abs()).min(7);
+            list.extend([c(x, 0), (0b11 << f) & 0xFF]);
+        }
+        let mut a = vec![0, 1, -1, list.len() as i32 / 2];
+        a.extend(list);
+        m.push(0, Command { op: op::JOB, a, ..Command::default() });
+        run(&mut m, 20);
+        assert_eq!(m.world.jobs.len(), 1);
+        for _ in 0..600 {
+            if m.world.jobs.is_empty() {
+                break;
+            }
+            run(&mut m, 20);
+        }
+        assert!(m.world.jobs.is_empty(), "{:?}", m.world.jobs);
+    }
+}
+
 /// A command that names more cells than it holds costs no more than its own length.
 #[test]
 fn false_counts_do_not_hold_up_the_match() {
@@ -245,4 +282,56 @@ fn false_counts_do_not_hold_up_the_match() {
     }
     m.update();
     assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+}
+
+/// A practice match starts from a prepared world, which a rewind and equal runs repeat.
+#[test]
+fn a_prepared_world_stands_as_ordered() {
+    let c = 32 * 64 + 32;
+    let start = vec![
+        0, 3, 0, c, 4, // the person has landed with 4 workers
+        0, 3, 1, c, 0, // the other seat is empty
+        1, 3, c, 20, 8, // flat ground
+        3, 6, 0, 0, c, 0, 1, 0, // a city center
+        3, 6, 1, 1, c + 9, 0, 5, 0, // a tower of the other seat
+        4, 7, 1, 1, c + 14, 1, 0, 0, -1, // its soldier
+        5, 6, 0, 100, 200, 300, 50, 70, // goods
+        6, 2, 0, 5, // the research item Tower
+        7, 4, c + 5 * 64, 1, 8, 8, // water
+        8, 2, c - 5 * 64, 14, // rock
+    ];
+    let run_ = |list: Vec<i32>| {
+        let mut m = Match::new(&setup(1, 2, 0, 64));
+        m.push(0, Command { op: op::PREPARE, a: list, ..Command::default() });
+        run(&mut m, 20);
+        m
+    };
+    let m = run_(start.clone());
+    let w = &m.world;
+    assert_eq!(w.units.values().filter(|u| u.owner == 0 && u.kind == UK::Worker).count(), 4);
+    assert!(w.units.values().all(|u| u.fly.is_none()));
+    assert!(w.players[0].landed && w.has(0, Tech::Tower) && !w.has(0, Tech::Wall));
+    assert!(w.blds.values().filter(|b| b.done).count() == 2 && !w.over);
+    assert_eq!(w.on(c as u32 + 9).map(|b| (b.owner, b.h)), Some((1, 5)));
+    assert_eq!(w.map.get((c - 5 * 64) as u32).top(), 14);
+    assert_eq!(w.map.get(c as u32 + 3).top(), 8);
+    assert_eq!(digest(w), digest(&run_(start).world));
+    // Any list of numbers is taken without a stop.
+    let mut s = 77u64;
+    for _ in 0..400 {
+        let list = (0..60)
+            .map(|_| {
+                s = s.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                match s >> 61 {
+                    0 => (s >> 30) as i32,
+                    1 | 2 => (s >> 40) as i32 % 4096,
+                    _ => (s >> 40) as i32 % 12,
+                }
+            })
+            .collect();
+        let mut m = Match::new(&setup(1, 2, 0, 64));
+        m.push(0, Command { op: op::PREPARE, a: list, ..Command::default() });
+        m.update();
+        m.update();
+    }
 }

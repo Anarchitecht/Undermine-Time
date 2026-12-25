@@ -80,6 +80,14 @@ impl Bridge {
         self.open(setup, Options { port: port_of(port), ..Options::default() }, &name)
     }
 
+    /// Starts a practice match on this computer: a second seat that does nothing once the match is
+    /// prepared, and no automatic saves.
+    #[func]
+    fn practice(&mut self, name: GString, number: i32, size: i32) -> bool {
+        let setup = server::against(&name.to_string(), number as u32, size, 10, &[(0, 0), (1, 0)]);
+        self.open(setup, Options { practice: true, ..Options::default() }, &name)
+    }
+
     /// Names the folder of the saved matches, into which the match saves itself every 3 minutes,
     /// and the difference of the local time from UTC in minutes.
     #[func]

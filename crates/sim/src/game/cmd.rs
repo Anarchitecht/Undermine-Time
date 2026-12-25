@@ -60,6 +60,8 @@ pub mod op {
     pub const FEED: u8 = 39;
     /// The computer plays the seat (strength 1 to 3), or the person does again (0).
     pub const AUTO: u8 = 40;
+    /// The prepared start of a practice match (`practice.rs`).
+    pub const PREPARE: u8 = 100;
 }
 
 /// The orders of the act `ORDER`.
@@ -234,6 +236,7 @@ impl World {
         let own = |w: &World, i: i32| w.blds.get(&(i as u32)).is_some_and(|b| b.owner == p);
         match c.op {
             op::ORDER => self.order(p, &c.a),
+            op::PREPARE => self.prepare(&c.a),
             op::PLACE => {
                 // Kind, cell, turn, level or −1, height, then workers.
                 let (Some(k), Some(cell)) = (BK::of(a(0) as u8), self.cell_ok(a(1))) else { return };

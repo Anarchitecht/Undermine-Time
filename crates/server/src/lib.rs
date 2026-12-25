@@ -174,6 +174,9 @@ pub struct Options {
     pub watch: bool,
     /// Where automatic saves go.
     pub store: Option<Store>,
+    /// A practice match on this computer: its client may prepare the world. It is not saved by
+    /// itself.
+    pub practice: bool,
 }
 
 struct Client {
@@ -231,6 +234,7 @@ struct Server {
     store: Option<Store>,
     saved_at: Instant,
     over: bool,
+    practice: bool,
     about: Arc<Mutex<lan::Open>>,
     stats: stats::Stats,
 }
@@ -312,7 +316,8 @@ impl Server {
             pace: 1,
             turn: 0,
             keys: vec![String::new(); rec.setup.seats.len()],
-            store: o.store.filter(|_| !o.watch),
+            store: o.store.filter(|_| !o.watch && !o.practice),
+            practice: o.practice && o.port.is_none(),
             saved_at: Instant::now(),
             over: false,
             about: Arc::default(),
@@ -769,7 +774,8 @@ impl Server {
             ask::START if host && gather && !self.loading() => self.begin(),
             ask::COMMAND if !self.watch && self.started && !self.loading() => {
                 let c = wire::command(&mut r);
-                let fits = wire::whole(&r) && c.op < 200 && c.a.len() <= wire::NUMBERS && c.text.len() <= 1000;
+                let may = c.op != op::PREPARE || self.practice;
+                let fits = may && wire::whole(&r) && c.op < 200 && c.a.len() <= wire::NUMBERS && c.text.len() <= 1000;
                 if !fits {
                     self.clients[i].bad += 10;
                 } else if let Some(s) = self.clients[i].seat {

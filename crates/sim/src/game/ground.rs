@@ -191,6 +191,11 @@ impl World {
                 && t - h > 1
             {
                 let (_, s, m) = self.take_prism(c, t - 1);
+                // Soil that has slid away needs no digging any more.
+                let jobs: Vec<u32> = self.jobs.values().filter(|j| !j.fill).map(|j| j.id).collect();
+                for j in jobs {
+                    self.job_done(j, c, t as u8 - 1);
+                }
                 self.lay_soil(q, s, m, true);
                 self.lower_units(c);
                 if n == 0 {

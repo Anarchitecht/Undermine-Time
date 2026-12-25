@@ -129,7 +129,7 @@ impl Match {
         }
         for p in 0..self.world.players.len() as u8 {
             let x = &self.world.players[p as usize];
-            if x.ai > 0 && x.alive && (self.world.tick + u32::from(p) * 7).is_multiple_of(20) && !self.world.over {
+            if x.ai > 0 && x.ai != super::practice::STILL && x.alive && (self.world.tick + u32::from(p) * 7).is_multiple_of(20) && !self.world.over {
                 cmds.extend(ai::think(&self.world, p).into_iter().map(|c| (p, c)));
             }
         }

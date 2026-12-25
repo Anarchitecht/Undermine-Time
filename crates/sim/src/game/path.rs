@@ -228,7 +228,8 @@ impl World {
                     return false;
                 }
                 if q == c {
-                    return z == li + 1;
+                    // The prism under the feet, or the one right above the head.
+                    return z == li + 1 || z == li - 1;
                 }
                 let dz = li - z;
                 self.grid.dist(q, c) == 1 && (-2..=1).contains(&dz) && {

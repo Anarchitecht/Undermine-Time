@@ -12,6 +12,7 @@ const Backdrop := preload("res://scripts/backdrop.gd")
 const Sound := preload("res://scripts/sound.gd")
 const Lobby := preload("res://scripts/lobby.gd")
 const Finder := preload("res://scripts/finder.gd")
+const Practice := preload("res://scripts/practice.gd")
 const PORT := 24710
 const SAVES := "user://saves"
 
@@ -165,7 +166,8 @@ func menu(text := "") -> void:
 	var saves := _saves()
 	if not saves.is_empty():
 		items.append(_big("Continue the last match", _open_save.bind(saves[0].get_basename()), saves[0].get_basename()))
-	items += [_big("Play against the computer", match_page.bind(false)),
+	items += [_big("Practice", Practice.page.bind(self), "Short lessons, each in a match of a few minutes."),
+		_big("Play against the computer", match_page.bind(false)),
 		_big("Open a match for others", match_page.bind(true), "Others join over the network."),
 		_big("Join a match", join_page),
 		_big("Saved matches", load_page),
