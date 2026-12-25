@@ -622,9 +622,12 @@ func run_guide() -> void:
 	var seen := {}
 	g.act(R.Op.AUTO, [2])
 	main.bridge.pace(32)
-	for i in 25:
+	# The end is a time of the match: a slow machine reaches it later and then shows the same steps.
+	for i in 90:
 		await wait(1.0)
 		seen[h.guide_text.text] = R.clock(g.status[6])
+		if g.status[6] >= 1700 or g.status[4] != 0:
+			break
 	for t: String in seen:
 		print(seen[t], "  ", t)
 	check(seen.size() >= 6, "%d steps were shown one after another" % seen.size())
