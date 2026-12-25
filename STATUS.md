@@ -21,6 +21,16 @@ The game runs from menu to victory against computer players and over the network
 | Packed game | `tools/export-game.sh`, `.github/workflows/game.yml` | Windows and Linux; the Windows program passes the runs `pages`, `guide`, `look` and `nature` on a Windows machine of GitHub |
 | Not checked | | speed on a graphics card, how the sound is heard by a person, a match over the internet, balance against people: a match against the easy opponent, built by the medium computer until minute 14 and then played by an agent with mouse and keys, was stopped at minute 66 without a winner |
 
+Open work of the playable game, 2026-12-25:
+
+- Attacks on a city by a new player: single soldiers and pairs do 25 % damage to structures; no match against easy has been won by hand yet.
+- The step from easy to medium is large. The numbers of easy are `AI_EASY_*` in `crates/sim/src/game/tune.rs`.
+- Food is short in the first 5 minutes. Soldiers sent at a structure ignore attackers.
+- Some matches between computer players have no winner after 45 minutes; computer players rarely dig tunnels.
+- Water does not cross a dry cell whose ground is level with its surface; a channel has to start in the lake.
+- A city center can be placed on crystals. Quick repeated clicks on "Farm +7" are lost.
+- The formations L and cross, and a real "Best merge", have not been seen in the client.
+
 ## `PP0` — The repository is ready for task sessions
 
 | Task | Work | State | Commit | Sessions |
