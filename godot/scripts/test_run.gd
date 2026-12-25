@@ -437,7 +437,7 @@ func run_spy() -> void:
 	var home: int = g.blds[mine(R.K.CENTER)[0]].v[2]
 	var spot := -1
 	for c: int in g.bridge.disc(home, 26):
-		if g.bridge.dist(c, home) > 6 and g.bridge.cell(c)[1] > 3 and Array(g.bridge.disc(c, 5)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[2] == 0):
+		if g.bridge.dist(c, home) > 6 and g.bridge.cell(c)[1] > 3 and Array(g.bridge.disc(c, 5)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[2] == 0) and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.cell(q)[1] == g.bridge.cell(c)[1]):
 			spot = c
 			break
 	check(spot >= 0, "a free place exists")
@@ -445,6 +445,7 @@ func run_spy() -> void:
 	await point(spot)
 	await wait(0.3)
 	await shot("spy_place")
+	check(g.hover.size() == 3 and g.hover[0] == spot, "the ray meets the place of the charge")
 	await click(spot)
 	await wait(0.5)
 	check(g.table(R.It.CHARGE).size() == 1, "the charge is ordered")

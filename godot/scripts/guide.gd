@@ -71,8 +71,13 @@ static func next(g: Node, designs: int) -> String:
 		return "Click the combining center and train a spy."
 	if designs == 0:
 		return "Open Charges (I), draw the shape of a charge level by level, and save it under a name."
-	if _people(g, 1, 3) < 6:
-		return "Combine 6 or more large units before you attack: soldiers of one, two and three kinds beat different enemies. Players (P) shows what the enemy has."
+	var brutes := 0
+	for u: int in g.units:
+		var v: PackedInt32Array = g.units[u].v
+		if v[0] == g.player and v[1] == 1 and mini(v[2], mini(v[3], v[4])) > 0:
+			brutes += 1
+	if brutes < 6:
+		return "Combine 6 siege brutes before you attack: 1 or 2 soldiers of each of the three kinds in one unit. They break structures 4 times as fast, and fire from towers hardly hurts them. You have %d." % brutes
 	if not g.blds.values().any(func(b: Dictionary) -> bool: return b.v[1] != g.player and b.v[1] < 8):
 		return "Find the enemy: send one soldier to the dark parts of the small map. A click with the right button there gives the order."
 	return "Send the spy to place a charge under an enemy tower, then select the army, press Attack-move and click in the enemy city. A player who has neither a city center nor a time tower for 5 minutes loses."
