@@ -9,7 +9,7 @@ A specification file has five tasks: a writes it, b reviews it against the GDD, 
 A defect found outside a task is added under "Defects outside tasks" and is not corrected by the session that found it.
 
 
-## State of the playable game, 2026-12-24
+## State of the playable game, 2026-12-25
 
 The game runs from menu to victory against computer players and over the network. The task lines below are suspended, including those "in work" (`docs/decisions/2026-12-22-playable-game-first.md`).
 
@@ -19,13 +19,13 @@ The game runs from menu to victory against computer players and over the network
 | Match host, network, saved matches | `crates/server/`, `crates/protocol/` | built; tests in `crates/server/src/tests.rs` |
 | Program of the player | `godot/`, `crates/godot-bridge/` | built; runs of `docs/tests-client.md` pass |
 | Packed game | `tools/export-game.sh`, `.github/workflows/game.yml` | Windows and Linux; the Windows program passes the runs `pages`, `guide`, `look` and `nature` on a Windows machine of GitHub |
-| Not checked | | speed on a graphics card, how the sound is heard by a person, a match over the internet, balance against people: a match against the easy opponent, built by the medium computer until minute 14 and then played by an agent with mouse and keys, was stopped at minute 66 without a winner |
+| Not checked | | speed on a graphics card, how the sound is heard by a person, a match over the internet, balance against people. On 2026-12-25 an agent won a match against easy on map 1 at 19:55 with mouse and keys alone, with 4 siege brutes and pauses to think; no person has played one |
 
 Open work of the playable game, 2026-12-25:
 
-- Attacks on a city by a new player: single soldiers and pairs do 25 % damage to structures; no match against easy has been won by hand yet.
+- Matches against easy: `cargo run --release -p sim --example novice` plays a plain imitation of a new player. On maps 1 to 24, in 5 ways to play, it wins 97 of 120 matches; before the change of 2026-12-25 it won 38. It still loses mostly where it has no soldiers when the first enemy comes after minute 15.
 - The step from easy to medium is large. The numbers of easy are `AI_EASY_*` in `crates/sim/src/game/tune.rs`.
-- Food is short in the first 5 minutes. Soldiers sent at a structure ignore attackers.
+- Food is short in the first 5 minutes.
 - Some matches between computer players have no winner after 45 minutes; computer players rarely dig tunnels.
 - Water does not cross a dry cell whose ground is level with its surface; a channel has to start in the lake.
 - A city center can be placed on crystals. Quick repeated clicks on "Farm +7" are lost.

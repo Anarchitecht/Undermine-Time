@@ -24,6 +24,8 @@
 | `host` and `guest` | Two programs in one match over TCP, started at the same time; the guest finds the match in the own network |
 | `watch_saved` | The newest saved match as a recording (run `play` before it) |
 
+`cargo run --release -p sim --example novice` needs no client: it lets a plain imitation of a new player play against a computer player on several maps and prints who wins. Its arguments are at the top of `crates/sim/examples/novice.rs`.
+
 The environment variables `SIZE` (for example `1280x720`) and `TEXT` (for example `1.3`, the size of the text) change the window of every run.
 
 In `play` and `spy` the computer builds the city first, against the easy opponent, and the check goes on as soon as the city has what it needs.

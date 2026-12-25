@@ -34,7 +34,9 @@ pub mod mind {
     pub const EXIT: usize = 10;
     pub const DUG: usize = 11;
     pub const LOOK: usize = 12;
-    pub const SLOTS: usize = 13;
+    /// Tick at which strength 1 last ordered a soldier.
+    pub const TRAIN: usize = 13;
+    pub const SLOTS: usize = 14;
 }
 
 /// One way to open a match. Every number is a difference from the steady plan or a minute.
@@ -230,6 +232,14 @@ impl Mind<'_> {
         else {
             return;
         };
+        // Without workers and without the food for one, everything else waits for food.
+        let (w, p) = (self.w, self.p);
+        if s[FOOD] < WORKER_FOOD && !w.units.values().any(|u| u.owner == p && u.kind == UK::Worker) {
+            if let Some(i) = (1..4).max_by_key(|i| (s[*i], *i)).filter(|i| s[*i] > 0) {
+                self.say(op::SWAP, alloc::vec![i as i32, 100, FOOD as i32]);
+            }
+            return;
+        }
         let (few, many, n) = if self.ai >= 2 { (200, 400, 100) } else { (150, 500, 150) };
         if s[low] < few && s[high] > many {
             self.say(op::SWAP, alloc::vec![high as i32, n, low as i32]);
@@ -490,9 +500,21 @@ impl Mind<'_> {
         let mix = self.wanted();
         // A type that the next units do not need waits with fewer soldiers.
         let most = |t: usize| if mix[t] == 0 { 1 } else { AI_WAITING };
-        let first = if self.plan.early && me.ai >= 3 { 9 } else { 12 };
+        // Strength 1 goes on training when a raid has killed many of its few workers.
+        let first = match me.ai {
+            0 | 1 => 6,
+            _ if self.plan.early && me.ai >= 3 => 9,
+            _ => 12,
+        };
         // Strength 1 stops at a number of soldiers that a new player can meet.
-        let mut room = if me.ai >= 2 { i32::MAX } else { easy_army(self.minute) - self.soldiers() };
+        // One that falls is replaced slowly.
+        let mut room = if me.ai >= 2 {
+            i32::MAX
+        } else if self.since(mind::TRAIN, AI_EASY_TRAIN) {
+            (easy_army(self.minute) - self.soldiers()).min(1)
+        } else {
+            0
+        };
         let foes = self.seen_foes(AI_RECALL);
         // Research that waits for food comes before soldiers, unless enemies are near.
         let next = me.research_queue.first().map_or(0, |t| TECHS[*t as usize].1[FOOD]);
@@ -518,6 +540,9 @@ impl Mind<'_> {
                     let full = if feed && b.tube != 0 { waiting[t] >= most(t) * centers } else { ones[t] >= most(t) * 2 };
                     if b.queue.is_empty() && workers >= first && me.pop < me.cap && !full && me.stock[FOOD] >= save && room > 0 {
                         room -= 1;
+                        if me.ai < 2 {
+                            self.keep(mind::TRAIN, w.tick as i32);
+                        }
                         self.say(op::PRODUCE, alloc::vec![b.id as i32, 1, 0, 0, 0, 1]);
                     }
                 }
@@ -664,7 +689,7 @@ impl Mind<'_> {
         }
         // Housing: a tower whenever the population comes near the cap.
         // Low towers house people at less cost, and are up sooner.
-        let tower_h = if me.ai >= 2 && me.cap < 45 { 3 } else { 4 + i32::from(me.ai) };
+        let tower_h = if me.ai >= 2 && me.cap < 45 { 3 } else if me.ai >= 2 { 4 + i32::from(me.ai) } else { AI_EASY_TOWER };
         let most = if me.ai >= 2 {
             (60 + 40 * i32::from(me.ai)).min(AI_PEOPLE / w.players.len() as i32)
         } else {

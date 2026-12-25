@@ -962,3 +962,47 @@ fn a_site_gets_a_builder_from_the_gatherers() {
     let left = gather(&m);
     assert!(left >= 2, "only {left} still gather");
 }
+
+/// A soldier that was sent at a building strikes back at the enemy soldier that hits it, and goes on
+/// with the building after the fight. At a wall it does not let itself be held up.
+#[test]
+fn a_soldier_sent_at_a_building_strikes_back() {
+    for (kind, strikes) in [(BK::Quarry, true), (BK::Wall, false)] {
+        let mut m = arena();
+        let w = &mut m.world;
+        let b = built(w, 1, kind, at(w, 30, 30), 1);
+        let mine = man(w, 0, [2, 0, 0], at(w, 27, 30));
+        act(&mut m, 0, op::ORDER, vec![order::ATTACK_BLD, 0, b as i32, 0, mine as i32]);
+        run(&mut m, 5 * TPS);
+        assert!(m.world.blds[&b].hp < m.world.blds[&b].max, "it attacks the {kind:?}");
+        let c = m.world.units[&mine].cell;
+        // On its own side: a structure between them would hide the enemy.
+        let foe = man(&mut m.world, 1, [1, 0, 0], c - 3);
+        run(&mut m, 6 * TPS);
+        let hurt = m.world.units.get(&foe).is_none_or(|u| u.hp < u.max);
+        assert_eq!(hurt, strikes, "{kind:?}");
+        if strikes {
+            run(&mut m, 14 * TPS);
+        }
+        let now = m.world.blds[&b].hp;
+        run(&mut m, 3 * TPS);
+        assert!(m.world.units.contains_key(&mine) && m.world.blds[&b].hp < now, "it goes on with the {kind:?}");
+    }
+}
+
+/// More soldiers than have room beside a tower attack the building near it meanwhile; when what they
+/// were sent at has fallen, they go on with what stands near.
+#[test]
+fn soldiers_without_a_place_attack_the_next_structure() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let t = built(w, 1, BK::Tower, at(w, 30, 30), 1);
+    let q = built(w, 1, BK::Quarry, at(w, 28, 34), 1);
+    let us: Vec<i32> = (0..24).map(|i| man(w, 0, [1, 0, 0], at(w, 22 + i % 2, 20 + i)) as i32).collect();
+    act(&mut m, 0, op::ORDER, [vec![order::ATTACK_BLD, 0, t as i32, 0], us].concat());
+    run(&mut m, 30 * TPS);
+    let hurt = |m: &Match, b: u32| m.world.blds.get(&b).is_none_or(|b| b.hp < b.max);
+    assert!(hurt(&m, t) && hurt(&m, q));
+    run(&mut m, 300 * TPS);
+    assert!(!m.world.blds.contains_key(&t) && !m.world.blds.contains_key(&q));
+}

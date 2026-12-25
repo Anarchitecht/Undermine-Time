@@ -48,6 +48,8 @@ pub const BRUTE_TOWER_PCT: i32 = 10;
 /// Hit points that one worker repairs in one second.
 pub const REPAIR: i32 = 30;
 pub const UNDER_ATTACK_T: u32 = 200;
+/// So long after a hit a unit that attacks a structure looks for soldiers to strike back at.
+pub const ANSWER_T: u32 = 3 * TPS as u32;
 
 // ---- production (§11, open) ----
 pub const WORKER_FOOD: i32 = 40;
@@ -190,8 +192,15 @@ pub const AI_NOTICE: i32 = 60;
 pub const AI_EASY_WAR: i32 = 28;
 /// Most soldiers of strength 1: minute and number, with a straight line between two entries.
 pub const AI_EASY_ARMY: [(i32, i32); 4] = [(5, 2), (15, 6), (25, 12), (40, 20)];
-/// Workers of strength 1, and the population that its towers are built for.
+/// Workers of strength 1.
 pub const AI_EASY_WORKERS: i32 = 16;
+/// Seconds between two soldiers of strength 1, so that an army it has lost stays lost for some time.
+pub const AI_EASY_TRAIN: i32 = 60;
+/// Minute from which it mans a tower.
+pub const AI_EASY_GUARD: i32 = 40;
+/// Height of its towers.
+pub const AI_EASY_TOWER: i32 = 3;
+/// The population that its towers are built for.
 pub const AI_EASY_PEOPLE: i32 = 44;
 /// A computer player without a city center surrenders after this many seconds without an army.
 pub const AI_HOPE: i32 = 120;

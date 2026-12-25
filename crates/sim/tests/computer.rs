@@ -122,7 +122,8 @@ fn a_computer_player_takes_one_ally() {
 #[test]
 fn walls_enclose_the_city() {
     let ring = (1..6).any(|number| {
-        let mut m = start(number, &[3, 1]);
+        // Against easy the match is over before the walls stand.
+        let mut m = start(number, &[3, 3]);
         for _ in 0..30 {
             run(&mut m, 60);
             let zone = m.world.zone.iter().filter(|z| **z == 0).count();
@@ -155,5 +156,41 @@ fn easy_keeps_a_small_army() {
                 assert!(half != 50 || k >= 4, "map {number}: only {k} soldiers at minute 25");
             }
         }
+    }
+}
+
+/// A computer player without workers and food swaps what else it has for the food of a worker.
+/// Without that, a match of two such players had no end.
+#[test]
+fn a_city_without_workers_buys_food() {
+    let mut m = start(1, &[1, 1]);
+    for _ in 0..20 {
+        run(&mut m, 60);
+        if has(&m.world, 0, BK::Market) {
+            break;
+        }
+    }
+    assert!(has(&m.world, 0, BK::Market));
+    m.world.units.retain(|_, u| u.owner != 0 || u.kind != UK::Worker);
+    m.world.players[0].stock = [10, 100, 100, 490, 0];
+    run(&mut m, 60);
+    assert!(!m.world.over);
+    assert!(m.world.units.values().any(|u| u.owner == 0 && u.kind == UK::Worker));
+}
+
+/// Easy sends one unit to look for the enemy, not one after another.
+#[test]
+fn easy_sends_one_scout() {
+    let mut m = start(2, &[1, 1]);
+    run(&mut m, 14 * 60);
+    assert!(!m.world.over);
+    for _ in 0..60 {
+        run(&mut m, 5);
+        let seen = m.world.players[0].seen.values().any(|b| b.owner == 1);
+        let home = m.world.blds.values().find(|b| b.owner == 0 && b.kind == BK::Center).unwrap().cell;
+        // Nearer to the city they may meet a scout of the enemy.
+        let looks = |u: &&Unit| u.owner == 0 && u.kind == UK::Soldier && m.world.grid.dist(u.cell, home) > 26;
+        let out = m.world.units.values().filter(looks).count();
+        assert!(seen || out <= 1, "{out} units are out");
     }
 }

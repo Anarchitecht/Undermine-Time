@@ -174,6 +174,11 @@ impl World {
 
     /// The enemy unit whose death saves the unit the most damage (§10.11, card Q-GEN-083).
     pub fn pick(&self, s: &Scratch, u: &Unit) -> Option<u32> {
+        self.pick_from(s, u, false)
+    }
+
+    /// The same choice, with `armed` only among soldiers and mutants.
+    fn pick_from(&self, s: &Scratch, u: &Unit, armed: bool) -> Option<u32> {
         let tower = u.inside != 0;
         let reach = if tower { self.blds.get(&u.inside).map_or(0, |b| 6 + b.h + 7) } else { u.range() };
         let high = u.f == ROOF || tower;
@@ -181,6 +186,9 @@ impl World {
         for id in self.around(s, u.cell, reach) {
             let v = &self.units[&id];
             if !self.hostile(u, v) || v.doomed >= v.hp || v.hp <= 0 || v.kind == UK::Carrier {
+                continue;
+            }
+            if armed && !matches!(v.kind, UK::Soldier | UK::Mutant) {
                 continue;
             }
             let d = self.grid.dist(u.cell, v.cell);
@@ -843,9 +851,21 @@ impl World {
                     Target::Building(b, _) => self.blds.contains_key(&b),
                 };
                 if !alive {
+                    let here = u.node();
                     self.finish(id);
+                    // The structure fell: the unit goes on with those that stand near it.
+                    let u = &self.units[&id];
+                    if matches!(t, Target::Building(..)) && u.order == Order::None && self.near_structure(s, u, u.cell, false).is_some() {
+                        self.units.get_mut(&id).unwrap().order = Order::Sweep(here);
+                    }
                     return;
                 }
+                if let Target::Building(b, _) = t
+                    && self.answer(s, id, b)
+                {
+                    return;
+                }
+                let u = &self.units[&id];
                 let reach = u.range();
                 if u.next.is_none() && self.strike(id, t) {
                     self.units.get_mut(&id).unwrap().path.clear();
@@ -865,6 +885,23 @@ impl World {
                     {
                         let u = self.units.get_mut(&id).unwrap();
                         u.order = Order::Attack(Target::Building(n, self.blds[&n].cell));
+                        return;
+                    }
+                    // Every place beside it is taken: meanwhile another structure near by.
+                    if let Target::Building(b, _) = t
+                        // Not in the ticks in which it looks for a cell of its own.
+                        && (self.tick + id) % 10 == 3
+                        && !matches!(self.blds[&b].kind, BK::Wall | BK::Gate)
+                        && !self.room_beside(s, b)
+                        && let Some(n) = self.near_structure(s, &self.units[&id], self.blds[&b].cell, false)
+                    {
+                        let next = Order::Attack(Target::Building(n, self.blds[&n].cell));
+                        let u = self.units.get_mut(&id).unwrap();
+                        let old = core::mem::replace(&mut u.order, next);
+                        if !u.queue.contains(&old) {
+                            u.queue.insert(0, old);
+                        }
+                        (u.path_to, u.wait) = (0, 0);
                         return;
                     }
                     // No way to it: fight what is in range.
@@ -921,6 +958,21 @@ impl World {
                 }
             }
             _ => self.finish(id),
+        }
+    }
+
+    /// A unit that was sent at a structure and is hit strikes back at the enemy soldiers in its
+    /// range, and goes on with the structure when none is left there. At a wall or a gate it does
+    /// not let itself be held up, because defenders on the wall would stop every breach.
+    fn answer(&mut self, s: &Scratch, id: u32, b: u32) -> bool {
+        let u = &self.units[&id];
+        let hit = u.hit_at > 0 && self.tick <= u.hit_at + ANSWER_T;
+        if !hit || u.next.is_some() || matches!(self.blds[&b].kind, BK::Wall | BK::Gate) {
+            return false;
+        }
+        match self.pick_from(s, u, true) {
+            Some(v) if self.tick >= u.ready => self.strike(id, Target::Unit(v)),
+            v => v.is_some(),
         }
     }
 
@@ -1021,8 +1073,20 @@ impl World {
         if !now && !(self.tick + id).is_multiple_of(10) {
             return false;
         }
+        if let Some(b) = self.near_structure(s, &self.units[&id], self.units[&id].cell, shut) {
+            let c = self.blds[&b].cell;
+            let u = self.units.get_mut(&id).unwrap();
+            u.target = Some(Target::Building(b, c));
+            return true;
+        }
+        false
+    }
+
+    /// The nearest enemy structure within 6 cells of a cell that the unit sees and that has a free
+    /// place beside it. Walls count only for a unit that is `shut` out of its goal.
+    fn near_structure(&self, s: &Scratch, u: &Unit, at: u32, shut: bool) -> Option<u32> {
         let mut best: Option<(i32, u32)> = None;
-        for c in self.grid.disc(u.cell, 6) {
+        for c in self.grid.disc(at, 6) {
             if let Some(b) = self.on(c)
                 && self.enemies(u.owner, b.owner)
                 && (shut || b.kind != BK::Wall)
@@ -1036,13 +1100,7 @@ impl World {
                 }
             }
         }
-        if let Some((_, b)) = best {
-            let c = self.blds[&b].cell;
-            let u = self.units.get_mut(&id).unwrap();
-            u.target = Some(Target::Building(b, c));
-            return true;
-        }
-        false
+        best.map(|x| x.1)
     }
 
     // ---- ladders (§5.6) ----

@@ -204,8 +204,11 @@ impl<'a> Mind<'a> {
         let lost = !me.seen.values().any(|b| w.enemies(p, b.owner) && b.kind != BK::Wall);
         if lost && self.minute >= 15 {
             let n = w.grid.len() as u32;
-            // Strength 1 sends only one unit to look.
-            for u in free.iter().take(if self.ai == 1 { 1 } else { free.len() }) {
+            // Strength 1 sends one unit to look, and the next one when that has not come back: more
+            // of them together kill every worker of a player who has no soldiers yet.
+            let out = men.iter().any(|u| dist(u.cell, at) > HOME || !idle(u));
+            let send = if self.ai >= 2 { free.len() } else { usize::from(!out) };
+            for u in free.iter().take(send) {
                 let c = (w.tick / 20 * 31 + u.id * 7919) % n;
                 if !w.grid.is_edge(c) {
                     self.order(order::SWEEP, w.surface(c) as i32, 0, &[*u]);
@@ -264,11 +267,13 @@ impl<'a> Mind<'a> {
         let (w, p) = (self.w, self.p);
         let mut towers: Vec<&Building> =
             w.blds.values().filter(|b| b.owner == p && b.kind == BK::Tower && b.works()).collect();
-        // Strength 3 mans the tallest towers, the others the first ones.
+        // Strength 3 mans the tallest towers, the others the first ones. Strength 1 mans one tower,
+        // and that late: one soldier in a tower stops an army of single soldiers.
         if self.ai >= 3 {
             towers.sort_by_key(|b| (-b.h, b.id));
         }
-        for (n, b) in towers.into_iter().take(if self.ai >= 2 { 2 + self.ai as usize } else { 1 }).enumerate() {
+        let most = if self.ai >= 2 { 2 + self.ai as usize } else { usize::from(self.minute >= AI_EASY_GUARD) };
+        for (n, b) in towers.into_iter().take(most).enumerate() {
             if b.garrison != 0 || b.pad {
                 continue;
             }
