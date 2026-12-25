@@ -34,6 +34,8 @@ func _draw() -> void:
 			numbers[u] = g + 1
 	var font := get_theme_default_font()
 	var s := get_viewport_rect().size
+	if game.land.style != 0:
+		_arrows(cam, font, s)
 	for id: int in game.units:
 		var u: Dictionary = game.units[id]
 		if not u.node.visible or cam.is_position_behind(u.node.position):
@@ -147,6 +149,36 @@ func _draw() -> void:
 		if does != "":
 			lines.append("Right click: " + does)
 		_facts(lines, font, s)
+
+
+# In a view of a level an arrow stands over every unit: filled on the level itself, a large outline
+# that points up for a unit above it, a small one that points down for a unit below, with the
+# number of levels between.
+func _arrows(cam: Camera3D, font: Font, s: Vector2) -> void:
+	var cut: int = game.land.high()
+	for id: int in game.units:
+		var u: Dictionary = game.units[id]
+		if u.v[12] & R.HIDDEN:
+			continue
+		var at: Vector3 = u.node.position
+		var d := int(at.y / Art.LH + 0.1) - cut
+		at.y = (cut + 1 if d > 0 else cut) * Art.LH
+		if cam.is_position_behind(at):
+			continue
+		var p := cam.unproject_position(at)
+		if p.x < 0 or p.y < 0 or p.x > s.x or p.y > s.y:
+			continue
+		var col := Art.owner_colour(u.v[0]).lightened(0.3)
+		if d == 0:
+			p.y -= 34
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-6, -8), p + Vector2(6, -8), p + Vector2(0, 2)]), col)
+			continue
+		var w := 7.0 if d > 0 else 4.5
+		var up := -1.0 if d > 0 else 1.0
+		var tri := PackedVector2Array([p + Vector2(-w, -up * w * 0.7), p + Vector2(w, -up * w * 0.7), p + Vector2(0, up * w), p + Vector2(-w, -up * w * 0.7)])
+		draw_polyline(tri, Color(0, 0, 0, 0.8), 3.5, true)
+		draw_polyline(tri, col, 1.6, true)
+		draw_string(font, p + Vector2(w + 2, 4), str(absi(d)), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
 
 
 # A box beside the mouse: the first line is the name, the others are facts.

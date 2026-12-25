@@ -48,7 +48,7 @@ static func next(g: Node, designs: int) -> String:
 	if not g.has(R.T.COMBINING):
 		return "Open Research (N) and start Combining center. Every other structure depends on it."
 	if _done(g, R.K.COMBINING) == 0:
-		return "Build the combining center. Leave room beside it: barracks belong within 8 cells of it."
+		return "Build the combining center. Colours show the spaces for the barracks around it: choose a place where at least one of each colour shows."
 	if not g.has(R.T.STANDARD):
 		return "Research Granary and Standard farming. Berries run out; farms do not."
 	if _done(g, R.K.GRANARY) == 0:
@@ -59,8 +59,15 @@ static func next(g: Node, designs: int) -> String:
 		return "Research Quarry and Tower."
 	if _done(g, R.K.TOWER) == 0:
 		return "Build a tower. It houses people, and soldiers on top shoot far."
+	if not g.table(R.It.JOB).is_empty():
+		g.set_meta("dug", true)
+	# The step goes after 2 minutes too: nobody has to dig.
+	if not g.has_meta("dig_at"):
+		g.set_meta("dig_at", g.status[6])
+	if not g.has_meta("dug") and g.status[6] < g.get_meta("dig_at") + 120:
+		return "Dig: press Tunnel (J), click a start on the grass, press 3 for the depth, click further points, then Enter. The keys 1 to 7 show the earth at each level, 0 the surface. Tunnels lead under walls and to ore."
 	if _done(g, R.K.MELEE) + _done(g, R.K.MAGIC) + _done(g, R.K.RANGED) < 3:
-		return "Research and build the three barracks within 8 cells of the combining center. Tubes join them by themselves."
+		return "Research the three barracks and build each on a marked space beside the combining center. Tubes join them by themselves."
 	if _people(g, 1, 3) == 0:
 		return "Order soldiers in the barracks, then click the combining center and combine them into a larger unit."
 	if _done(g, R.K.TIME_TOWER) == 0:

@@ -38,7 +38,7 @@ fn equal_runs_give_equal_worlds() {
 /// §15.4: a rewind brings back the world of the earlier tick, and only the spent crystals differ.
 #[test]
 fn a_rewind_restores_the_world() {
-    let mut m = Match::new(&setup(2, 2, 2, 96));
+    let mut m = Match::new(&setup(2, 2, 3, 96));
     let mut past = Vec::new();
     let mut done = false;
     for _ in 0..50 * 60 * TPS {

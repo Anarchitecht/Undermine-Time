@@ -36,7 +36,7 @@ use world::*;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seat {
     pub name: String,
-    /// 0 a person, 1 to 3 a computer player of rising strength.
+    /// 0 a person, 2 a medium and 3 a hard computer player.
     pub ai: u8,
     pub team: u8,
 }
@@ -53,6 +53,12 @@ pub struct Setup {
     pub seats: Vec<Seat>,
 }
 
+/// The strength of a computer player: 2 is medium and 3 is hard. The number 1 once meant easy, which
+/// the game no longer has; 0 is a person.
+pub fn strength(ai: u8) -> u8 {
+    if ai == 1 { 2 } else { ai }
+}
+
 impl World {
     pub fn new(s: &Setup) -> World {
         let (w, h) = (s.w.clamp(40, 200), s.h.clamp(40, 200) & !1);
@@ -66,7 +72,7 @@ impl World {
             .enumerate()
             .map(|(i, seat)| Player {
                 alive: true,
-                ai: seat.ai,
+                ai: strength(seat.ai),
                 name: seat.name.clone(),
                 stock: [0; 5],
                 half: [0; 4],

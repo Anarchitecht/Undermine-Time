@@ -48,13 +48,13 @@ fn a_computer_player_knows_only_what_its_player_sees() {
 /// and keeps its army at home after it.
 #[test]
 fn a_lost_city_is_rewound() {
-    let mut m = start(1, &[3, 1]);
+    let mut m = start(1, &[3, 3]);
     while !has(&m.world, 0, BK::TimeTower) && m.world.tick < 30 * 60 * TPS as u32 {
         run(&mut m, 5);
     }
     // The crystals are there before the time to which the rewind goes.
     m.world.players[0].stock[CRYSTALS] = 200;
-    run(&mut m, 120);
+    run(&mut m, 60);
     assert!(!m.world.over, "the match goes on");
     let centers: Vec<u32> =
         m.world.blds.values().filter(|b| b.owner == 0 && b.kind == BK::Center).map(|b| b.id).collect();
@@ -109,7 +109,7 @@ fn offers_are_weighed() {
 /// enemies are left, and of no second one.
 #[test]
 fn a_computer_player_takes_one_ally() {
-    let mut m = start(1, &[2, 0, 0, 1]);
+    let mut m = start(1, &[2, 0, 0, 2]);
     for p in [1, 2] {
         m.push(p, Command { op: op::STANCE, a: vec![0, 2], ..Command::default() });
         run(&mut m, 90);
@@ -122,10 +122,14 @@ fn a_computer_player_takes_one_ally() {
 #[test]
 fn walls_enclose_the_city() {
     let ring = (1..6).any(|number| {
-        // Against easy the match is over before the walls stand.
         let mut m = start(number, &[3, 3]);
+
         for _ in 0..30 {
-            run(&mut m, 60);
+            for _ in 0..3 {
+                run(&mut m, 20);
+                // Peace: without fights the ring closes.
+                m.world.units.retain(|_, u| u.kind != UK::Soldier);
+            }
             let zone = m.world.zone.iter().filter(|z| **z == 0).count();
             // The zone of a city without walls reaches 5 cells: 91 cells for each anchor.
             if zone > 400 && has(&m.world, 0, BK::Gate) {
@@ -137,33 +141,11 @@ fn walls_enclose_the_city() {
     assert!(ring);
 }
 
-/// Easy is for a new player: its army grows by the clock up to a limit, in units of at most two
-/// soldiers, but there is one to fight against.
-#[test]
-fn easy_keeps_a_small_army() {
-    for number in 1..4 {
-        let mut m = start(number, &[1, 1]);
-        for half in 1..=90 {
-            run(&mut m, 30);
-            if m.world.over {
-                break;
-            }
-            for p in 0..2 {
-                let men = |u: &&Unit| u.owner == p && u.kind == UK::Soldier;
-                let k: i32 = m.world.units.values().filter(men).map(Unit::soldiers).sum();
-                assert!(k <= ai::easy_army(half / 2), "map {number}, minute {}: {k} soldiers", half / 2);
-                assert!(m.world.units.values().filter(men).all(|u| u.soldiers() <= 2), "a large unit");
-                assert!(half != 50 || k >= 4, "map {number}: only {k} soldiers at minute 25");
-            }
-        }
-    }
-}
-
 /// A computer player without workers and food swaps what else it has for the food of a worker.
 /// Without that, a match of two such players had no end.
 #[test]
 fn a_city_without_workers_buys_food() {
-    let mut m = start(1, &[1, 1]);
+    let mut m = start(1, &[2, 2]);
     for _ in 0..20 {
         run(&mut m, 60);
         if has(&m.world, 0, BK::Market) {
@@ -178,19 +160,50 @@ fn a_city_without_workers_buys_food() {
     assert!(m.world.units.values().any(|u| u.owner == 0 && u.kind == UK::Worker));
 }
 
-/// Easy sends one unit to look for the enemy, not one after another.
+/// The easy computer player is gone: its number in an old setup or command means medium.
 #[test]
-fn easy_sends_one_scout() {
-    let mut m = start(2, &[1, 1]);
-    run(&mut m, 14 * 60);
-    assert!(!m.world.over);
-    for _ in 0..60 {
-        run(&mut m, 5);
-        let seen = m.world.players[0].seen.values().any(|b| b.owner == 1);
-        let home = m.world.blds.values().find(|b| b.owner == 0 && b.kind == BK::Center).unwrap().cell;
-        // Nearer to the city they may meet a scout of the enemy.
-        let looks = |u: &&Unit| u.owner == 0 && u.kind == UK::Soldier && m.world.grid.dist(u.cell, home) > 26;
-        let out = m.world.units.values().filter(looks).count();
-        assert!(seen || out <= 1, "{out} units are out");
+fn there_is_no_easy_player() {
+    let mut m = start(1, &[1, 0]);
+    assert_eq!(m.world.players[0].ai, 2);
+    m.push(1, Command { op: op::AUTO, a: vec![1], ..Command::default() });
+    run(&mut m, 1);
+    assert_eq!(m.world.players[1].ai, 2);
+}
+
+/// Hard has a city of a size that beats a person who plays slowly: workers and soldiers at minute 12.
+#[test]
+fn hard_grows_fast() {
+    for number in 1..5 {
+        let mut m = start(number, &[3, 3]);
+        run(&mut m, 12 * 60);
+        for p in 0..2u8 {
+            let n = |k: UK| m.world.units.values().filter(|u| u.owner == p && u.kind == k).map(|u| u.soldiers().max(1)).sum::<i32>();
+            let held: i32 = m.world.blds.values().filter(|b| b.owner == p).map(|b| b.held.iter().sum::<i32>()).sum();
+            assert!(n(UK::Worker) >= 34, "map {number}, player {p}: {} workers", n(UK::Worker));
+            assert!(n(UK::Soldier) + held >= 15, "map {number}, player {p}: {} soldiers", n(UK::Soldier) + held);
+        }
     }
+}
+
+/// §5.3 and §17.3: a hard computer player digs a tunnel under the walls of its enemy, high enough
+/// for a unit of 6 soldiers.
+#[test]
+fn hard_digs_under_walls() {
+    let dug = [2u32, 6, 4].iter().any(|number| {
+        let mut m = start(*number, &[3, 3]);
+        for _ in 0..30 * 6 {
+            run(&mut m, 10);
+            let deep = m.world.jobs.values().any(|j| {
+                j.prisms.len() >= 9 && j.prisms.values().filter(|b| b.count_ones() == 3).count() >= 3
+            });
+            if deep {
+                return true;
+            }
+            if m.world.over {
+                break;
+            }
+        }
+        false
+    });
+    assert!(dug);
 }

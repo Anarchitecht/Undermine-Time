@@ -5,7 +5,7 @@ use sim::game::{Seat, Setup, play::*, tune::*, world::*};
 
 fn main() {
     let number = std::env::args().nth(1).and_then(|x| x.parse().ok()).unwrap_or(1);
-    let seats = (0..2).map(|i| Seat { name: format!("P{i}"), ai: u8::from(i == 0), team: 0 }).collect();
+    let seats = (0..2).map(|i| Seat { name: format!("P{i}"), ai: if i == 0 { 2 } else { 0 }, team: 0 }).collect();
     let mut m = Match::new(&Setup { number, w: 96, h: 96, spring: 19, speed: 10, seats });
     // The computer lands and settles; then the person takes over.
     while !m.world.blds.values().any(|b| b.owner == 0 && b.done) && m.world.tick < 6000 {

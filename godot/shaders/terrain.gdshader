@@ -1,4 +1,4 @@
-// The ground: grey by elevation, materials by pattern (§18.4), sight (§10.6), zones (§5.8),
+// The ground: lightness by elevation, grass on the surface of soil, other materials by pattern (§18.4), sight (§10.6), zones (§5.8),
 // see-through ground and level views (§18.5). UV holds the cell, UV2 the material and level.
 shader_type spatial;
 render_mode cull_back, specular_disabled;
@@ -59,6 +59,7 @@ void fragment() {
 	vec3 col = vec3(g);
 	float glow = 0.0;
 	float dark = 0.0;
+	float mesh = 0.0;
 	vec2 slope = vec2(0.0);
 	int look = int(b.g);
 	bool farm = sky && up && (look & 1) == 1;
@@ -76,6 +77,28 @@ void fragment() {
 		if (mat == 1) {
 			col *= (0.92 + 0.10 * p.r + 0.06 * p.g) * (0.955 + 0.09 * broad.r);
 			slope = relief * 0.42;
+			// Bare earth, with clods and crumbs where it was dug or filled. No plates: those are stone.
+			vec4 clod = pattern(uv * 5.5 + 2.0, SOIL);
+			bool dug = sky && up && (look & 16) == 16;
+			vec3 earth = mix(vec3(0.40, 0.27, 0.17), vec3(0.62, 0.45, 0.30), smoothstep(0.25, 0.75, clod.r));
+			earth *= (sky ? 0.42 + 0.78 * g : 0.75 + 0.9 * g) * (0.84 + 0.32 * p.g);
+			// A slope shows the earth under the grass.
+			float worn = dug ? 1.0 : smoothstep(0.93, 0.80, wnrm.y + 0.10 * (p.r - 0.5));
+			if (dug) {
+				slope = (clod.ba - 0.5) * 1.5 + relief * 0.8;
+			}
+			if (sky && up && !dug) {
+				// Grass: blades in tufts of three greens. Its lightness follows the elevation.
+				vec4 blade = pattern(vec2(uv.x * 9.0 + broad.g * 2.0, uv.y * 4.0), SOIL);
+				vec4 tuft = pattern(uv * 1.1 + 3.0, ROCK);
+				vec3 green = mix(vec3(0.42, 0.68, 0.27), vec3(0.62, 0.78, 0.35), smoothstep(0.35, 0.65, broad.r));
+				green = mix(green, vec3(0.33, 0.60, 0.28), 0.55 * smoothstep(0.55, 0.75, tuft.g));
+				col = green * (0.10 + 0.86 * g) * (0.78 + 0.44 * blade.r) * (0.94 + 0.12 * p.g);
+				slope = relief * 0.5 + (blade.ba - 0.5) * 0.5;
+				col = mix(col, earth, worn);
+			} else {
+				col = earth;
+			}
 			if (wall) {
 				// Layers of soil on a face.
 				col *= 0.90 + 0.10 * smoothstep(0.25, 0.75, abs(fract(wpos.y * 4.9 + broad.r * 1.6) - 0.5) * 2.0);
@@ -146,6 +169,12 @@ void fragment() {
 		vec3 line = vec3(1.0);
 		float amount = 0.0;
 		float near = clamp(1.6 - fwidth(wpos.x) * 22.0, 0.0, 1.0);
+		if (style != 0) {
+			// Unseen ground in a view of a level: only the grid shows. A line is
+			// at least about a picture point wide, so that it shows from far too.
+			float w = fwidth(wpos.x) * 1.5;
+			mesh = smoothstep(0.485 - w, 0.497 - 0.3 * w, d) * clamp(1.5 - w * 6.0, 0.25, 1.0);
+		}
 		if (grid || style != 0) {
 			amount = smoothstep(0.468, 0.488, d) * 0.28 * near;
 		}
@@ -185,7 +214,7 @@ void fragment() {
 		col = vec3(0.0);
 	}
 	ALBEDO = clamp(col, 0.0, 1.0);
-	EMISSION = col * glow + vec3(0.0028, 0.0032, 0.0047) * dark;
+	EMISSION = col * glow + (vec3(0.0028, 0.0032, 0.0047) + vec3(0.075, 0.090, 0.120) * mesh) * dark;
 	ROUGHNESS = 1.0;
 }
 

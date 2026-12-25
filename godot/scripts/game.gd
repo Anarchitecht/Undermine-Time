@@ -198,7 +198,7 @@ func _step(delta: float) -> void:
 	picture_at -= delta
 	if picture_at <= 0.0:
 		picture_at = 0.6
-		hud.minimap(bridge.picture(PackedColorArray(Art.COLOURS)), bridge.size())
+		hud.minimap(bridge.picture(PackedColorArray(Art.COLOURS), -1 if land.style == 0 else land.high()), bridge.size())
 	hud.refresh(delta)
 
 
@@ -515,7 +515,7 @@ func building(id: int, v: PackedInt32Array) -> void:
 		blds[id] = {v = v, node = n, key = "", tube = null, tube_to = 0, site = null, look = [], mesh = null}
 	var b: Dictionary = blds[id]
 	b.v = v
-	var cells := v.slice(20)
+	var cells := v.slice(20, 20 + v[19])
 	b.node.position = middle(cells, v[3])
 	var part := 1.0
 	var solid := 1.0
@@ -554,18 +554,20 @@ func building(id: int, v: PackedInt32Array) -> void:
 		b.tube = null
 	if v[16] != 0 and b.tube == null and blds.has(v[16]):
 		var t := MeshInstance3D.new()
-		t.mesh = Art.thing("tube")
+		t.mesh = Art.tube(_pipe(b.node.position, blds[v[16]]))
 		t.material_override = Art.material()
 		add_child(t)
 		b.node.tree_exited.connect(t.queue_free)
-		var a: Vector3 = b.node.position + Vector3(0, 0.35, 0)
-		var c: Vector3 = blds[v[16]].node.position + Vector3(0, 0.35, 0)
-		t.position = a
-		if a.distance_to(c) > 0.1:
-			t.look_at_from_position(a, c, Vector3.UP, true)
-			t.scale = Vector3(1, 1, a.distance_to(c))
 		b.tube = t
 		b.tube_to = v[16]
+
+
+# The ends of a tube: a socket of the center and the wall of the barracks. The way between them is
+# free of everything else (§11.1).
+func _pipe(at: Vector3, center: Dictionary) -> PackedVector3Array:
+	var from: Vector3 = center.node.position
+	var out := Vector3(at.x - from.x, 0, at.z - from.z).normalized()
+	return PackedVector3Array([from + out * 1.26 + Vector3(0, 0.54, 0), at - out * 1.0 + Vector3(0, 0.54, 0)])
 
 
 func _mesh(id: int) -> void:
@@ -843,7 +845,25 @@ func show_level(level: int) -> void:
 		land.show_levels(0, 0x7FFF)
 	else:
 		land.show_levels(view_style, 1 << (level + 7))
+	picture_at = 0.0
 	sound.play("click")
+
+
+# One level up or down; the surface lies between the levels −1 and +1.
+func step_level(d: int) -> void:
+	var l := level()
+	if d > 0:
+		show_level(1 if l == 99 else (99 if l == -1 else mini(7, l + 1)))
+	else:
+		show_level(-1 if l == 99 or l == 1 else maxi(-7, l - 1))
+
+
+# The next style of the level views: the level and what lies below, the level alone, all levels.
+func next_style() -> void:
+	view_style = view_style % 3 + 1
+	if land.style != 0:
+		land.show_levels(view_style, land.mask)
+	hud.note("A view of a level shows %s." % ["", "the level and what lies below", "the level alone", "every open level"][view_style])
 
 
 func level() -> int:
@@ -1406,6 +1426,10 @@ func draw_marks() -> void:
 		for i in range(6, v.size() - 1, 2):
 			d[v[i]] = v[i + 1]
 		prisms_cells(d, Color(1.0, 0.25, 0.2, 0.7 if v[1] == 1 else 0.4), list)
+	if tool.get("kind", "") != "place" or tool.what not in [R.K.COMBINING, R.K.MELEE, R.K.MAGIC, R.K.RANGED]:
+		for id: int in blds:
+			if chosen == id and blds[id].v[0] == R.K.COMBINING and blds[id].v[1] == player:
+				spaces(blds[id].v[2], -1, 0.6, list)
 	if list.size() > 1500:
 		list = list.slice(0, 1500)
 	show_cells(marks, list)
@@ -1414,6 +1438,37 @@ func draw_marks() -> void:
 		var n: int = own[chosen][6]
 		rally_mark.position = place(n / 17, n % 17) + Vector3(0, 0.1, 0)
 		rally_mark.visible = true
+
+
+# The free spaces for barracks around a combining center, each in the colour of its type; with
+# `only` ≥ 0 the spaces of one type.
+func spaces(center: int, only: int, strong: float, list: Array) -> void:
+	var v: PackedInt32Array = bridge.spaces(center)
+	for i in range(0, v.size(), 3):
+		if only >= 0 and v[i] != only:
+			continue
+		var col: Color = [Art.YELLOW, Art.MAGENTA, Art.CYAN][v[i]]
+		col.a = strong
+		for c: int in bridge.disc(v[i + 2], 1):
+			list.append([c, bridge.cell(c)[1], 0.1, col])
+		list.append([v[i + 1], bridge.cell(v[i + 1])[1], 0.1, Color(1, 1, 1, strong)])
+
+
+# The nearest free space of the player's combining centers for a barracks, or the cell itself if no
+# space lies within 3 cells of it.
+func snap(kind: int, cell: int) -> int:
+	var best := cell
+	var near := 4
+	if kind in [R.K.MELEE, R.K.MAGIC, R.K.RANGED]:
+		for id: int in blds:
+			if blds[id].v[0] == R.K.COMBINING and blds[id].v[1] == player:
+				var v: PackedInt32Array = bridge.spaces(blds[id].v[2])
+				for i in range(0, v.size(), 3):
+					var d: int = bridge.dist(v[i + 2], cell)
+					if v[i] == kind - R.K.MELEE and d < near:
+						near = d
+						best = v[i + 2]
+	return best
 
 
 func draw_tool() -> void:
@@ -1425,14 +1480,20 @@ func draw_tool() -> void:
 	var on := hover.size() == 3
 	match tool.kind:
 		"place":
+			if tool.what in [R.K.MELEE, R.K.MAGIC, R.K.RANGED]:
+				for id: int in blds:
+					if blds[id].v[0] == R.K.COMBINING and blds[id].v[1] == player:
+						spaces(blds[id].v[2], tool.what - R.K.MELEE, 0.7, list)
 			if on:
 				var f := -1
 				if land.style == 1 and hover[1] <= land.high():
 					f = hover[1]
-				var key: int = hover[0] * 6 + tool.turn + 1000000 * (f + 1)
+				var at: int = snap(tool.what, hover[0]) if f < 0 else hover[0]
+				tool.at = at
+				var key: int = at * 6 + tool.turn + 1000000 * (f + 1)
 				if tool.asked != key:
 					tool.asked = key
-					ask(0, [tool.what, hover[0], tool.turn, f], func(v: PackedInt32Array, t: String) -> void:
+					ask(0, [tool.what, at, tool.turn, f], func(v: PackedInt32Array, t: String) -> void:
 						if not tool.is_empty() and tool.kind == "place":
 							tool.good = t == ""
 							tool.text = t
@@ -1441,9 +1502,11 @@ func draw_tool() -> void:
 				if tool.good:
 					tool.text = hud.place_text(tool.what, tool.h)
 				var h: int = tool.h if tool.what in [R.K.TOWER, R.K.GATE] else kinds[tool.what][3]
-				for c: int in bridge.footprint(tool.what, hover[0], tool.turn):
+				for c: int in bridge.footprint(tool.what, at, tool.turn):
 					var b: int = f if f >= 0 else bridge.cell(c)[1]
 					list.append([c, b, h, good if tool.good else bad])
+				if tool.what == R.K.COMBINING and f < 0:
+					spaces(at, -1, 0.7, list)
 		"wall":
 			var pts: Array = tool.points.duplicate()
 			if on:
@@ -1655,7 +1718,7 @@ func use_tool(twice: bool) -> void:
 			if not tool.good:
 				hud.refuse(tool.text)
 				return
-			act(R.Op.PLACE, [tool.what, hover[0], tool.turn, tool.level, tool.h] + workers())
+			act(R.Op.PLACE, [tool.what, tool.get("at", hover[0]), tool.turn, tool.level, tool.h] + workers())
 			sound.play("place")
 			tool.asked = -1
 			if not keep:
@@ -1743,6 +1806,9 @@ func finish_tunnel() -> void:
 
 func wheel(steps: int) -> void:
 	var t: String = tool.get("kind", "")
+	if t != "wall" and Input.is_key_pressed(KEY_CTRL):
+		step_level(steps)
+		return
 	if t == "wall":
 		if Input.is_key_pressed(KEY_CTRL):
 			tool.depth = clampi(tool.depth + steps, 0, 7)
@@ -1910,16 +1976,11 @@ func key(e: InputEventKey) -> void:
 			land.mat.set_shader_parameter("see", see)
 			hud.note("See-through ground: %s." % ["above everything known", "only in sight", "off"][see])
 		KEY_QUOTELEFT:
-			view_style = view_style % 3 + 1
-			if land.style != 0:
-				land.show_levels(view_style, land.mask)
-			hud.note("Level views show %s." % ["", "the cut and what lies below", "the level alone", "every open level"][view_style])
+			next_style()
 		KEY_PAGEUP:
-			var l := level()
-			show_level(99 if l == 99 or l >= 7 else l + 1)
+			step_level(1)
 		KEY_PAGEDOWN:
-			var l := level()
-			show_level(-1 if l == 99 else maxi(-7, l - 1))
+			step_level(-1)
 
 
 # Goes to a city center of the player; pressed again there, to the next one.

@@ -177,7 +177,10 @@ pub fn plants(k: &Known, chunk: i32) -> [Vec<f32>; 3] {
                 t => (usize::from(grove > 0.52), [0.45, 0.75, 1.0][t.clamp(1, 3) as usize - 1] * (0.84 + 0.36 * r(1))),
             };
             let (px, pz) = k.middle(c);
-            let (px, pz) = (px + 0.34 * (r(2) - 0.5), pz + 0.34 * (r(3) - 0.5));
+            // Beside a structure a plant stays on its own cell.
+            let beside = g.nbs(c).any(|q| k.built.contains_key(&q));
+            let (size, off) = if beside { (size.min(0.9), 0.0) } else { (size, 0.34) };
+            let (px, pz) = (px + off * (r(2) - 0.5), pz + off * (r(3) - 0.5));
             let (s, co) = (r(4) * std::f32::consts::TAU).sin_cos();
             let (s, co, tall) = (s * size, co * size, size * (0.9 + 0.25 * r(5)));
             let (light, warm) = (0.82 + 0.34 * r(6), 0.90 + 0.25 * r(7));

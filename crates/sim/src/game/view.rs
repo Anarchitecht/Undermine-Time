@@ -173,7 +173,7 @@ impl Viewer {
                 i32::from(y.fert / 100),
                 i32::from(y.tree / 500) + i32::from(y.tree > 0),
                 i32::from(y.forage),
-                i32::from(y.mud),
+                i32::from(y.mud) | i32::from(y.bare) << 1,
                 y.farm as i32,
             ] {
                 put(&mut out, v);

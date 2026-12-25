@@ -848,10 +848,12 @@ impl World {
         if !self.has(b.owner, Tech::Planting) {
             return None;
         }
+        let kept = self.reserved(b.owner);
         self.grid
             .disc(b.cell, PLANT_RADIUS)
             .into_iter()
             .skip(19)
+            .filter(|c| !kept.contains(c))
             .find(|c| {
                 let x = self.map.get(*c);
                 let t = x.top();

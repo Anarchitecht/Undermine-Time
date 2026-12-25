@@ -773,7 +773,7 @@ impl World {
         for &c in &b.cells {
             for q in self.grid.nbs(c) {
                 let x = self.map.get(q);
-                if x.bld != 0 && self.on(q).is_some_and(|b| b.kind != BK::Gate) {
+                if x.tube || x.bld != 0 && self.on(q).is_some_and(|b| b.kind != BK::Gate) {
                     continue;
                 }
                 let f = if b.under() && x.floor(b.base) { b.base } else { x.top() };
@@ -986,6 +986,7 @@ impl World {
             let near = self.grid.nbs(q).any(|k| {
                 let n = self.surface(k);
                 self.map.get(k).bld == 0
+                    && !self.map.get(k).tube
                     && self.grid.dist(k, here) < d
                     && self.at_goal(Goal::Beside(x.id), n)
                     && s.stand.get(s.stand.partition_point(|e| e.0 < n)).is_none_or(|e| e.0 != n || e.2 == id)
@@ -1218,7 +1219,7 @@ impl World {
         let far = self
             .grid
             .nbs(cell)
-            .filter(|q| self.map.get(*q).bld == 0)
+            .filter(|q| self.map.get(*q).bld == 0 && !self.map.get(*q).tube)
             .max_by_key(|q| (self.grid.dist(*q, from), u32::MAX - q));
         let u = self.units.get_mut(&id).unwrap();
         u.climb_t += WALK;
@@ -1346,7 +1347,7 @@ impl World {
         let step = self
             .grid
             .nbs(here)
-            .filter(|q| self.map.get(*q).bld == 0)
+            .filter(|q| self.map.get(*q).bld == 0 && !self.map.get(*q).tube)
             .min_by_key(|q| (self.grid.dist(*q, to), *q));
         if let Some(q) = step {
             let f = self.map.get(q).top() as u8;

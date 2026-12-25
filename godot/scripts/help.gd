@@ -30,14 +30,14 @@ Destroy what the other teams own. A player without a city center, or without tim
 1. You arrive in a glider. Fly with [b]W A S D[/b] or a right click, and land with [b]E[/b] where trees, berries and stone lie close together. Then 3 workers get out: click [b]City center[/b] and place it.
 2. Select the city center and order workers. Workers find work by themselves: the window [b]Workers (O)[/b] sets what comes first.
 3. Open [b]Research (N)[/b]: the combining center first, then granary, lumber mill, quarry, mine and one barracks.
-4. Build the combining center within 8 cells of the barracks: a tube joins them by itself, and soldiers can be combined.
-5. Stone and metal come out of the ground. Right click grey or brown outcroppings with a worker, or dig tunnels.
+4. A combining center has 6 spaces around it: 2 yellow for melee, 2 magenta for magic, 2 cyan for ranged barracks. Build the barracks there: a tube joins them, and soldiers can be combined.
+5. Stone and metal come out of the ground. Right click grey stone or brown ore with a worker, or dig tunnels (J) and pits (K). Dug earth is brown; the keys 1 to 7 show the levels under the grass.
 
 [b][color=#ffd16b]Soldiers[/color][/b]
 Ranged (cyan triangle) beats Melee, Melee (yellow diamond) beats Magic, Magic (magenta circle) beats Ranged. Units of 2 to 6 soldiers mix the types; colour and shape on the chest show the mix. A unit with all three types is a siege brute, which breaks towers.
 
 [b][color=#ffd16b]Under the ground[/color][/b]
-Keys [b]1[/b] to [b]7[/b] cut the ground at level −1 to −7, with [b]U[/b] held at +1 to +7, [b]0[/b] returns to the surface. [b]Page Up[/b] and [b]Page Down[/b] move by one level. The key left of 1 changes the style, [b]Tab[/b] sets where the ground is see-through.
+Keys [b]1[/b] to [b]7[/b] cut the ground at level −1 to −7, with [b]U[/b] held at +1 to +7, [b]0[/b] returns to the surface. [b]Page Up[/b] and [b]Page Down[/b], or [b]Ctrl[/b] with the wheel, move by one level. The column beside the small map shows every level: a click goes there, the numbers count your units (green) and enemies (red), and the bar shows how much is dug. In a level view a filled arrow marks a unit on that level, a large outline one above it, a small outline one below it. The side view at the top shows the ground cut through at the mouse. The key left of 1 changes the style, [b]Tab[/b] sets where the ground is see-through.
 A structure falls when no column of ground under it or beside it holds any more. A column is broken by one open prism that lies deeper than the structure is tall: dig a layer under a tower, or blow the last column away. Dug soil is carried out of the tunnel; a pile higher than a house buries it.
 
 [b][color=#ffd16b]Spies and charges[/color][/b]

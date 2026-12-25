@@ -20,7 +20,7 @@ var bridge: Object
 var ui: Control
 var game: Game
 var hud: Hud
-var set_up := {name = "Player", number = 1, size = 96, speed = 10, seats = [[1, 0]], team = 0, online = false, address = ""}
+var set_up := {name = "Player", number = 1, size = 96, speed = 10, seats = [[3, 0]], team = 0, online = false, address = ""}
 var status: Label
 var lobby: Lobby
 var waiting := false
@@ -63,7 +63,7 @@ func _load_options() -> void:
 		set_up.team = clampi(c.get_value("match", "team", 0), 0, 4)
 		var seats: Variant = c.get_value("match", "seats", [[1, 0]])
 		if seats is Array and seats.size() in range(1, 8) and seats.all(func(x: Variant) -> bool: return x is Array and x.size() == 2 and x[0] is int and x[1] is int):
-			set_up.seats = seats.map(func(x: Array) -> Array: return [clampi(x[0], 0, 3), clampi(x[1], 0, 4)])
+			set_up.seats = seats.map(func(x: Array) -> Array: return [0 if x[0] == 0 else clampi(x[0], 2, 3), clampi(x[1], 0, 4)])
 		bridge.key = c.get_value("player", "key", "")
 	if bridge.key == "":
 		# A match knows a returning player by this text.
@@ -194,15 +194,14 @@ func keys_page() -> void:
 
 
 const TEAMS := ["No team", "Team 1", "Team 2", "Team 3", "Team 4"]
-const STRENGTH := ["", "Easy: builds slowly and does not attack in the first 15 minutes.",
-	"Medium: attacks, and uses spies and charges.", "Hard: grows fast, and attacks city centers and time towers with charges."]
+const STRENGTH := ["", "", "Medium: attacks, and uses spies and charges.", "Hard: grows fast, and attacks city centers and time towers with charges."]
 
 
 func match_page(online: bool) -> void:
 	set_up.online = online
 	for s: Array in set_up.seats:
 		if s[0] == 0 and not online:
-			s[0] = 1
+			s[0] = 3
 	if online and set_up.seats.all(func(s: Array) -> bool: return s[0] != 0):
 		set_up.seats[0][0] = 0
 	var rows := Look.column([], 6)
@@ -218,7 +217,7 @@ func match_page(online: bool) -> void:
 		var teams: Array = [set_up.team] + set_up.seats.map(func(s: Array) -> int: return s[1])
 		var alone: bool = teams[0] != 0 and teams.all(func(t: int) -> bool: return t == teams[0])
 		var text: Array[String] = []
-		for k in [1, 2, 3]:
+		for k in [2, 3]:
 			if set_up.seats.any(func(s: Array) -> bool: return s[0] == k):
 				text.append(STRENGTH[k])
 		about.text = "Every player is on the same team, so nobody has an enemy. Choose another team." if alone else "\n".join(text)
@@ -232,11 +231,11 @@ func match_page(online: bool) -> void:
 		rows.add_child(_seat_row(0, set_up.name, Look.label("You", 15, Look.DIM), set_up.team, func(k: int) -> void: set_up.team = k; tell.call(), Look.space()))
 		for i: int in set_up.seats.size():
 			var s: Array = set_up.seats[i]
-			var kinds := ["Computer: easy", "Computer: medium", "Computer: hard"]
+			var kinds := ["Computer: medium", "Computer: hard"]
 			if set_up.online:
 				kinds.append("Another person")
-			var kind := Look.pick(kinds, 3 if s[0] == 0 else clampi(s[0] - 1, 0, 2), func(k: int) -> void:
-				s[0] = 0 if k == 3 else k + 1
+			var kind := Look.pick(kinds, 2 if s[0] == 0 else clampi(s[0] - 2, 0, 1), func(k: int) -> void:
+				s[0] = 0 if k == 2 else k + 2
 				tell.call())
 			var away := Look.button("Remove", func() -> void:
 				set_up.seats.remove_at(i)

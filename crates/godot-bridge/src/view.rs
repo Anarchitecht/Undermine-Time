@@ -38,6 +38,7 @@ pub struct Cell {
     /// Growth of the tree: 0 without one, 1 to 3.
     pub tree: u8,
     pub forage: u16,
+    /// Bit 0: mud. Bit 1: bare earth, because the surface was dug, filled or blown up.
     pub mud: u16,
     pub farm: u32,
 }
@@ -255,11 +256,19 @@ impl Known {
             self.gone.push(k);
         }
         if build {
-            self.built.clear();
+            let old = std::mem::take(&mut self.built);
             for ((_, id), v) in self.items.range((3, 0)..(4, 0)).filter(|x| x.1.len() > 20) {
                 for c in v.get(20..).unwrap_or(&[]) {
                     self.built.insert(*c as u32, (*id, v[3], v[3] + v[4]));
                 }
+            }
+            // Trees beside a structure are drawn smaller, so that no branch reaches into it.
+            let new: Vec<u32> = self.built.keys().filter(|c| !old.contains_key(c)).copied().collect();
+            let gone = old.keys().filter(|c| !self.built.contains_key(c));
+            let (g, cols) = (self.grid, self.cols());
+            for q in gone.chain(&new).flat_map(|c| g.disc(*c, 1)) {
+                let (x, y) = g.xy(q);
+                self.plants[(y / CHUNK * cols + x / CHUNK) as usize] = true;
             }
         }
     }
@@ -569,7 +578,7 @@ impl Known {
 
     /// Two bytes and two bytes for each cell: sight of the surface (0 black, 1 fog, 2 visible),
     /// zone, sight of the prisms; then hollows (0 none, 1 fog, 2 visible), look of the surface
-    /// (1 farm, 2 mud, 4 a structure, 8 water), fertility, and the height of the surface.
+    /// (1 farm, 2 mud, 4 a structure, 8 water, 16 bare earth), fertility, and the height of the surface.
     pub fn sight(&self) -> (Vec<u8>, Vec<u8>) {
         let n = self.cells.len();
         let (mut a, mut b) = (Vec::with_capacity(4 * n), Vec::with_capacity(4 * n));
@@ -592,9 +601,10 @@ impl Known {
             b.push(hollow);
             b.push(
                 u8::from(x.farm != 0)
-                    | u8::from(x.mud > 0) << 1
+                    | (x.mud as u8 & 1) << 1
                     | u8::from(self.built.contains_key(&(c as u32))) << 2
-                    | u8::from((x.water >> t.min(14)) & 1 == 1) << 3,
+                    | u8::from((x.water >> t.min(14)) & 1 == 1) << 3
+                    | (x.mud as u8 >> 1 & 1) << 4,
             );
             b.push(x.fert);
             b.push(t as u8);

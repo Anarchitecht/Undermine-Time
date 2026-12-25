@@ -58,7 +58,7 @@ pub mod op {
     pub const BLACK: u8 = 37;
     pub const MODE: u8 = 38;
     pub const FEED: u8 = 39;
-    /// The computer plays the seat (strength 1 to 3), or the person does again (0).
+    /// The computer plays the seat (strength 2 or 3), or the person does again (0).
     pub const AUTO: u8 = 40;
     /// The prepared start of a practice match (`practice.rs`).
     pub const PREPARE: u8 = 100;
@@ -177,7 +177,7 @@ impl World {
         let ok = |q: u32| {
             let x = self.map.get(q);
             if x.sky(z) {
-                (x.bld == 0 && (x.top() - z).abs() <= 2).then(|| self.surface(q))
+                (x.bld == 0 && !x.tube && (x.top() - z).abs() <= 2).then(|| self.surface(q))
             } else {
                 x.floor(z).then(|| node(q, f))
             }
@@ -713,7 +713,7 @@ impl World {
                     }
                 }
             }
-            op::AUTO => self.players[p as usize].ai = a(0).clamp(0, 3) as u8,
+            op::AUTO => self.players[p as usize].ai = super::strength(a(0).clamp(0, 3) as u8),
             op::MIND => {
                 let x = &mut self.players[p as usize];
                 if x.ai > 0 && let Some(m) = x.mind.get_mut(a(0).max(0) as usize) {

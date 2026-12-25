@@ -16,9 +16,6 @@ impl Mind<'_> {
     pub(super) fn spies(&mut self, at: u32) {
         let (w, p) = (self.w, self.p);
         let me = &w.players[p as usize];
-        if me.ai < 2 {
-            return;
-        }
         let mine: Vec<&Unit> = w.units.values().filter(|u| u.owner == p && u.kind == UK::Spy).collect();
         let armed = mine.iter().filter(|u| u.boom >= SPY_BLOCK).count();
         if armed + 1 < me.ai as usize
@@ -101,12 +98,13 @@ impl Mind<'_> {
             || !armed
             || !(self.has(Tech::Wall) && self.has(Tech::Gate))
             || self.kept(mind::SAFE) + 20 * TPS < w.tick as i32
-            || w.blds.values().any(|b| b.owner == p && b.pending() && b.kind.is_fort())
+            || w.blds.values().any(|b| b.owner == p && b.pending() && matches!(b.kind, BK::Wall | BK::Gate))
         {
             return;
         }
-        let h = 2 + i32::from(self.ai >= 3) + i32::from(self.minute >= 25);
-        let th = 4 + i32::from(self.ai);
+        // Low walls close the ring early: a unit without a brute or a ladder passes none of them.
+        let h = AI_WALL_H + i32::from(self.minute >= 25);
+        let th = AI_CORNER_H;
         let Some(mut sides) = self.ring(at, shape) else { return };
         let seen = |c: u32| me.mem.get(c).known >> 15 & 1 == 1;
         if sides.iter().flatten().any(|c| !seen(*c)) {
@@ -128,27 +126,36 @@ impl Mind<'_> {
         // The side toward the middle of the map comes first.
         let mid = w.grid.at(w.grid.w / 2, w.grid.h / 2).unwrap_or(at);
         sides.sort_by_key(|s| w.grid.dist(s[s.len() / 2], mid));
+        // Half a side at a time: from a corner to the gate in the middle.
         for s in sides {
-            let open = |c: u32| w.map.get(c).bld == 0 && w.check_place(p, BK::Wall, c, 0, None).is_ok();
-            let gap = s.iter().filter(|c| open(**c)).count() as i32;
-            if gap == 0 {
-                continue;
-            }
-            let (a, g, b) = (s[0], s[s.len() / 2], s[s.len() - 1]);
-            let one = wall_cost(h, 0);
-            let mut cost: Cost = core::array::from_fn(|i| one[i] * gap);
-            for (c, k) in [(a, tower_cost(th)), (g, tower_cost(h)), (b, tower_cost(th))] {
-                if w.map.get(c).bld == 0 {
-                    (0..4).for_each(|i| cost[i] += k[i]);
+            let mid = s.len() / 2;
+            for part in [&s[..=mid], &s[mid..]] {
+                let gap = part
+                    .iter()
+                    .filter(|c| w.map.get(**c).bld == 0 && w.check_place(p, BK::Wall, **c, 0, None).is_ok())
+                    .count() as i32;
+                if gap == 0 {
+                    continue;
                 }
-            }
-            if !self.afford(&cost, 100) {
+                let one = wall_cost(h, 0);
+                let mut cost: Cost = core::array::from_fn(|i| one[i] * gap);
+                let mut v = alloc::vec![h, 0, th, 0, part.len() as i32];
+                // Every cell is a point: a line between the ends alone can take other cells.
+                for &c in part {
+                    let kind = if c == s[mid] { 2 } else { i32::from(c == part[0] || c == part[part.len() - 1]) };
+                    if kind > 0 && w.map.get(c).bld == 0 {
+                        let x = tower_cost(if kind == 2 { h } else { th });
+                        (0..4).for_each(|i| cost[i] += x[i]);
+                    }
+                    v.extend([c as i32, kind]);
+                }
+                if !self.afford(&cost, AI_WALL_SPARE) {
+                    return;
+                }
+                v.extend(self.hands(part[part.len() / 2], 6));
+                self.say(op::WALL, v);
                 return;
             }
-            let mut v = alloc::vec![h, 0, th, 0, 3, a as i32, 1, g as i32, 2, b as i32, 1];
-            v.extend(self.hands(g, 6));
-            self.say(op::WALL, v);
-            return;
         }
     }
 
@@ -173,6 +180,7 @@ impl Mind<'_> {
         const FAR: i32 = 1_000_000;
         let g = self.w.grid;
         let mut known: BTreeMap<u32, i32> = BTreeMap::new();
+        let kept = self.w.reserved(self.p);
         let mut side = alloc::vec![[[FAR; K]; K]; 6];
         for (d, s) in side.iter_mut().enumerate() {
             for (a, row) in s.iter_mut().enumerate() {
@@ -185,7 +193,7 @@ impl Mind<'_> {
                     let n = line.len();
                     *x = (ra - RING_BEST).abs();
                     for (i, c) in line.into_iter().enumerate() {
-                        let o = *known.entry(c).or_insert_with(|| self.obstacle(c));
+                        let o = *known.entry(c).or_insert_with(|| self.obstacle(c) + if kept.contains(&c) { BREAK } else { 0 });
                         // A tower stands at the corner and a gate in the middle.
                         *x += if i == 0 || i == n / 2 { 3 * o } else { o };
                     }
@@ -231,8 +239,8 @@ impl Mind<'_> {
         shut + 3 * i32::from(lode) + i32::from(x.farm != 0)
     }
 
-    /// Digs under the walls of an enemy and sends a small group through (§5.3, §17.3). The tunnel
-    /// is 2 levels high under at least 1 level of ground, so that the soil beside it holds.
+    /// Digs under the walls of an enemy and sends a group through (§5.3, §17.3). The tunnel is
+    /// 3 levels high, so that a unit of 6 walks through it, under 2 levels of ground.
     pub(super) fn tunnel(&mut self, at: u32) {
         let (w, p) = (self.w, self.p);
         let now = w.tick as i32;
@@ -254,10 +262,10 @@ impl Mind<'_> {
                     .units
                     .values()
                     .filter(|u| u.owner == p && u.kind == UK::Soldier && u.inside == 0 && u.order == Order::None)
-                    .filter(|u| u.soldiers() <= 3 && w.grid.dist(u.cell, at) <= 26)
+                    .filter(|u| u.soldiers() <= 6 && w.grid.dist(u.cell, at) <= 26)
                     .take_while(|u| {
                         k += u.soldiers();
-                        k <= AI_PARTY
+                        k <= AI_PARTY * 2
                     })
                     .map(|u| u.id as i32)
                     .collect();
@@ -283,15 +291,15 @@ impl Mind<'_> {
         if !self.since(mind::DUG, 420) || !(w.tick / 20).is_multiple_of(7) {
             return;
         }
-        // The tunnel needs a group that fits through it.
-        let small = w
+        let group = w
             .units
             .values()
-            .filter(|u| u.owner == p && u.kind == UK::Soldier && u.inside == 0 && u.soldiers() <= 3)
+            .filter(|u| u.owner == p && u.kind == UK::Soldier && u.inside == 0 && u.order == Order::None)
             .map(|u| u.soldiers())
+            .filter(|n| *n <= 6)
             .sum::<i32>();
         let me = &w.players[p as usize];
-        if small < 3 || self.stock[TIMBER] < 150 {
+        if group < 6 || self.stock[TIMBER] < 100 {
             return;
         }
         let walls: Vec<u32> = me
@@ -303,38 +311,42 @@ impl Mind<'_> {
         if walls.len() < 12 {
             return;
         }
-        let goal = me
+        let mut goals: Vec<(i32, u32)> = me
             .seen
             .values()
             .filter(|b| w.enemies(p, b.owner) && !b.kind.is_fort())
-            .min_by_key(|b| (w.grid.dist(b.cell, at), b.cell));
-        let Some(b) = goal else { return };
-        let line = w.grid.line(b.cell, at);
-        let Some(i) = line.iter().position(|c| walls.contains(c)) else { return };
-        // From 4 cells inside the wall to 6 cells outside, with a slope of 4 cells at each end.
-        if i < 7 || line.len() < i + 9 {
-            return;
-        }
-        let way: Vec<u32> = line[i - 5..=i + 7].iter().rev().copied().collect();
+            .map(|b| (w.grid.dist(b.cell, at), b.cell))
+            .collect();
+        goals.sort_unstable();
+        let known = |c: u32| me.mem.get(c).known >> 15 & 1 == 1;
+        let way = goals.iter().take(16).find_map(|g| {
+            let line = w.grid.line(g.1, at);
+            let i = line.iter().position(|c| walls.contains(c))?;
+            // From 5 cells inside the wall to 7 cells outside, with a slope of 5 cells at each end.
+            if i < 7 || line.len() < i + 9 {
+                return None;
+            }
+            let way: Vec<u32> = line[i - 5..=i + 7].iter().rev().copied().collect();
+            let top = w.map.get(way[0]).top();
+            let fits = top >= 6
+                && way.iter().enumerate().all(|(k, c)| {
+                    let x = w.map.get(*c);
+                    let slope = k < 5 || k + 5 >= way.len();
+                    known(*c) && x.top() == top && !x.wet(top) && (!slope || x.bld == 0)
+                });
+            fits.then_some(way)
+        });
+        let Some(way) = way else { return };
         let n = way.len();
         let top = w.map.get(way[0]).top();
-        let known = |c: u32| me.mem.get(c).known >> 15 & 1 == 1;
-        let fits = way.iter().enumerate().all(|(k, c)| {
-            let x = w.map.get(*c);
-            let slope = k < 4 || k + 4 >= n;
-            known(*c) && x.top() == top && !x.wet(top) && (!slope || x.bld == 0)
-        });
-        if !fits || top < 6 {
-            return;
-        }
         let mut a = alloc::vec![0, 1, -1, 0];
         for (k, c) in way.iter().enumerate() {
-            let mask = match k.min(n - 1 - k) {
+            // An open ramp of 3 steps, then the tunnel one level lower at each of 2 more cells.
+            let d = k.min(n - 1 - k) as i32;
+            let mask = match d {
                 0 => continue,
-                1 => 1 << (top - 1),
-                2 => 1 << (top - 2),
-                3 => 1 << (top - 3) | 1 << (top - 2),
-                _ => 1 << (top - 4) | 1 << (top - 3),
+                1..=3 => ((1 << d) - 1) << (top - d),
+                _ => 7 << (top - d.min(5)),
             };
             a.extend([*c as i32, mask]);
             a[3] += 1;

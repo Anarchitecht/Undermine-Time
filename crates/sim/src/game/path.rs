@@ -153,6 +153,9 @@ impl World {
                 if dz.abs() > 1 && !u.ghost && climb == 0 {
                     return;
                 }
+                if fl == t && x.tube && !u.ghost {
+                    return;
+                }
                 let mut pct = 100;
                 if let Some(b) = b
                     && b.base == fl
@@ -523,7 +526,7 @@ impl World {
                     let n = node(q, f as u8);
                     y.floor(f) && self.at_goal(Goal::Beside(b), n) && !taken(&s.stand, n)
                 };
-                y.bld == 0 && (floor(y.top()) || (0..y.top()).any(floor))
+                y.bld == 0 && (!y.tube && floor(y.top()) || (0..y.top()).any(floor))
                     || y.bld != 0 && self.at_goal(Goal::Beside(b), node(q, ROOF)) && !taken(&s.stand, node(q, ROOF))
             })
         })

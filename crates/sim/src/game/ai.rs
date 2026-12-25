@@ -9,6 +9,7 @@ mod war;
 use super::cmd::{Command, op, order};
 use super::tune::*;
 use super::world::*;
+use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
 /// What a computer player keeps in mind (`Player::mind`). It changes these numbers with the act
@@ -34,18 +35,14 @@ pub mod mind {
     pub const EXIT: usize = 10;
     pub const DUG: usize = 11;
     pub const LOOK: usize = 12;
-    /// Tick at which strength 1 last ordered a soldier.
-    pub const TRAIN: usize = 13;
-    pub const SLOTS: usize = 14;
+    pub const SLOTS: usize = 13;
 }
 
-/// One way to open a match. Every number is a difference from the steady plan or a minute.
+/// When a computer player takes the steps that follow its economy. Every plan first builds the same
+/// large city: plans with fewer workers or an early attack lost most of their matches against it. So
+/// did early walls and early gliders, though by less.
 #[derive(Clone, Copy, Debug)]
 pub struct Plan {
-    /// Workers more or fewer than usual.
-    workers: i32,
-    /// Barracks come before the mine, the market and the time tower.
-    early: bool,
     /// Soldiers of the first wave.
     first: i32,
     /// Minute at which walls start; minute of the first tunnel and of the first launchpad.
@@ -58,17 +55,14 @@ pub struct Plan {
 
 /// Never.
 const NO: i32 = 999;
-pub const PLANS: [Plan; 5] = [
+
+pub const PLANS: [Plan; 3] = [
     // Steady: every part in turn.
-    Plan { workers: 0, early: false, first: 12, walls: 16, tunnel: 24, air: 26, raid: 5 },
-    // Early attack with few soldiers.
-    Plan { workers: -4, early: true, first: 5, walls: 22, tunnel: NO, air: NO, raid: 3 },
-    // Many workers first, then a large army.
-    Plan { workers: 8, early: false, first: 24, walls: 13, tunnel: 26, air: 30, raid: 6 },
-    // Walls, then tunnels and spies.
-    Plan { workers: 0, early: false, first: 18, walls: 9, tunnel: 14, air: NO, raid: 6 },
+    Plan { first: 24, walls: 18, tunnel: 15, air: 30, raid: 6 },
+    // Walls, then tunnels.
+    Plan { first: 24, walls: 10, tunnel: 15, air: NO, raid: 6 },
     // Raids from the air.
-    Plan { workers: 0, early: false, first: 14, walls: 18, tunnel: NO, air: 11, raid: 4 },
+    Plan { first: 24, walls: 16, tunnel: NO, air: 15, raid: 4 },
 ];
 
 /// The plan of a player: it depends on the map and the seat only.
@@ -76,12 +70,8 @@ pub fn plan_of(w: &World, p: u8) -> usize {
     let x = &w.players[p as usize];
     let k = w.lodes.iter().take(4).fold(x.entry, |a, l| a.wrapping_mul(31).wrapping_add(l.0));
     let k = (k ^ k >> 7).wrapping_add(u32::from(p) * 3);
-    match x.ai {
-        0 | 1 => 0,
-        // Strength 2 leaves out the early attack.
-        2 => [0, 2, 3, 4][k as usize % 4],
-        _ => k as usize % PLANS.len(),
-    }
+    // Hard keeps to the plan that wins most.
+    if x.ai >= 3 { 0 } else { k as usize % PLANS.len() }
 }
 
 fn cmd(op: u8, a: Vec<i32>) -> Command {
@@ -168,11 +158,7 @@ impl Mind<'_> {
             self.fly(u);
             return;
         }
-        // Strength 1 decides something only every few seconds, as a person who learns the game does.
-        if me.ai == 1 && !(w.tick / TPS as u32).is_multiple_of(AI_SLOW) {
-            return;
-        }
-        if me.ai >= 2 && self.rewind() || self.give_up() {
+        if self.rewind() || self.give_up() {
             return;
         }
         let home = w
@@ -191,17 +177,7 @@ impl Mind<'_> {
         if self.count(BK::Center) == 0 {
             self.place(BK::Center, at, 1, 20, 1);
         }
-        // Few workers gather only what the next steps cost.
-        let n = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count();
-        let off = match n {
-            0..=6 => 0b111_0000,
-            7..=10 => 0b110_0000,
-            _ if !self.has(Tech::Ranged) => 0b100_0000,
-            _ => 0,
-        };
-        if me.off != off {
-            self.out.push(cmd(op::OFF, alloc::vec![i32::from(off)]));
-        }
+        self.balance();
         self.produce();
         self.research();
         self.build(at);
@@ -209,21 +185,108 @@ impl Mind<'_> {
         self.claim_ruins();
         self.trade();
         self.widen(at);
-        if me.ai >= 2 {
-            self.man_sites();
-            self.spies(at);
-            self.walls(at);
-            self.tunnel(at);
-            self.air(at);
-            self.scout(at);
-            self.talk();
+        self.man_sites();
+        self.flee(at);
+        self.spies(at);
+        self.walls(at);
+        self.tunnel(at);
+        self.air(at);
+        self.scout(at);
+        self.talk();
+    }
+
+    /// The barracks of the player, complete or not.
+    fn barracks(&self) -> i32 {
+        [BK::MeleeB, BK::MagicB, BK::RangedB].iter().map(|k| self.count(*k) as i32).sum()
+    }
+
+    /// Workers that each resource needs, from what the city uses in a minute and from the reserve
+    /// that its next steps take.
+    fn shares(&self, hands: i32) -> [i32; 5] {
+        let (w, p) = (self.w, self.p);
+        let me = &w.players[p as usize];
+        // A combining center forges a unit of 6 in a minute.
+        let men = (self.barracks() * 60 * TPS / SOLDIER_T).min(self.count(BK::Combining) as i32 * 60 * TPS / FORGE_T);
+        let grow = if hands < self.workers() { 60 * TPS / WORKER_T * self.count(BK::Center) as i32 } else { 0 };
+        let study = if self.has(Tech::Launchpad) { 0 } else { 60 };
+        let use_ = [
+            grow * WORKER_FOOD + men * (SOLDIER_FOOD + MERGE_COST) + study,
+            AI_TIMBER + men * AI_TIMBER_MAN,
+            if hands < 9 { 0 } else { AI_STONE + men * AI_STONE_MAN },
+            if hands < 12 { 0 } else { AI_METAL + men * MERGE_COST },
+            if hands < 14 { 0 } else if self.has(Tech::TimeTower) || me.stock[CRYSTALS] < 50 { AI_CRYSTAL } else { 0 },
+        ];
+        let want = AI_STORE;
+        // What one worker brings in a minute.
+        let farm = if self.has(Tech::Intensive) { 60 } else { 32 };
+        let rate = [farm, 32, 90, 90, 25];
+        let x: [i32; 5] = core::array::from_fn(|i| {
+            if me.stock[i] >= me.room[i] - 50 || me.stock[i] > AI_PLENTY {
+                return 0;
+            }
+            (use_[i] + if use_[i] > 0 { (want[i] - me.stock[i]).clamp(-use_[i], 300) } else { 0 }) * 100 / rate[i]
+        });
+        let sum = x.iter().sum::<i32>().max(1);
+        x.map(|x| (x * hands + sum / 2) / sum)
+    }
+
+    fn workers(&self) -> i32 {
+        if self.ai >= 3 { AI_WORKERS } else { AI_WORKERS_MEDIUM }
+    }
+
+    /// Divides the workers among the resources: a worker without work takes up what is short, and
+    /// each second some change from what is plentiful.
+    fn balance(&mut self) {
+        let (w, p) = (self.w, self.p);
+        let me = &w.players[p as usize];
+        let mut have = [0i32; 5];
+        let mut idle = 0;
+        let mut free: Vec<(usize, u32)> = Vec::new();
+        for u in w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker) {
+            let r = match u.order {
+                Order::Work(Work::Gather { res, .. }) => res as usize,
+                Order::Work(Work::Farm { .. }) => FOOD,
+                Order::None => {
+                    idle += 1;
+                    continue;
+                }
+                _ => continue,
+            };
+            have[r] += 1;
+            if u.carry.is_none() {
+                free.push((r, u.id));
+            }
+        }
+        let hands = have.iter().sum::<i32>() + idle;
+        let need = self.shares(hands);
+        let lack = |i: usize| need[i] - have[i];
+        let mut off = 0i32;
+        // If the short resources cannot be reached, everything is allowed.
+        if idle < 4 {
+            for i in 0..5 {
+                if need[i] == 0 || lack(i) <= 0 && (0..5).any(|j| lack(j) > 0) {
+                    off |= 1 << (i + 2);
+                }
+            }
+        }
+        if i32::from(me.off) != off {
+            self.say(op::OFF, alloc::vec![off]);
+        }
+        if idle == 0 && (w.tick / 20).is_multiple_of(3) {
+            let over = (0..5).max_by_key(|i| (-lack(*i), *i)).unwrap_or(0);
+            let under = (0..5).map(lack).max().unwrap_or(0);
+            if lack(over) <= -2 && under >= 2 {
+                let n = (-lack(over)).min(under).min(3) as usize;
+                let go: Vec<&Unit> =
+                    free.iter().rev().filter(|x| x.0 == over).take(n).map(|x| &w.units[&x.1]).collect();
+                self.order(order::RELEASE, 0, 0, &go);
+            }
         }
     }
 
     /// Swaps what lies unused in the stores for what is missing (§8.8).
     fn trade(&mut self) {
-        let pause = if self.ai >= 2 { 60 } else { 200 };
-        if self.done(BK::Market).is_none() || self.w.tick % pause >= 20 {
+        if self.done(BK::Market).is_none() || self.w.tick % 60 >= 20 {
             return;
         }
         let s = &self.w.players[self.p as usize].stock;
@@ -240,9 +303,8 @@ impl Mind<'_> {
             }
             return;
         }
-        let (few, many, n) = if self.ai >= 2 { (200, 400, 100) } else { (150, 500, 150) };
-        if s[low] < few && s[high] > many {
-            self.say(op::SWAP, alloc::vec![high as i32, n, low as i32]);
+        if s[low] < 200 && s[high] > 400 {
+            self.say(op::SWAP, alloc::vec![high as i32, 100, low as i32]);
         }
     }
 
@@ -250,7 +312,8 @@ impl Mind<'_> {
     fn widen(&mut self, at: u32) {
         let (w, p) = (self.w, self.p);
         let me = &w.players[p as usize];
-        if self.done(BK::Center).is_none() || w.tick % 100 >= 20 {
+        let hands = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count();
+        if self.done(BK::Center).is_none() || w.tick % 100 >= 20 || hands < 8 {
             return;
         }
         let known = |c: u32| me.mem.get(c).known >> 15 & 1 == 1;
@@ -339,41 +402,136 @@ impl Mind<'_> {
         }
     }
 
+    /// The first flight: over the map until a good place for a city is seen, then to that place.
     fn fly(&mut self, u: &Unit) {
         let w = self.w;
-        let c = u.cell;
-        let (x, y) = w.grid.xy(c);
+        let Some(f) = u.fly else { return };
+        let (x, y) = w.grid.xy(u.cell);
         let m = 11;
-        let inside = x >= m && y >= m && x < w.grid.w - m && y < w.grid.h - m;
-        // A flight along the edge turns into the map.
-        let head = u.fly.map_or(0, |f| f.heading);
-        let turn = match head % 2 {
-            0 if y < m => Some(1),
-            0 if y >= w.grid.h - m => Some(3),
-            1 if x < m => Some(0),
-            1 if x >= w.grid.w - m => Some(2),
-            _ => None,
-        };
-        if let Some(to) = turn {
-            self.out.push(cmd(op::STEER, alloc::vec![u.id as i32, to]));
-        }
-        let t = w.map.get(c).top();
-        let flat = |r: i32| {
+        let inside = |x: i32, y: i32| x >= m && y >= m && x < w.grid.w - m && y < w.grid.h - m;
+        let flat = |c: u32, r: i32| {
+            let t = w.map.get(c).top();
             w.grid.disc(c, r).iter().all(|q| {
                 let z = w.map.get(*q);
                 z.top() == t && !z.wet(t) && z.bld == 0
             })
         };
-        let low = u.fly.is_some_and(|f| f.alt < ZERO + 9);
-        // Food near the site feeds the first workers.
-        let food = w
-            .grid
-            .disc(c, 13)
-            .iter()
-            .filter(|q| w.players[self.p as usize].mem.get(**q).column.forage > 0)
-            .count();
-        if inside && flat(4) && food > 0 || low && flat(1) {
-            self.out.push(cmd(op::LAND, alloc::vec![u.id as i32]));
+        let best = self.site();
+        let secs = w.tick as i32 / TPS;
+        let head = i32::from(f.heading);
+        let mut to = None;
+        // Later a worse place is good enough.
+        if let Some((worth, c)) = best
+            && worth >= AI_SITE - secs * AI_SITE / 60
+        {
+            let (dx, dy) = (w.grid.xy(c).0 - x, w.grid.xy(c).1 - y);
+            if dx.abs() <= 3 && dy.abs() <= 3 && flat(u.cell, 1) || f.alt < ZERO + 9 && flat(u.cell, 1) {
+                self.say(op::LAND, alloc::vec![u.id as i32]);
+                return;
+            }
+            // First along one axis, then along the other.
+            let along = [dx, dy, -dx, -dy][head as usize & 3];
+            if along <= 2 {
+                to = Some(match (dx, dy) {
+                    _ if dx.abs() > dy.abs() => 1 - dx.signum(),
+                    _ => 2 - dy.signum(),
+                });
+            }
+        } else {
+            // A flight along the edge turns into the map.
+            to = match head % 2 {
+                0 if y < m => Some(1),
+                0 if y >= w.grid.h - m => Some(3),
+                1 if x < m => Some(0),
+                1 if x >= w.grid.w - m => Some(2),
+                _ => None,
+            };
+            if f.alt < ZERO + 9 && inside(x, y) && flat(u.cell, 1) {
+                self.say(op::LAND, alloc::vec![u.id as i32]);
+                return;
+            }
+        }
+        if let Some(to) = to.filter(|t| *t != head) {
+            self.say(op::STEER, alloc::vec![u.id as i32, to]);
+        }
+    }
+
+    /// The best place for the first city in the ground seen so far, with its worth: near berries,
+    /// trees, stone, metal and crystals.
+    fn site(&self) -> Option<(i32, u32)> {
+        let w = self.w;
+        let g = w.grid;
+        let me = &w.players[self.p as usize];
+        let n = g.len() as u32;
+        let known = |c: u32| me.mem.get(c).known >> 15 & 1 == 1;
+        let food: Vec<u32> = (0..n).filter(|c| known(*c) && me.mem.get(*c).column.forage > 0).collect();
+        let trees: Vec<u32> = (0..n).filter(|c| known(*c) && w.map.get(*c).tree > 0).step_by(6).collect();
+        let sum = |v: &[u32], c: u32, far: i32| -> i32 {
+            v.iter().map(|q| g.dist(*q, c)).filter(|d| *d <= far).map(|d| 1000 / (d + 5)).sum()
+        };
+        (0..n)
+            .step_by(7)
+            .filter(|c| known(*c))
+            .filter(|c| {
+                let (x, y) = g.xy(*c);
+                x >= 13 && y >= 13 && x < g.w - 13 && y < g.h - 13
+            })
+            .filter_map(|c| {
+                let berries = sum(&food, c, 16);
+                if berries == 0 {
+                    return None;
+                }
+                let lodes: i32 = w
+                    .lodes
+                    .iter()
+                    .filter(|l| known(l.0) && g.dist(l.0, c) <= 18)
+                    .map(|l| if l.1 == CRYSTAL { 100 } else { 200 } * 10 / (g.dist(l.0, c) + 5))
+                    .sum();
+                let worth = berries + sum(&trees, c, 14).min(500) + lodes;
+                let t = w.map.get(c).top();
+                let flat = g.disc(c, 4).iter().all(|q| {
+                    let z = w.map.get(*q);
+                    z.top() == t && !z.wet(t) && z.bld == 0 && z.forage == 0 && z.tree == 0
+                });
+                flat.then_some((worth, c))
+            })
+            .max()
+    }
+
+    /// Workers run from enemy soldiers that come near, and take up their work again later.
+    fn flee(&mut self, at: u32) {
+        let (w, p) = (self.w, self.p);
+        let foes: Vec<&Unit> = w
+            .units
+            .values()
+            .filter(|u| u.kind == UK::Soldier && u.fly.is_none() && u.inside == 0 && w.enemies(p, u.owner) && w.sees(p, u))
+            .collect();
+        if foes.is_empty() {
+            return;
+        }
+        let g = w.grid;
+        let mut runs: Vec<(u32, Vec<&Unit>)> = Vec::new();
+        for u in w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker && u.inside == 0 && u.fly.is_none()) {
+            let Some(f) = foes.iter().min_by_key(|f| (g.dist(f.cell, u.cell), f.id)) else { continue };
+            if g.dist(f.cell, u.cell) > AI_FLEE || matches!(u.order, Order::Move(_)) {
+                continue;
+            }
+            // To the other side of the city center, seen from the enemy.
+            let ((x, y), (fx, fy)) = (g.xy(at), g.xy(f.cell));
+            let (dx, dy) = (x - fx, y - fy);
+            let n = dx.abs().max(dy.abs()).max(1);
+            let c = g.at((x + dx * 12 / n).clamp(2, g.w - 3), (y + dy * 12 / n).clamp(2, g.h - 3)).unwrap_or(at);
+            let c = g.disc(c, 4).into_iter().find(|c| w.map.get(*c).bld == 0).unwrap_or(c);
+            if g.dist(c, u.cell) <= 5 {
+                continue;
+            }
+            match runs.iter_mut().find(|r| r.0 == c) {
+                Some(r) => r.1.push(u),
+                None => runs.push((c, alloc::vec![u])),
+            }
+        }
+        for (c, us) in runs {
+            self.order(order::MOVE, w.surface(c) as i32, 0, &us);
         }
     }
 
@@ -481,45 +639,83 @@ impl Mind<'_> {
         false
     }
 
+    /// True if a building can stand on a cell without the loss of trees, berries or a source.
+    fn free(&self, k: BK, c: u32) -> bool {
+        let w = self.w;
+        w.check_place(self.p, k, c, 0, None).is_ok()
+            && w.grid.disc(c, 1).iter().all(|q| {
+                let x = w.map.get(*q);
+                x.tree == 0 && x.forage == 0 && x.kind(x.top() - 1) < STONE
+            })
+    }
+
+    /// Places a combining center where barracks of all three types have room beside it.
+    fn place_center(&mut self, at: u32) -> bool {
+        let w = self.w;
+        let g = w.grid;
+        let mut kept = w.reserved(self.p);
+        let ring: BTreeSet<u32> = match self.kept(mind::RING) {
+            0 => BTreeSet::new(),
+            s => self.ring(at, s).into_iter().flatten().flatten().collect(),
+        };
+        kept.extend(&ring);
+        let clear = |c: u32| {
+            let x = w.map.get(c);
+            x.bld == 0 && x.tree == 0 && x.forage == 0 && !x.wet(x.top()) && x.kind(x.top() - 1) < STONE && !kept.contains(&c)
+        };
+        let mut best: Option<(usize, u32)> = None;
+        for c in g.disc(at, AI_CITY).into_iter().skip(37) {
+            if !g.disc(c, 1).iter().all(|q| clear(*q)) || !self.free(BK::Combining, c) {
+                continue;
+            }
+            let t = w.map.get(c).top();
+            let mut n = [0; 3];
+            let plots = super::base::plots(g, c);
+            // No space lies across the ring of walls: nothing else can be built on it.
+            if plots.iter().any(|x| ring.contains(&x.lane) || g.disc(x.cell, 1).iter().any(|q| ring.contains(q))) {
+                continue;
+            }
+            for x in plots {
+                if clear(x.lane) && g.disc(x.cell, 1).iter().all(|q| clear(*q) && w.map.get(*q).top() == t) {
+                    n[x.t] += 1;
+                }
+            }
+            // One space for each type is enough.
+            let types = n.iter().filter(|n| **n > 0).count();
+            if best.is_none_or(|b| types > b.0) {
+                best = Some((types, c));
+            }
+            if types == 3 {
+                break;
+            }
+        }
+        let need = if self.count(BK::Combining) == 0 { 1 } else { 3 };
+        let site = best.filter(|b| b.0 >= need);
+        if let Some((_, c)) = site {
+            self.say(op::PLACE, alloc::vec![BK::Combining as i32, c as i32, 0, -1, 1]);
+        }
+        site.is_some()
+    }
+
     fn produce(&mut self) {
         let (w, p) = (self.w, self.p);
         let me = &w.players[p as usize];
         let workers = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count() as i32;
-        let want = if me.ai >= 2 { 14 + i32::from(me.ai) * 8 + self.plan.workers } else { AI_EASY_WORKERS };
-        // Soldiers who wait for a merge cost housing and do not fight: the food goes to the merge.
-        let mut waiting = [0i32; 3];
-        for b in w.blds.values().filter(|b| b.owner == p && b.kind == BK::Combining) {
-            (0..3).for_each(|i| waiting[i] += b.held[i]);
-        }
+        let want = self.workers();
         // Single soldiers outside, who merge in the field.
         let mut ones = [0i32; 3];
         for u in w.units.values().filter(|u| u.owner == p && u.kind == UK::Soldier && u.soldiers() == 1) {
             (0..3).for_each(|i| ones[i] += i32::from(u.n[i]));
         }
-        let centers = self.count(BK::Combining).max(1) as i32;
         let mix = self.wanted();
         // A type that the next units do not need waits with fewer soldiers.
-        let most = |t: usize| if mix[t] == 0 { 1 } else { AI_WAITING };
-        // Strength 1 goes on training when a raid has killed many of its few workers.
-        let first = match me.ai {
-            0 | 1 => 6,
-            _ if self.plan.early && me.ai >= 3 => 9,
-            _ => 12,
-        };
-        // Strength 1 stops at a number of soldiers that a new player can meet.
-        // One that falls is replaced slowly.
-        let mut room = if me.ai >= 2 {
-            i32::MAX
-        } else if self.since(mind::TRAIN, AI_EASY_TRAIN) {
-            (easy_army(self.minute) - self.soldiers()).min(1)
-        } else {
-            0
-        };
+        let most = |t: usize| if mix[t] == 0 { 1 } else { AI_HELD };
+        let first = AI_FIRST;
         let foes = self.seen_foes(AI_RECALL);
         // Research that waits for food comes before soldiers, unless enemies are near.
         let next = me.research_queue.first().map_or(0, |t| TECHS[*t as usize].1[FOOD]);
         let calm = self.kept(mind::SAFE) + 20 * TPS >= w.tick as i32;
-        let save = if me.ai >= 2 && calm && next > 0 { next + SOLDIER_FOOD } else { 0 };
+        let save = if calm && next > 0 { next + SOLDIER_FOOD } else { 0 };
         for b in w.blds.values().filter(|b| b.owner == p && b.works()) {
             match b.kind {
                 BK::Center if b.queue.is_empty() && workers < want && me.pop < me.cap => {
@@ -529,20 +725,18 @@ impl Mind<'_> {
                     let t = b.kind.barracks().unwrap_or(0);
                     // Only the combining center makes units of all three types (§10.8), so every
                     // barracks feeds it, except in the first minutes of an early attack.
-                    let feed = if me.ai >= 2 {
-                        !(self.plan.early && self.minute < AI_SMALL)
-                    } else {
-                        self.minute >= AI_PEACE
-                    };
+                    let center = w.blds.get(&b.tube);
+                    // A full center sends the next soldiers into the field, where they merge too.
+                    let room = center.is_none_or(|c| c.held[t] < most(t));
+                    let feed = room;
                     if b.feed != feed {
                         self.say(op::FEED, alloc::vec![b.id as i32, i32::from(feed)]);
                     }
-                    let full = if feed && b.tube != 0 { waiting[t] >= most(t) * centers } else { ones[t] >= most(t) * 2 };
-                    if b.queue.is_empty() && workers >= first && me.pop < me.cap && !full && me.stock[FOOD] >= save && room > 0 {
-                        room -= 1;
-                        if me.ai < 2 {
-                            self.keep(mind::TRAIN, w.tick as i32);
-                        }
+                    let full = match center {
+                        Some(c) if feed => c.held[t] >= most(t),
+                        _ => ones[t] >= AI_SINGLES,
+                    };
+                    if b.queue.is_empty() && workers >= first && me.pop < me.cap && !full && me.stock[FOOD] >= save {
                         self.say(op::PRODUCE, alloc::vec![b.id as i32, 1, 0, 0, 0, 1]);
                     }
                 }
@@ -550,10 +744,7 @@ impl Mind<'_> {
                     let h = b.held;
                     let sets = h.iter().copied().min().unwrap_or(0);
                     let sum: i32 = h.iter().sum();
-                    let n = if me.ai < 2 {
-                        // Strength 1 makes only pairs, of two types if it can.
-                        pair(h)
-                    } else if sum >= 6 && self.minute >= AI_SMALL {
+                    let n = if sum >= 6 && self.minute >= AI_SMALL {
                         self.answer(h, 6, &foes, false)
                     } else if sets >= 2 {
                         Some([2, 2, 2])
@@ -575,42 +766,15 @@ impl Mind<'_> {
         }
     }
 
-    /// All soldiers of the player: outside, in structures, and in training.
-    fn soldiers(&self) -> i32 {
-        let (w, p) = (self.w, self.p);
-        let men: i32 =
-            w.units.values().filter(|u| u.owner == p && u.kind == UK::Soldier).map(|u| u.soldiers()).sum();
-        let more = |b: &Building| {
-            let queue = b.queue.iter().map(|q| match q {
-                Prod::Forge(n) => n.iter().map(|x| i32::from(*x)).sum(),
-                _ => 1,
-            });
-            let men = if b.kind.barracks().is_some() || b.kind == BK::Combining { queue.sum() } else { 0 };
-            men + b.held.iter().sum::<i32>()
-        };
-        men + w.blds.values().filter(|b| b.owner == p).map(more).sum::<i32>()
-    }
-
     fn research(&mut self) {
         // Barracks first, or towers and stores first.
-        const EARLY: &[Tech] = &[Tech::Combining, Tech::Granary, Tech::Standard, Tech::Melee, Tech::Tower, Tech::Ranged, Tech::Magic];
-        const FORTS: &[Tech] = &[
-            Tech::Combining,
-            Tech::Granary,
-            Tech::Standard,
-            Tech::Mill,
-            Tech::Quarry,
-            Tech::Tower,
-            Tech::Wall,
-            Tech::Gate,
-        ];
         const PLAN: &[Tech] = &[
             Tech::Combining,
+            Tech::Tower,
             Tech::Granary,
             Tech::Standard,
             Tech::Mill,
             Tech::Quarry,
-            Tech::Tower,
             Tech::Melee,
             Tech::Magic,
             Tech::Ranged,
@@ -632,18 +796,15 @@ impl Mind<'_> {
         if !me.research_queue.is_empty() {
             return;
         }
-        let first = match me.ai {
-            0 | 1 => &[],
-            _ if self.plan.early => EARLY,
-            _ if self.plan.walls < 10 => FORTS,
-            _ => &[],
-        };
+        // Walls come before the market in the plan that begins with them.
+        let first: &[Tech] =
+            if self.plan.walls <= 10 && self.has(Tech::Ranged) { &[Tech::Wall, Tech::Gate] } else { &[] };
         // The launchpad comes earlier in the plan that needs it, and not at all in some.
-        let soon = self.plan.air < 15 && self.has(Tech::Mine) && self.has(Tech::Tower);
-        let air: &[Tech] = if me.ai >= 2 && soon { &[Tech::Launchpad] } else { &[] };
+        let soon = self.plan.air <= 15 && self.has(Tech::Mine) && self.has(Tech::Tower);
+        let air: &[Tech] = if soon { &[Tech::Launchpad] } else { &[] };
         let next = first.iter().chain(air).chain(PLAN).find(|t| {
             (**t != Tech::Intensive || me.ai >= 3)
-                && (**t != Tech::Launchpad || me.ai >= 2 && self.plan.air < NO)
+                && (**t != Tech::Launchpad || self.plan.air < NO)
                 && !self.has(**t)
                 && !me.research.iter().any(|r| r.0 == **t as u8)
         });
@@ -660,8 +821,13 @@ impl Mind<'_> {
         }
         // Farms as large as the workers allow: one worker farms 7 cells.
         let hands = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count();
-        let hungry = me.stock[FOOD] < 400;
-        let fields = if hands >= 22 && hungry { 49 } else { 28 };
+        let fields = AI_FIELD;
+        let cells = |b: &Building| b.farms.iter().map(|f| f.cells.len() as i32).sum::<i32>();
+        let own = || w.blds.values().filter(|b| b.owner == p && b.kind == BK::Granary);
+        // One worker farms 7 cells.
+        let places: i32 = own().map(|b| if b.done { cells(b).max(b.farm_want.min(28)) / 7 } else { fields / 7 }).sum();
+        let gather = hands as i32 * 4 / 5;
+        let farms_short = self.has(Tech::Standard) && self.shares(gather)[FOOD] > places - 1;
         // Double yield outweighs the faster wear of the land for the first 69 minutes.
         let method = if me.ai >= 3 && self.has(Tech::Intensive) { Method::Intensive } else { Method::Standard };
         let farms = w
@@ -676,7 +842,7 @@ impl Mind<'_> {
             self.out.push(cmd(op::FARM, alloc::vec![g as i32, fields, method as i32]));
         }
         // A rich city builds more at a time.
-        let rich = me.ai >= 2 && (0..4).all(|i| me.stock[i] >= if i == 0 { 300 } else { 500 });
+        let rich = (0..4).all(|i| me.stock[i] >= if i == 0 { 300 } else { 500 });
         let open = w.blds.values().filter(|b| b.owner == p && b.pending() && b.kind != BK::Wall).count();
         if open >= if rich { 1 + me.ai as usize } else { 2 } {
             return;
@@ -689,55 +855,36 @@ impl Mind<'_> {
         }
         // Housing: a tower whenever the population comes near the cap.
         // Low towers house people at less cost, and are up sooner.
-        let tower_h = if me.ai >= 2 && me.cap < 45 { 3 } else if me.ai >= 2 { 4 + i32::from(me.ai) } else { AI_EASY_TOWER };
-        let most = if me.ai >= 2 {
-            (60 + 40 * i32::from(me.ai)).min(AI_PEOPLE / w.players.len() as i32)
-        } else {
-            AI_EASY_PEOPLE
-        };
-        let spare = if rich { 14 } else { 4 };
+        let tower_h = if me.cap < 45 { 3 } else { 4 + i32::from(me.ai) };
+        let most = (60 + 40 * i32::from(me.ai)).min(AI_PEOPLE / w.players.len() as i32);
+        let spare = 4 + self.barracks() + if rich { 10 } else { 0 };
         if self.has(Tech::Tower) && me.pop + spare >= me.cap && me.cap < most {
             let c = tower_cost(tower_h);
-            if self.afford(&c, 0) {
-                self.place(BK::Tower, at, 6, 16, tower_h);
+            // Without room for it the rest of the plan goes on.
+            if !self.afford(&c, 0) || self.place(BK::Tower, at, 6, 26, tower_h) {
+                return;
             }
-            return;
         }
         if me.stock[CRYSTALS] >= TIME_TOWER_CRYSTALS && self.has(Tech::TimeTower) && self.count(BK::TimeTower) == 0 {
-            if self.afford(&BK::TimeTower.data().0, 0) {
-                self.place(BK::TimeTower, at, 4, 14, 1);
-            }
-            return;
-        }
-        if me.ai >= 2 && self.plan.early {
-            // Barracks first; the stores follow.
-            plan = alloc::vec![one(BK::Combining), one(BK::Granary), one(BK::MeleeB), one(BK::RangedB)];
-            plan.extend([one(BK::Mill), one(BK::MagicB), one(BK::Quarry)]);
-            if me.stock[FOOD] < 50 {
-                plan.swap(0, 1);
+            // Without room for it the rest of the plan goes on.
+            if !self.afford(&BK::TimeTower.data().0, 0) || self.place(BK::TimeTower, at, 4, 26, 1) {
+                return;
             }
         }
         plan.extend([one(BK::MeleeB), one(BK::MagicB), one(BK::RangedB), one(BK::Mine)]);
         plan.push((BK::Granary, 2));
         plan.push(one(BK::Market));
-        if me.ai >= 2 {
-            plan.extend([(BK::MeleeB, 2), (BK::MagicB, 2), (BK::RangedB, 2), (BK::Granary, 3), one(BK::Hospital)]);
-        }
-        // Barracks that wait for food do nothing: farms come first.
-        if me.ai >= 2 && hands >= 22 && me.stock[FOOD] < 200 {
-            plan.insert(0, (BK::Granary, 2 + me.ai as usize));
-        }
-        if rich {
-            let n = me.ai as usize + 1;
-            // One combining center forges 6 soldiers a minute; a rich city needs more of them, each
-            // with its own barracks.
-            plan.push((BK::Combining, me.ai as usize));
-            plan.extend([(BK::MeleeB, n), (BK::MagicB, n), (BK::RangedB, n), (BK::Granary, 4)]);
+        // One combining center forges 6 soldiers a minute, and three barracks train 9: each
+        // group of the four buildings makes the best units.
+        for n in 2..=AI_GROUPS {
+            plan.extend([(BK::Combining, n), (BK::MeleeB, n), (BK::MagicB, n), (BK::RangedB, n)]);
+            if n == 2 {
+                plan.push(one(BK::Hospital));
+            }
         }
         // The combining center becomes a university, which trains spies (§12).
         let ready = self.count(BK::MagicB) > 0 && self.count(BK::RangedB) > 0 && self.count(BK::Market) > 0;
-        if me.ai >= 2
-            && ready
+        if ready
             && !w.blds.values().any(|b| b.owner == p && (b.uni || b.kind == BK::Combining && b.up != 0))
             && let Some(b) = self.done(BK::Combining)
         {
@@ -747,6 +894,11 @@ impl Mind<'_> {
             }
             return;
         }
+        if farms_short && self.count(BK::Granary) > 0 && self.count(BK::Combining) > 0 {
+            plan.insert(0, (BK::Granary, self.count(BK::Granary) + 1));
+        }
+        // A type that is not researched yet is passed over: the next centers with their spaces come
+        // early, and that order won more matches than one group after the other.
         for (k, n) in plan {
             if self.count(k) >= n {
                 continue;
@@ -755,21 +907,39 @@ impl Mind<'_> {
                 continue;
             }
             if self.afford(&k.data().0, 0) {
-                let near = match k.barracks() {
-                    // Beside the combining center that the fewest barracks feed.
-                    Some(_) => w
+                let near = if k == BK::Combining {
+                    if self.place_center(at) {
+                        return;
+                    }
+                    if self.count(k) > 0 {
+                        continue;
+                    }
+                    at
+                } else if let Some(t) = k.barracks() {
+                    // On the space of the center that the fewest barracks of the type feed.
+                    let own = |b: &&Building| b.owner == p;
+                    let to = w
                         .blds
                         .values()
-                        .filter(|b| b.owner == p && b.kind == BK::Combining && b.done)
-                        .min_by_key(|c| {
-                            let near = |b: &&Building| b.kind == k && w.grid.dist(b.cell, c.cell) <= TUBE_MAX;
-                            (w.blds.values().filter(near).count(), c.id)
+                        .filter(own)
+                        .filter_map(|c| {
+                            let x = w.open_plots(c).into_iter().find(|x| x.t == t && w.check_place(p, k, x.cell, 0, None).is_ok())?;
+                            let feeds = |b: &&Building| b.kind == k && w.grid.dist(b.cell, c.cell) == PLOT;
+                            Some((w.blds.values().filter(own).filter(feeds).count(), !c.done, c.id, x.cell))
                         })
-                        .map_or(at, |b| b.cell),
-                    None => at,
+                        .min();
+                    if let Some(x) = to {
+                        self.say(op::PLACE, alloc::vec![k as i32, x.3 as i32, 0, -1, 1]);
+                        return;
+                    }
+                    if self.count(k) > 0 {
+                        continue;
+                    }
+                    at
+                } else {
+                    at
                 };
-                let hi = if k.barracks().is_some() { TUBE_MAX } else { 14 };
-                if !self.place(k, near, 3, hi, 1) && !self.place(k, at, 4, 20, 1) {
+                if !self.place(k, near, 3, 14, 1) && !self.place(k, at, 4, 20, 1) {
                     // There is no room for it: the next item of the plan has its turn.
                     continue;
                 }
@@ -794,30 +964,4 @@ impl Mind<'_> {
             }
         }
     }
-}
-
-/// Most soldiers of strength 1 in a minute of the match.
-pub fn easy_army(minute: i32) -> i32 {
-    let t = AI_EASY_ARMY;
-    if minute < t[0].0 {
-        return 0;
-    }
-    for x in t.windows(2) {
-        let ((a, n), (b, m)) = (x[0], x[1]);
-        if minute < b {
-            return n + (m - n) * (minute - a) / (b - a);
-        }
-    }
-    t[t.len() - 1].1
-}
-
-/// Two of the soldiers that wait in a combining center, of different types if possible.
-fn pair(mut held: [i32; 3]) -> Option<[u8; 3]> {
-    let mut n = [0; 3];
-    for _ in 0..2 {
-        let t = (0..3).filter(|t| held[*t] > 0).max_by_key(|t| (n[*t] == 0, held[*t]))?;
-        held[t] -= 1;
-        n[t] += 1;
-    }
-    Some(n)
 }

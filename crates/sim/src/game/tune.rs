@@ -146,8 +146,8 @@ pub const ZONE_R: i32 = 5;
 pub const LOBE_R: i32 = 6;
 /// An area larger than this share of the map does not count as enclosed, percent.
 pub const ENCLOSED_MAX_PCT: i32 = 40;
-/// Greatest distance between a barracks and the combining center that its tube reaches.
-pub const TUBE_MAX: i32 = 8;
+/// Distance from the middle of a combining center to the middle of a space for a barracks.
+pub const PLOT: i32 = 4;
 
 // ---- water (§7, cards HX33) ----
 /// Prisms a spring cell adds in one second, in thousandths.
@@ -182,32 +182,10 @@ pub const INSPECT_T: i32 = 2 * TPS;
 pub const COMBO: [i32; 4] = [1000, 1000, 2718, 7389];
 
 // ---- computer players ----
-/// Strength 1 decides every so many seconds and does not attack before this minute.
-pub const AI_SLOW: u32 = 4;
-pub const AI_PEACE: i32 = 15;
-/// Strength 1 sends three soldiers at a time, so many seconds apart, and says so before; its waves
-/// start at this minute.
-pub const AI_VISIT: i32 = 240;
-pub const AI_NOTICE: i32 = 60;
-pub const AI_EASY_WAR: i32 = 28;
-/// Most soldiers of strength 1: minute and number, with a straight line between two entries.
-pub const AI_EASY_ARMY: [(i32, i32); 4] = [(5, 2), (15, 6), (25, 12), (40, 20)];
-/// Workers of strength 1.
-pub const AI_EASY_WORKERS: i32 = 16;
-/// Seconds between two soldiers of strength 1, so that an army it has lost stays lost for some time.
-pub const AI_EASY_TRAIN: i32 = 60;
-/// Minute from which it mans a tower.
-pub const AI_EASY_GUARD: i32 = 40;
-/// Height of its towers.
-pub const AI_EASY_TOWER: i32 = 3;
-/// The population that its towers are built for.
-pub const AI_EASY_PEOPLE: i32 = 44;
 /// A computer player without a city center surrenders after this many seconds without an army.
 pub const AI_HOPE: i32 = 120;
 /// A wave holds at most this many soldiers before it goes; strength 3 adds one each 3 minutes.
 pub const AI_WAVE: i32 = 24;
-/// Soldiers of one type who wait for a merge before the barracks of a computer player pause.
-pub const AI_WAITING: i32 = 4;
 /// The charge of a computer player: greatest number of prisms, and seconds until it explodes.
 pub const SPY_BLOCK: i32 = 81;
 pub const SPY_FUSE: i32 = 8;
@@ -233,6 +211,39 @@ pub const AI_SMALL: i32 = 12;
 pub const AI_PARTY: i32 = 9;
 /// Seconds that a rewind goes back before the start of the attack.
 pub const AI_BACK: i32 = 45;
+/// Workers of a hard and of a medium city.
+pub const AI_WORKERS: i32 = 46;
+pub const AI_WORKERS_MEDIUM: i32 = 28;
+/// Timber, stone, metal and crystal that a city uses in a minute beside its army, and timber and
+/// stone for each soldier that it can train in that minute.
+pub const AI_TIMBER: i32 = 100;
+pub const AI_TIMBER_MAN: i32 = 20;
+pub const AI_STONE: i32 = 60;
+pub const AI_STONE_MAN: i32 = 10;
+pub const AI_METAL: i32 = 20;
+pub const AI_CRYSTAL: i32 = 40;
+/// The reserve of each resource that the workers fill, and the store at which they stop.
+pub const AI_STORE: [i32; 5] = [150, 200, 150, 100, 60];
+pub const AI_PLENTY: i32 = 600;
+/// Worth of a landing place at which a glider lands at once; it falls to 0 within a minute.
+pub const AI_SITE: i32 = 1500;
+/// Workers run from enemy soldiers within this distance.
+pub const AI_FLEE: i32 = 8;
+/// Farthest combining center from the city center.
+pub const AI_CITY: i32 = 24;
+/// Workers before the first soldier.
+pub const AI_FIRST: i32 = 12;
+/// Singles of one type that wait in a combining center, and that stand in the field.
+pub const AI_HELD: i32 = 3;
+pub const AI_SINGLES: i32 = 12;
+/// Farm cells of one granary.
+pub const AI_FIELD: i32 = 49;
+/// Groups of one combining center and three barracks.
+pub const AI_GROUPS: usize = 4;
+/// Height of the walls and of the towers at their corners, and what stays in store beside them.
+pub const AI_WALL_H: i32 = 2;
+pub const AI_CORNER_H: i32 = 4;
+pub const AI_WALL_SPARE: i32 = 30;
 /// Radius of the ring of walls: least, greatest, and the one that is preferred.
 pub const RING_MIN: i32 = 11;
 pub const RING_MAX: i32 = 18;

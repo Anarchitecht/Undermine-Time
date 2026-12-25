@@ -162,6 +162,8 @@ class Kit:
 	var pivot := Vector2.ZERO        # structures: the axle of a wheel; figures: where a limb hangs
 	var folds := 0.0                 # how much darker every second corner of a loft is
 	var base := Transform3D.IDENTITY
+	var lot := Transform3D.IDENTITY  # structures: turn and size that keep it on its cells
+	var tilt := Basis.IDENTITY       # the same for normals
 
 	func _init() -> void:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -173,10 +175,10 @@ class Kit:
 			to = small
 			bits += 1
 		to.set_color(col)
-		to.set_normal((base.basis * n).normalized())
+		to.set_normal((tilt * (base.basis * n)).normalized())
 		to.set_uv(uv)
 		to.set_uv2(Vector2(limb, stuff))
-		to.add_vertex(base * p)
+		to.add_vertex(lot * (base * p))
 
 	# Where a point of a flat face lies on the pattern: along the face, and up its slope.
 	func _on(p: Vector3, n: Vector3) -> Vector2:
@@ -1074,12 +1076,24 @@ static func _crate(k: Kit, p: Vector3, s := 0.26, turn := 0.0) -> void:
 
 # kind: the number of the structure; h: levels; links: mask of the neighbours with wall or
 # tower, and shifted by 6 bits the mask of the towers; open: 0 to 1 for gates and sluices.
+# Turn in degrees and size of each kind of structure: with them no wall, step or tool reaches over
+# the border of its cells, where a unit, a tree or another structure can stand (`--test spaces`).
+const LOT := {
+	0: [30.0, 0.98], 4: [15.0, 1.0], 5: [15.0, 0.92], 6: [30.0, 0.99], 7: [0.0, 0.79], 9: [30.0, 0.92], 10: [45.0, 0.89],
+	11: [45.0, 0.91], 12: [30.0, 0.86], 13: [30.0, 1.0], 14: [15.0, 0.90], 15: [30.0, 0.87], 17: [30.0, 1.0],
+}
+
+
 static func structure(kind: int, player: int, h: int, links := 0, open := 0.0, pad := false, uni := false, glider := false) -> ArrayMesh:
 	var key := "s%d|%d|%d|%d|%.1f|%s|%s|%s" % [kind, player, h, links, open, pad, uni, glider]
 	if _cache.has(key):
 		return _cache[key]
 	var k := Kit.new()
 	k.split = kind != 2
+	if LOT.has(kind):
+		var s: float = LOT[kind][1]
+		k.lot = Transform3D(Basis(Vector3.UP, deg_to_rad(LOT[kind][0])).scaled(Vector3(s, 1, s)), Vector3.ZERO)
+		k.tilt = k.lot.basis.inverse().transposed()
 	var c := owner_colour(player)
 	var y := h * LH
 	match kind:
@@ -1170,11 +1184,11 @@ static func _center(k: Kit, y: float, c: Color) -> void:
 
 # Tower: a groove at every level, so that the height can be counted.
 static func _tower(k: Kit, y: float, h: int, c: Color, pad: bool, glider: bool) -> void:
-	var r := 0.88
+	var r := 0.74
 	var t := PI / 8.0
 	var flat := cos(t)
 	k.stuff = STONEWORK
-	k.post(Vector3(0, -0.4, 0), 1.10, 1.00, 0.52, STONE.darkened(0.16), 8, t)
+	k.post(Vector3(0, -0.4, 0), r * 1.06, r * 1.03, 0.52, STONE.darkened(0.16), 8, t)
 	k.stuff = LEVELS
 	k.post(Vector3(0, 0.10, 0), r, r * 0.93, y - 0.10, STONE, 8, t, false)
 	k.stuff = PLAIN
@@ -1182,13 +1196,13 @@ static func _tower(k: Kit, y: float, h: int, c: Color, pad: bool, glider: bool) 
 		var wide := lerpf(r, r * 0.93, i * LH / y) + 0.03
 		k.post(Vector3(0, i * LH - 0.04, 0), wide, wide, 0.08, DARK, 8, t)
 	# Corbels carry the platform.
-	k.post(Vector3(0, y - 0.20, 0), r * 0.93, r + 0.14, 0.16, STONE.darkened(0.14), 8, t, false)
+	k.post(Vector3(0, y - 0.20, 0), r * 0.93, r + 0.05, 0.16, STONE.darkened(0.14), 8, t, false)
 	k.stuff = BOARDS
-	k.post(Vector3(0, y - 0.04, 0), r + 0.14, r + 0.14, 0.05, PLANK.darkened(0.10), 8, t, true, false)
-	_merlons(k, r + 0.14, y, 8, t, STONE.lightened(0.04), 1)
+	k.post(Vector3(0, y - 0.04, 0), r + 0.05, r + 0.05, 0.05, PLANK.darkened(0.10), 8, t, true, false)
+	_merlons(k, r + 0.03, y, 8, t, STONE.lightened(0.04), 1)
 	k.post(Vector3(0, y - 0.38, 0), r * 0.955, r * 0.955, 0.15, c, 8, t, false)
 	_arch(k, _face(Vector3(0, 0.10, 0), 0.0, r * flat * 0.985), 0.36, 0.60, STONE.lightened(0.16), WOOD)
-	k.box(Vector3(0, 0.05, r * flat + 0.12), Vector3(0.52, 0.12, 0.26), STONE.lightened(0.02), 0.0, 0.0, false)
+	k.box(Vector3(0, 0.05, r * flat + 0.03), Vector3(0.40, 0.12, 0.10), STONE.lightened(0.02), 0.0, 0.0, false)
 	for i in range(1, h):
 		for j in 4:
 			var a := PI * 0.5 * j + (PI * 0.25 if i % 2 == 1 else 0.0)
@@ -1198,7 +1212,7 @@ static func _tower(k: Kit, y: float, h: int, c: Color, pad: bool, glider: bool) 
 		_slit(k, _face(Vector3(0, 0.36, 0), PI * 0.5, r * flat * 0.96), 0.16)
 		_slit(k, _face(Vector3(0, 0.36, 0), -PI * 0.5, r * flat * 0.96), 0.16)
 	if not pad:
-		_flag(k, Vector3(-0.66, y, -0.66), c, 0.80)
+		_flag(k, Vector3(-0.48, y, -0.48), c, 0.80)
 	if pad:
 		# A ramp for gliders on a frame of beams.
 		k.stuff = BOARDS
@@ -1278,8 +1292,13 @@ static func _combining(k: Kit, y: float, c: Color, uni: bool) -> void:
 		var f := a + PI / 6.0
 		var col: Color = [YELLOW, MAGENTA, CYAN][i % 3]
 		col.a = 0.5
-		var t := _face(Vector3(0, y * 0.44, 0), f, 1.12)
 		var out := Vector3(sin(f), 0, cos(f))
+		# A dock on each side holds it: here the tube of a barracks ends.
+		k.stuff = STONEWORK
+		k.box(out * 1.32 + Vector3(0, y * 0.33, 0), Vector3(0.78, y * 0.72, 0.56), black.lightened(0.05), f, 0.0, false)
+		k.stuff = PLAIN
+		k.box(out * 1.32 + Vector3(0, y * 0.71, 0), Vector3(0.84, 0.07, 0.62), Color(col.r, col.g, col.b).darkened(0.15), f, 0.0, true)
+		var t := _face(Vector3(0, y * 0.44, 0), f, 1.60)
 		k.rod(t.origin, t.origin + out * 0.10, 0.27, METAL.darkened(0.35), 10, 0.24)
 		k.rod(t.origin + out * 0.10, t.origin + out * 0.112, 0.17, col, 10)
 	if not uni:
@@ -1727,7 +1746,7 @@ static func _wall(k: Kit, kind: int, c: Color, h: int, links: int, open: float) 
 		if towers >> i & 1 == 1:
 			var a: Vector3 = at.call(i, r)
 			var b: Vector3 = at.call(i + 1, r)
-			var o := ((a + b) as Vector3).normalized() * 0.62
+			var o := ((a + b) as Vector3).normalized() * 0.76
 			_course(k, a + o, a, y, h, c)
 			_course(k, b, b + o, y, h, c)
 			k.stuff = STONEWORK
@@ -1786,7 +1805,7 @@ static func _wall(k: Kit, kind: int, c: Color, h: int, links: int, open: float) 
 		if links >> i & 1 == 1 and links >> ((i + 3) % 6) & 1 == 0 and links & (links - 1) == 0:
 			axis = i % 3
 	var keep := k.base
-	k.base = keep * Transform3D(Basis(Vector3.UP, -PI / 3.0 * axis), Vector3.ZERO)
+	k.base = keep * Transform3D(Basis(Vector3.UP, -PI / 3.0 * axis) * Basis.from_scale(Vector3(0.94, 1, 0.61)), Vector3.ZERO)
 	var door := (0.6 + 0.8 * h) * LH
 	if kind == 16:
 		door = 0.85
@@ -1859,10 +1878,10 @@ static func scaffold(cells: int, h: int) -> ArrayMesh:
 		return _cache[key]
 	var k := Kit.new()
 	var big := cells > 3
-	var r := 1.52 if big else 0.66
+	var r := 1.30 if cells > 4 else (0.78 if big else 0.50)
 	var n := 6 if big else 4
 	var top := h * LH + 0.25
-	var turn := 0.0 if big else PI / 4.0
+	var turn := (PI / 6.0 if cells > 4 else 0.0) if big else PI / 4.0
 	var pole := Color(0.72, 0.55, 0.34)
 	for i in n:
 		var a := turn + TAU * i / n
@@ -1880,16 +1899,16 @@ static func scaffold(cells: int, h: int) -> ArrayMesh:
 				k.box(mid + lift + Vector3(0, 0.03, 0) - Vector3(sin(f), 0, cos(f)) * 0.08, Vector3(u.distance_to(w) * 0.98, 0.03, 0.24), PLANK.lightened(0.08 * (l % 2)), f, 0.0, true)
 		if i % 2 == 0:
 			k.rod(u, w + Vector3(0, LH * 0.9, 0), 0.02, pole.darkened(0.2), 3, -1.0, false)
-	if big:
+	if cells > 4:
 		for x: float in [-0.12, 0.12]:
-			k.rod(Vector3(x + 0.3, 0, r * 0.98 + 0.12), Vector3(x + 0.3, top * 0.75, r * 0.86), 0.02, WOOD, 4, -1.0, false)
+			k.rod(Vector3(x + 0.3, 0, r * 0.86), Vector3(x + 0.3, top * 0.75, r * 0.80), 0.02, WOOD, 4, -1.0, false)
 		for i in int(top * 0.75 / 0.16):
 			var t := (i + 0.5) * 0.16 / (top * 0.75)
-			k.rod(Vector3(0.18, t * top * 0.75, lerpf(r * 0.98 + 0.12, r * 0.86, t)), Vector3(0.42, t * top * 0.75, lerpf(r * 0.98 + 0.12, r * 0.86, t)), 0.014, WOOD, 3, -1.0, false)
+			k.rod(Vector3(0.18, t * top * 0.75, r * lerpf(0.86, 0.80, t)), Vector3(0.42, t * top * 0.75, r * lerpf(0.86, 0.80, t)), 0.014, WOOD, 3, -1.0, false)
 		# Material that waits.
 		for i in 3:
-			k.box(Vector3(-0.95 + 0.26 * i, 0.09 + 0.17 * (i / 2), 1.28 - 0.1 * i), Vector3(0.24, 0.17, 0.20), STONE.lightened(0.05 * i), 0.2 * i, 0.0, false)
-			k.box(Vector3(1.05, 0.04 + 0.05 * i, 1.02), Vector3(0.75, 0.04, 0.16), PLANK.lightened(0.06 * i), 0.5 + 0.08 * i, 0.0, false)
+			k.box(Vector3(-1.32 + 0.05 * i, 0.09 + 0.17 * (i / 2), -0.12 + 0.24 * (i % 2)), Vector3(0.24, 0.17, 0.20), STONE.lightened(0.05 * i), 0.2 * i, 0.0, false)
+			k.box(Vector3(1.30, 0.04 + 0.05 * i, 0), Vector3(0.16, 0.04, 0.50), PLANK.lightened(0.06 * i), 0.08 * i, 0.0, false)
 	var m := k.done()
 	_cache[key] = m
 	return m
@@ -1983,6 +2002,16 @@ static func _crown(k: Kit, p: Vector3, r: float, col: Color, seed_: int) -> void
 
 
 # Small things that lie on the map.
+# A tube of a barracks through a row of points, with a ring at each bend.
+static func tube(v: PackedVector3Array) -> ArrayMesh:
+	var k := Kit.new()
+	for i in range(1, v.size()):
+		k.rod(v[i - 1], v[i], 0.16, METAL, 10)
+		if i < v.size() - 1:
+			k.ball(v[i], 0.19, DARK, 1.0, 10, 6)
+	return k.done()
+
+
 static func thing(name: String) -> ArrayMesh:
 	if _cache.has(name):
 		return _cache[name]
@@ -2154,9 +2183,6 @@ static func thing(name: String) -> ArrayMesh:
 				k.rod(head + o * 1.05 + Vector3(0, -0.02, 0.28), head + o * 0.72 + Vector3(0, -0.02, 0.62), 0.07, Color(0.96, 0.94, 0.86), 4, 0.0, false)
 			for s: float in [-1.0, 1.0]:
 				k.ball(head + Vector3(s * wide * 0.82, wide * 0.62, 0.04), 0.13, Color(1.0, 0.92, 0.35, 0.5), 1.0, 7, 4)
-		"tube":
-			k.rod(Vector3(0, 0, 0), Vector3(0, 0, 1), 0.16, METAL, 10)
-			k.rod(Vector3(0, 0, 0.0), Vector3(0, 0, 0.04), 0.20, DARK, 10)
 		"hex":
 			for i in 6:
 				var f := func(j: int, yy: float) -> Vector3:

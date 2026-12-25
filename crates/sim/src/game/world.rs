@@ -45,6 +45,10 @@ pub struct Column {
     pub bld: u32,
     /// The granary whose farm holds the cell, or 0.
     pub farm: u32,
+    /// A tube between a barracks and a combining center lies on the surface: no unit walks there.
+    pub tube: bool,
+    /// The surface was dug, filled or blown up: bare earth instead of grass.
+    pub bare: bool,
 }
 
 impl Column {
@@ -55,7 +59,7 @@ impl Column {
             mat[i] = SOIL;
             i += 1;
         }
-        Column { mat, water: 0, uw: 0, fert: 1000, tree: 0, wood: 0, forage: 0, mud: 0, bld: 0, farm: 0 }
+        Column { mat, water: 0, uw: 0, fert: 1000, tree: 0, wood: 0, forage: 0, mud: 0, bld: 0, farm: 0, tube: false, bare: false }
     }
     /// The number of the floor on the highest solid prism: the level index above it.
     #[inline]
@@ -303,6 +307,8 @@ pub struct Building {
     pub held: [i32; 3],
     /// Barracks: the combining center that its tube reaches, and whether it feeds it.
     pub tube: u32,
+    /// The cells between the two that the tube crosses.
+    pub pipe: Vec<u32>,
     pub feed: bool,
     pub crystals: i32,
     pub flooded: bool,

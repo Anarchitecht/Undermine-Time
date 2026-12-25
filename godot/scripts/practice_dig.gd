@@ -71,7 +71,7 @@ static func steps(r: Node) -> Array:
 			hint = func() -> String: return "This is level %+d. Press %s for level -3." % [g.level(), three] if g.level() != 99 and g.level() != -3 else "",
 			spot = goods,
 			done = func() -> bool: return g.level() == -3},
-		{text = "Everything above is hidden. The ground here is black, because nobody has looked into it yet; the lines show where structures stand above. Tunnels show in this view. Press %s to see the surface again." % zero,
+		{text = "Everything above is hidden. The ground here is black with a faint grid, because nobody has looked into it yet; the red lines show where structures stand above. Tunnels show in this view. Press %s to see the surface again." % zero,
 			done = func() -> bool: return g.level() == 99},
 		{text = "Now plan the tunnel. Press Tunnel.", buttons = ["Tunnel\n", "Build …"],
 			hint = func() -> String: return "Press %s first: the buttons for digging show when nothing is selected." % r.key_name(KEY_ESCAPE) if g.chosen != 0 else "",

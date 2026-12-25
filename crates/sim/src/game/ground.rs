@@ -37,7 +37,7 @@ impl World {
     /// The surface of a cell changed: what grew on it is gone.
     fn bare(&mut self, c: u32) {
         let x = self.map.at(c);
-        (x.tree, x.wood, x.forage) = (0, 0, 0);
+        (x.tree, x.wood, x.forage, x.bare) = (0, 0, 0, true);
         if x.farm != 0 {
             let g = core::mem::take(&mut x.farm);
             if let Some(b) = self.blds.get_mut(&g) {
@@ -469,6 +469,7 @@ impl World {
                 self.gaps.insert(b.cell, g);
             }
         }
+        self.lay(&b.pipe, false);
         if b.tube != 0 || b.kind == BK::Combining {
             self.link_tubes();
         }

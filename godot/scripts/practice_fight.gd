@@ -18,7 +18,7 @@ static func start(r: Node) -> Array:
 	var c := func(x: int, y: int) -> int: return r.cell(x, y)
 	var out := [[p.LAND, 0, c.call(-4, 1), 4], [p.LAND, 1, 0, 0], [p.GROUND, c.call(0, 0), 24, 8], [p.STOCK, 0, 280, 200, 200, 200, 0],
 		[p.BUILD, 0, R.K.CENTER, c.call(0, 0), 0, 1, 0], [p.BUILD, 0, R.K.COMBINING, c.call(0, 7), 0, 1, 0],
-		[p.BUILD, 0, R.K.MELEE, c.call(-5, 7), 0, 1, 0], [p.BUILD, 0, R.K.MAGIC, c.call(5, 7), 0, 1, 0], [p.BUILD, 0, R.K.RANGED, c.call(0, 12), 0, 1, 0],
+		[p.BUILD, 0, R.K.MELEE, c.call(2, 11), 0, 1, 0], [p.BUILD, 0, R.K.MAGIC, c.call(4, 7), 0, 1, 0], [p.BUILD, 0, R.K.RANGED, c.call(-2, 11), 0, 1, 0],
 		[p.BUILD, 1, R.K.TOWER, c.call(8, -6), 0, 2, 0], [p.UNIT, 0, 2, c.call(0, -9), 0, 0, 0, -1],
 		[p.TECH, 0, R.T.COMBINING, R.T.TOWER, R.T.MELEE, R.T.MAGIC, R.T.RANGED]]
 	for t in 3:

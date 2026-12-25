@@ -19,14 +19,15 @@ The game runs from menu to victory against computer players and over the network
 | Match host, network, saved matches | `crates/server/`, `crates/protocol/` | built; tests in `crates/server/src/tests.rs` |
 | Program of the player | `godot/`, `crates/godot-bridge/` | built; runs of `docs/tests-client.md` pass |
 | Packed game | `tools/export-game.sh`, `.github/workflows/game.yml` | Windows and Linux; the Windows program passes the runs `pages`, `guide`, `look` and `nature` on a Windows machine of GitHub |
-| Not checked | | speed on a graphics card, how the sound is heard by a person, a match over the internet, balance against people. On 2026-12-25 an agent won a match against easy on map 1 at 19:55 with mouse and keys alone, with 4 siege brutes and pauses to think; no person has played one |
+| Not checked | | speed on a graphics card, how the sound is heard by a person, a match over the internet, balance against people. No person has played one |
 
 Open work of the playable game, 2026-12-25:
 
-- Matches against easy: `cargo run --release -p sim --example novice` plays a plain imitation of a new player. On maps 1 to 24, in 5 ways to play, it wins 97 of 120 matches; before the change of 2026-12-25 it won 38. It still loses mostly where it has no soldiers when the first enemy comes after minute 15.
-- The step from easy to medium is large. The numbers of easy are `AI_EASY_*` in `crates/sim/src/game/tune.rs`.
+- Hard against the hard player of 2026-12-24, both seats of maps 31 to 38 (96 × 96), 51 to 53 (128 × 128) and 71 to 74 (64 × 64): 29 of 30 matches won. The earlier player does not know the spaces of the combining center, so it has fewer tubes than it had. Before the spaces existed, the new economy alone won 20 of 20. Medium against hard: 0 of 10. How hard plays against people is not measured.
+- In 8 matches of two hard players (maps 61 to 68), 12 of the 16 cities had walls, up to 84 cells, and in 3 matches a player dug a tunnel under them. A match of this kind ends after 22 to 33 minutes. Walls from minute 13 instead of 18 stood in every city, but lost 26 of 40 matches against a version with fewer walls.
+- Walls and tunnels cost a hard player goods that it does not get back from them in matches between computer players: against one fixed earlier version it won 13 of 40 matches with both, 17 of 40 without walls and 18 of 40 without walls and tunnels. 40 matches do not tell these numbers apart with certainty. Both stay, because the game is about undermining walls.
 - Food is short in the first 5 minutes.
-- Some matches between computer players have no winner after 45 minutes; computer players rarely dig tunnels.
+- Some matches between computer players have no winner after 45 minutes; a computer player digs no tunnel before it has seen 12 cells of enemy walls.
 - Water does not cross a dry cell whose ground is level with its surface; a channel has to start in the lake.
 - A city center can be placed on crystals. Quick repeated clicks on "Farm +7" are lost.
 - The formations L and cross, and a real "Best merge", have not been seen in the client.

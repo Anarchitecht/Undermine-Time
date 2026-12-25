@@ -5,7 +5,7 @@ extends VBoxContainer
 const Look := preload("res://scripts/look.gd")
 const Art := preload("res://scripts/art.gd")
 const TEAMS := ["No team", "Team 1", "Team 2", "Team 3", "Team 4"]
-const KINDS := ["Open for a person", "Computer: easy", "Computer: medium", "Computer: hard"]
+const KINDS := {0: "Open for a person", 2: "Computer: medium", 3: "Computer: hard"}   # by strength
 
 var bridge: Object
 var hosting := false
@@ -112,11 +112,11 @@ func _fill() -> void:
 			name.add_theme_color_override("font_color", Look.DIM)
 		var items: Array = [dot, name]
 		if hosting and not person:
-			var k := Look.pick(KINDS, v[0], func(x: int) -> void: bridge.set_seat(i, x, v[1]))
+			var k := Look.pick(KINDS.values(), KINDS.keys().find(v[0]), func(x: int) -> void: bridge.set_seat(i, KINDS.keys()[x], v[1]))
 			k.custom_minimum_size.x = 180
 			items.append(k)
 		else:
-			var text := KINDS[v[0]] as String
+			var text: String = KINDS[v[0]]
 			if person:
 				text = "opened the match" if i == host_seat else ("ready" if v[3] == 1 else "not ready yet")
 			elif v[0] == 0:

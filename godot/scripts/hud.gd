@@ -9,6 +9,8 @@ const Designer := preload("res://scripts/designer.gd")
 const Designs := preload("res://scripts/designs.gd")
 const Mini := preload("res://scripts/minimap.gd")
 const Help := preload("res://scripts/help.gd")
+const Levels := preload("res://scripts/levels.gd")
+const Section := preload("res://scripts/section.gd")
 const Guide := preload("res://scripts/guide.gd")
 const Quality := preload("res://scripts/quality.gd")
 const Settings := preload("res://scripts/settings.gd")
@@ -32,6 +34,10 @@ var pop_label: Label
 var spy_label: Label
 var clock_label: Label
 var level_label: Label
+var levels: Control
+var section: Control
+var side: PanelContainer
+var mode_button: Button
 var rewind_button: Button
 var mini: Mini
 var card := GridContainer.new()
@@ -139,6 +145,8 @@ func attach(g: Node) -> void:
 	game = g
 	overlay.game = g
 	mini.game = g
+	levels.game = g
+	section.game = g
 	banner.text = "One moment: the map is being made, or a saved match is computed again."
 
 
@@ -184,11 +192,14 @@ func _bottom() -> void:
 	level_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	var down := Look.button("−", func() -> void: _step(-1), "One level lower (Page Down)", 13)
 	var up := Look.button("+", func() -> void: _step(1), "One level higher (Page Up)", 13)
-	var surf := Look.button("Surface", func() -> void: game.show_level(99), "Key 0", 13)
+	mode_button = Look.button("", func() -> void: game.next_style(), "How a view of a level looks: the level and what lies below it, the level alone, or every level at once (key left of 1)", 13)
+	mode_button.custom_minimum_size.x = 122
+	levels = Levels.new()
+	levels.custom_minimum_size = Vector2(56, 208)
 	idle_button = Look.button("Idle: 0", func() -> void: game.idle_worker(Input.is_key_pressed(KEY_SHIFT)), "Selects the next worker without work (key %s). With Shift: all of them." % Settings.key_name(KEY_PERIOD), 13)
 	idle_button.custom_minimum_size.x = 62
 	var p := PanelContainer.new()
-	p.add_child(Look.column([Look.row([down, up, surf, idle_button], 4), level_label, mini], 4))
+	p.add_child(Look.column([Look.row([down, up, mode_button, idle_button], 4), level_label, Look.row([levels, mini], 4)], 4))
 	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE)
 	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	root.add_child(p)
@@ -233,11 +244,21 @@ func _bottom() -> void:
 	m.name = "Middle"
 	m.add_child(Look.column([group_row, info, bar, people, queue_bar, queue_row, extra], 5))
 	m.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE)
-	m.position.x = 268
-	m.offset_left = 268
+	m.position.x = 330
+	m.offset_left = 330
 	m.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	root.add_child(m)
 	middle = m
+	# The side view, at the top beside the notes.
+	section = Section.new()
+	side = PanelContainer.new()
+	side.name = "Side"
+	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	side.add_child(Look.column([Look.label("Side view through the mouse", 12, Look.DIM), section], 2))
+	side.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	side.position = Vector2(500, 56)
+	side.visible = false
+	root.add_child(side)
 
 
 # ---- called by the game ----
@@ -421,6 +442,8 @@ func refresh(delta: float) -> void:
 	_groups()
 	var lv: int = game.level()
 	level_label.text = "Surface" if lv == 99 else ("Cut at level %+d" % lv if game.land.style != 2 else "Level %+d alone" % lv)
+	mode_button.text = ["", "Level + below", "Level alone", "All levels"][game.view_style]
+	side.visible = section.wanted() and window_name == "" and not finished
 	if game.card_dirty:
 		game.card_dirty = false
 		_card()
@@ -489,11 +512,7 @@ func key(k: int) -> bool:
 
 
 func _step(d: int) -> void:
-	var l: int = game.level()
-	if d > 0:
-		game.show_level(99 if l == 99 or l >= 7 else l + 1)
-	else:
-		game.show_level(-1 if l == 99 else maxi(-7, l - 1))
+	game.step_level(d)
 
 
 # One entry of the card: slot, text, act, tip, usable, colour.
@@ -585,7 +604,12 @@ func _tool_card() -> void:
 			if t.what in [R.K.TOWER, R.K.GATE]:
 				_put(5, "Higher", func() -> void: t.h = mini(40 if t.what == R.K.TOWER else 3, t.h + 1), "Wheel up")
 				_put(6, "Lower", func() -> void: t.h = maxi(1, t.h - 1), "Wheel down")
-			_say("Click a place. Shift keeps the tool.")
+			if t.what == R.K.COMBINING:
+				_say("Yellow, magenta and cyan show the spaces for the melee, magic and ranged barracks around it. Click a place where at least one space of each colour shows.")
+			elif t.what in [R.K.MELEE, R.K.MAGIC, R.K.RANGED]:
+				_say("Click a marked space beside a combining center: a tube joins the two. Shift keeps the tool.")
+			else:
+				_say("Click a place. Shift keeps the tool.")
 		"charge":
 			_put(1, "Turn", func() -> void: t.turn = (t.turn + 1) % 6, "Key R")
 			_put(5, "Up", func() -> void: t.up += 1, "Wheel up")
@@ -1212,7 +1236,7 @@ func _structure_text(id: int) -> String:
 		R.K.CENTER, R.K.MELEE, R.K.MAGIC, R.K.RANGED:
 			t += "\nA right click on the map sets the rally point."
 			if v[0] != R.K.CENTER and v[8] == 1 and o[12] == 0:
-				t += "\nNo tube to a combining center (at most 8 cells away): send its soldiers there with Go inside."
+				t += "\nNo tube: only a barracks on a space of a combining center gets one. Send its soldiers there with Go inside."
 	return t
 
 
@@ -1634,8 +1658,8 @@ func pause_menu() -> void:
 			items.append(Look.row([Look.label("Speed without other people"), Look.space(), Look.pick(["× 1", "× 2", "× 4", "× 8"], pace, func(i: int) -> void:
 				pace = i
 				game.bridge.pace([1, 2, 4, 8][i]))]))
-		items.append(Look.row([Look.label("My seat is played by"), Look.space(), Look.pick(["me", "the computer: easy", "the computer: medium", "the computer: hard"],
-			seats.get(game.player, PackedInt32Array([0, 0]))[1], func(i: int) -> void: game.act(R.Op.AUTO, [i]))]))
+		items.append(Look.row([Look.label("My seat is played by"), Look.space(), Look.pick(["me", "the computer: medium", "the computer: hard"],
+			maxi(0, seats.get(game.player, PackedInt32Array([0, 0]))[1] - 1), func(i: int) -> void: game.act(R.Op.AUTO, [[0, 2, 3][i]]))]))
 		if finished:
 			items.append(wide.call(Look.button("Numbers of the match", func() -> void: open("results"), "", 17)))
 		else:

@@ -321,6 +321,7 @@ impl World {
                     y.wood = 1;
                 }
                 y.fert = x.fert / 100 * 100;
+                y.bare = x.bare;
             }
             if new != old {
                 *self.players[p as usize].mem.at(c) = new;

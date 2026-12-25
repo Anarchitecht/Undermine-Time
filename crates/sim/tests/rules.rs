@@ -1006,3 +1006,84 @@ fn soldiers_without_a_place_attack_the_next_structure() {
     run(&mut m, 300 * TPS);
     assert!(!m.world.blds.contains_key(&t) && !m.world.blds.contains_key(&q));
 }
+
+/// §11.1 and §11.2: a combining center has a space for two barracks of each type. Only a barracks of
+/// the type is built there, a tube joins it, and nothing is built in the way of the tube.
+#[test]
+fn barracks_stand_on_the_spaces_of_the_center() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let c = at(w, 20, 20);
+    let center = built(w, 0, BK::Combining, c, 1);
+    let spaces = w.open_plots(&w.blds[&center]);
+    assert_eq!(spaces.len(), 6);
+    let kinds = [BK::MeleeB, BK::MagicB, BK::RangedB];
+    for t in 0..3 {
+        assert_eq!(spaces.iter().filter(|x| x.t == t).count(), 2);
+    }
+    for (i, x) in spaces.iter().enumerate() {
+        assert_eq!(w.grid.dist(x.cell, c), PLOT);
+        assert_eq!(w.grid.dist(x.lane, c), 2);
+        // Neither another barracks nor another building, on the space or beside its middle.
+        assert!(w.check_place(0, kinds[(x.t + 1) % 3], x.cell, 0, None).is_err());
+        assert!(w.check_place(0, BK::Granary, x.cell, 0, None).is_err());
+        assert!(w.check_place(0, BK::Wall, x.lane, 0, None).is_err());
+        // The spaces do not touch each other, so that units walk between them.
+        assert!(spaces[i + 1..].iter().all(|y| w.grid.dist(x.cell, y.cell) > 3));
+        let b = built(w, 0, kinds[x.t], x.cell, 1);
+        assert_eq!((w.blds[&b].tube, &w.blds[&b].pipe), (center, &vec![x.lane]));
+        assert!(w.check_place(0, BK::Wall, x.lane, 0, None).is_err());
+        assert!(w.map.get(x.lane).tube);
+    }
+    assert!(w.open_plots(&w.blds[&center]).is_empty());
+    let alone = built(w, 0, BK::MeleeB, at(w, 40, 40), 1);
+    assert_eq!(w.blds[&alone].tube, 0);
+    let lane = spaces[0].lane;
+    let one = w.on(spaces[0].cell).unwrap().id;
+    w.destroy(one);
+    assert!(!w.map.get(lane).tube && w.map.get(spaces[1].lane).tube);
+    w.destroy(center);
+    assert!(w.blds.values().all(|b| b.tube == 0));
+    assert!(spaces.iter().all(|x| !w.map.get(x.lane).tube));
+}
+
+/// A unit walks around a tube, not through it.
+#[test]
+fn units_walk_around_a_tube() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let c = at(w, 20, 20);
+    let center = built(w, 0, BK::Combining, c, 1);
+    let x = w.open_plots(&w.blds[&center])[0];
+    built(w, 0, [BK::MeleeB, BK::MagicB, BK::RangedB][x.t], x.cell, 1);
+    let sides: Vec<u32> = w.grid.nbs(x.lane).filter(|q| w.map.get(*q).bld == 0).collect();
+    assert_eq!(sides.len(), 4);
+    let over = *sides.iter().find(|q| w.grid.dist(**q, sides[0]) == 2).unwrap();
+    let u = man(w, 0, [1, 0, 0], sides[0]);
+    let to = w.surface(over);
+    tell(&mut m, 0, order::MOVE, to as i32, 0, u);
+    let mut there = false;
+    for _ in 0..40 * TPS {
+        run(&mut m, 1);
+        let q = m.world.units[&u].cell;
+        assert_ne!(q, x.lane, "a unit stands in a tube");
+        there |= q == over;
+    }
+    assert!(there);
+}
+
+/// A field does not grow over the spaces of a combining center.
+#[test]
+fn fields_leave_the_spaces_free() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let center = built(w, 0, BK::Combining, at(w, 20, 20), 1);
+    let g = built(w, 0, BK::Granary, at(w, 20, 27), 1);
+    act(&mut m, 0, op::FARM, vec![g as i32, 70, 0]);
+    run(&mut m, 40 * TPS);
+    let w = &m.world;
+    assert!(w.blds[&g].farms.iter().map(|f| f.cells.len()).sum::<usize>() > 40);
+    assert_eq!(w.open_plots(&w.blds[&center]).len(), 6);
+    let kept = w.reserved(0);
+    assert!(kept.iter().all(|c| w.map.get(*c).farm == 0));
+}

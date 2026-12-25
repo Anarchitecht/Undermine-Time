@@ -263,7 +263,14 @@ func wall() -> void:
 		await box(run.cell(6, 0), 100.0)
 		await click(run.cell(l.X, l.UP), MOUSE_BUTTON_RIGHT), 30.0, 2)
 	await step(func() -> void:
+		# A worker may stand in the gate and take the click; then another part of the gate is clicked.
 		await click(run.cell(l.X, 0))
+		var p: Vector2 = g.cam.unproject_position(run._spot(run.steps[run.at]))
+		for d: int in [15, 30, 45, 60]:
+			if g.chosen != 0:
+				break
+			await t.mouse(p - Vector2(0, d))
+			await t.wait(0.3)
 		await press("Closed"))
 	await step(nothing, 120.0, 2)
 

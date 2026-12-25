@@ -543,13 +543,25 @@ impl Bridge {
             i32::from(x.fert),
             i32::from(x.tree),
             i32::from(x.forage),
-            i32::from(x.mud),
+            i32::from(x.mud & 1),
             x.farm as i32,
             i32::from(k.zone[c as usize]),
             i32::from(k.vis[c as usize]),
         ];
         v.extend((0..15).map(|l| i32::from(x.show(l))));
         ints(&v)
+    }
+
+    /// For each level the open prisms under the surface that the player knows.
+    #[func]
+    fn hollows(&self) -> PackedInt32Array {
+        let mut n = [0; 15];
+        for x in &self.known.cells {
+            for l in 0..x.top().clamp(0, 15) {
+                n[l as usize] += i32::from(x.open(l));
+            }
+        }
+        ints(&n)
     }
 
     /// The structure on a cell, or 0.
@@ -563,9 +575,10 @@ impl Bridge {
         self.known.items.get(&(kind as u8, id as u32)).map_or_else(PackedInt32Array::new, |v| ints(v))
     }
 
-    /// Colours of a small picture of the map, 3 bytes for each cell.
+    /// Colours of a small picture of the map, 3 bytes for each cell: the surface, or for a level
+    /// from 0 to 14 what is known of that level.
     #[func]
-    fn picture(&self, zones: PackedColorArray) -> PackedByteArray {
+    fn picture(&self, zones: PackedColorArray, level: i32) -> PackedByteArray {
         let k = &self.known;
         let mut out = Vec::with_capacity(k.cells.len() * 3);
         for (c, x) in k.cells.iter().enumerate() {
@@ -573,10 +586,22 @@ impl Bridge {
             let g = 60 + t * 11;
             let mut p = if !x.seen() {
                 [14, 14, 18]
+            } else if (0..15).contains(&level) && level < t {
+                // Under the ground: a dug prism is bright, what nobody has looked into dark.
+                match x.show(level) {
+                    _ if x.water >> level & 1 == 1 => [70, 140, 210],
+                    _ if x.open(level) => [245, 190, 120],
+                    1 => [70, 48, 32],
+                    2 => [120, 120, 126],
+                    3 => [150, 100, 60],
+                    4 => [90, 230, 240],
+                    5 => [150, 146, 136],
+                    _ => [30, 36, 48],
+                }
             } else if x.water >> t.min(14) & 1 == 1 {
                 [120, 170, 205]
             } else if x.tree > 0 {
-                [g * 3 / 5, g * 4 / 5, g * 3 / 5]
+                [g * 3 / 10, g * 11 / 20, g * 3 / 10]
             } else if x.forage > 0 {
                 [250, 60, 70]
             } else {
@@ -584,6 +609,9 @@ impl Bridge {
                     2 => [g + 40, g + 40, g + 45],
                     3 => [g + 30, g, g - 30],
                     4 => [90, 230, 240],
+                    // Grass.
+                    1 if x.mud & 2 != 0 => [g * 9 / 10, g * 7 / 10, g * 9 / 20],
+                    1 => [g * 7 / 10, g, g * 2 / 5],
                     _ => [g, g, g],
                 }
             };
@@ -668,6 +696,34 @@ impl Bridge {
         let k = KINDS.get(kind as usize).copied().filter(|_| self.on_map(c));
         let v = k.and_then(|k| base::footprint(self.known.grid, k, c as u32, turn.rem_euclid(6) as u8));
         v.unwrap_or_default().iter().map(|c| *c as i32).collect()
+    }
+
+    /// The free spaces for barracks around a combining center on a cell: for each its type, the cell
+    /// of the tube, and the middle of the barracks.
+    #[func]
+    fn spaces(&self, c: i32) -> PackedInt32Array {
+        let k = &self.known;
+        if !self.on_map(c) {
+            return PackedInt32Array::new();
+        }
+        let base = k.built.get(&(c as u32)).map_or(k.cells[c as usize].top(), |b| b.1);
+        let top = |c: u32| k.cells[c as usize].top();
+        let free = |c: u32| {
+            let x = &k.cells[c as usize];
+            !k.built.contains_key(&c) && x.water >> x.top().min(14) & 1 == 0
+        };
+        let mut out = PackedInt32Array::new();
+        for x in base::plots(k.grid, c as u32) {
+            let t = top(x.cell);
+            if (t - base).abs() <= 1
+                && free(x.lane)
+                && top(x.lane) <= t.max(base)
+                && k.grid.disc(x.cell, 1).iter().all(|c| free(*c) && top(*c) == t)
+            {
+                out.extend([x.t as i32, x.lane as i32, x.cell as i32]);
+            }
+        }
+        out
     }
 
     // ---- tables of the rules ----

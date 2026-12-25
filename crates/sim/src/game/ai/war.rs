@@ -111,9 +111,6 @@ impl<'a> Mind<'a> {
 
     /// The numbers of the three types that the barracks should make for the next unit of 6.
     pub(super) fn wanted(&self) -> [i32; 3] {
-        if self.ai < 2 {
-            return [2; 3];
-        }
         self.answer([6; 3], 6, &self.seen_foes(AI_RECALL), false).map_or([2; 3], |n| n.map(i32::from))
     }
 
@@ -144,7 +141,7 @@ impl<'a> Mind<'a> {
             .filter(|b| b.owner == p && b.done && b.kind != BK::Wall)
             .map(|b| b.cell)
             .collect();
-        let near_own = |c: u32| dist(c, at) <= 24 || self.ai >= 2 && own.iter().any(|b| dist(*b, c) <= 9);
+        let near_own = |c: u32| dist(c, at) <= 24 || own.iter().any(|b| dist(*b, c) <= 9);
         let danger: Vec<&Unit> = foes.iter().copied().filter(|u| near_own(u.cell)).collect();
         if danger.is_empty() {
             // Once in a while is enough: a rewind goes back to about this tick.
@@ -191,12 +188,10 @@ impl<'a> Mind<'a> {
             }
             return;
         }
-        if self.ai >= 2 {
-            self.heal(at, &mut men);
-            self.merge(at, &mut men);
-            self.help_ally(at, &men);
-        }
-        if self.ai == 1 && self.minute < AI_PEACE || guard {
+        self.heal(at, &mut men);
+        self.merge(at, &mut men);
+        self.help_ally(at, &men);
+        if guard {
             return;
         }
         // Nobody is left in sight: every unit searches another part of the map.
@@ -204,11 +199,7 @@ impl<'a> Mind<'a> {
         let lost = !me.seen.values().any(|b| w.enemies(p, b.owner) && b.kind != BK::Wall);
         if lost && self.minute >= 15 {
             let n = w.grid.len() as u32;
-            // Strength 1 sends one unit to look, and the next one when that has not come back: more
-            // of them together kill every worker of a player who has no soldiers yet.
-            let out = men.iter().any(|u| dist(u.cell, at) > HOME || !idle(u));
-            let send = if self.ai >= 2 { free.len() } else { usize::from(!out) };
-            for u in free.iter().take(send) {
+            for u in &free {
                 let c = (w.tick / 20 * 31 + u.id * 7919) % n;
                 if !w.grid.is_edge(c) {
                     self.order(order::SWEEP, w.surface(c) as i32, 0, &[*u]);
@@ -218,20 +209,13 @@ impl<'a> Mind<'a> {
         }
         let home: Vec<&Unit> = free.into_iter().filter(|u| dist(u.cell, at) <= HOME).collect();
         let power: i32 = home.iter().map(|u| u.soldiers()).sum();
-        if self.ai >= 2 && self.raid(at, &home, power) || self.ai == 1 && self.visit(&home) {
+        if self.raid(at, &home, power) {
             return;
         }
         // A wave grows with the length of the match and with the enemies seen.
         let waves = self.kept(mind::WAVES);
-        let mut need = if self.ai >= 2 {
-            (self.plan.first + waves * 4).max(self.minute).min(AI_WAVE * i32::from(self.ai) / 2)
-        } else {
-            // Strength 1 attacks in earnest late, and with few.
-            if self.minute < AI_EASY_WAR {
-                return;
-            }
-            (6 + waves * 2).min(12)
-        };
+        let mut need =
+            (self.plan.first + waves * 4).max(self.minute).min(AI_WAVE * i32::from(self.ai) / 2);
         if self.ai >= 3 {
             // More enemies seen lately call for a larger wave, within limits.
             let seen: i32 = self
@@ -241,7 +225,7 @@ impl<'a> Mind<'a> {
                 .sum();
             need = need.max((seen / (self.alive - 1).max(1)).min(AI_WAVE)).min(AI_WAVE + self.minute / 3);
         }
-        if self.ai >= 2 && waves > 0 {
+        if waves > 0 {
             // An enemy known to be weak gets no time to recover.
             let known: i32 = self
                 .seen_foes(AI_RECALL)
@@ -267,12 +251,11 @@ impl<'a> Mind<'a> {
         let (w, p) = (self.w, self.p);
         let mut towers: Vec<&Building> =
             w.blds.values().filter(|b| b.owner == p && b.kind == BK::Tower && b.works()).collect();
-        // Strength 3 mans the tallest towers, the others the first ones. Strength 1 mans one tower,
-        // and that late: one soldier in a tower stops an army of single soldiers.
+        // Strength 3 mans the tallest towers, strength 2 the first ones.
         if self.ai >= 3 {
             towers.sort_by_key(|b| (-b.h, b.id));
         }
-        let most = if self.ai >= 2 { 2 + self.ai as usize } else { usize::from(self.minute >= AI_EASY_GUARD) };
+        let most = 2 + self.ai as usize;
         for (n, b) in towers.into_iter().take(most).enumerate() {
             if b.garrison != 0 || b.pad {
                 continue;
@@ -307,8 +290,8 @@ impl<'a> Mind<'a> {
             let (group, left): (Vec<&Unit>, Vec<&Unit>) = rest.into_iter().partition(|v| dist(v.cell, u.cell) <= 10);
             rest = left;
             let against: Vec<&Unit> = foes.iter().copied().filter(|f| dist(f.cell, u.cell) <= 12).collect();
-            let limit = [0, 0, AI_YIELD, AI_YIELD + 8][self.ai.min(3) as usize];
-            let odds = if self.ai >= 2 { self.odds(&group, &against, u.cell) } else { 100 };
+            let limit = if self.ai >= 3 { AI_YIELD + 8 } else { AI_YIELD };
+            let odds = self.odds(&group, &against, u.cell);
             // Next to its goal and with only structures against it, a group stays.
             if odds < limit && !against.is_empty() {
                 let yard = self.yard(at);
@@ -471,47 +454,6 @@ impl<'a> Mind<'a> {
         }
         self.order(order::SWEEP, w.surface(b.cell) as i32, 0, &party);
         self.keep(mind::RAID, w.tick as i32);
-        true
-    }
-
-    /// The raids of strength 1: it names the time beforehand and sends a few soldiers, so that a
-    /// new player learns to defend.
-    fn visit(&mut self, home: &[&'a Unit]) -> bool {
-        let (w, p) = (self.w, self.p);
-        let last = self.kept(mind::RAID);
-        let now = w.tick as i32;
-        let goal = w.players[p as usize]
-            .seen
-            .values()
-            .filter(|b| w.enemies(p, b.owner) && b.kind != BK::Wall)
-            .min_by_key(|b| (!matches!(b.kind, BK::Granary | BK::Mill | BK::Quarry | BK::Mine), b.cell));
-        let Some(b) = goal else { return false };
-        // A negative number: the raid is announced and starts at that tick.
-        if last >= 0 {
-            if self.since(mind::RAID, AI_VISIT) && !home.is_empty() {
-                self.keep(mind::RAID, -(now + AI_NOTICE * TPS));
-                self.out.push(Command {
-                    op: op::CHAT,
-                    a: alloc::vec![i32::from(b.owner)],
-                    text: "My soldiers visit you in one minute. Are your towers manned?".into(),
-                });
-            }
-            return false;
-        }
-        if now < -last {
-            return false;
-        }
-        let mut k = 0;
-        let party: Vec<&Unit> = home
-            .iter()
-            .copied()
-            .take_while(|u| {
-                k += u.soldiers();
-                k <= 3 || k == u.soldiers()
-            })
-            .collect();
-        self.order(order::SWEEP, w.surface(b.cell) as i32, 0, &party);
-        self.keep(mind::RAID, now);
         true
     }
 

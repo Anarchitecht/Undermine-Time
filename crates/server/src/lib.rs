@@ -815,7 +815,7 @@ impl Server {
                 let taken = self.clients.iter().any(|c| c.seat == Some(k));
                 let Some(s) = self.rec.setup.seats.get_mut(k).filter(|_| host || own) else { return };
                 if !taken {
-                    s.ai = ai.clamp(0, 3) as u8;
+                    s.ai = sim::game::strength(ai.clamp(0, 3) as u8);
                 }
                 s.team = team.clamp(0, 8) as u8;
                 self.lobby();

@@ -4,7 +4,7 @@
 use super::grid::{DIRS, Grid};
 use super::tune::*;
 use super::world::*;
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -30,7 +30,63 @@ pub fn footprint(g: Grid, k: BK, c: u32, turn: u8) -> Option<Vec<u32>> {
     }
 }
 
+/// A space beside a combining center, at one of its six faces, for a barracks of one type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Plot {
+    pub face: u8,
+    /// Type of the barracks: melee, magic, ranged.
+    pub t: usize,
+    /// The cell that the tube crosses, and the middle of the barracks.
+    pub lane: u32,
+    pub cell: u32,
+}
+
+/// The six spaces of a combining center that stands on a cell: two for each type, at faces that lie
+/// opposite each other. A space outside the map is left out.
+pub fn plots(g: Grid, at: u32) -> Vec<Plot> {
+    const TYPE: [usize; DIRS] = [1, 0, 2, 1, 0, 2];
+    let step = |d: usize, n: i32| (0..n).try_fold(at, |c, _| g.nb(c, d));
+    (0..DIRS)
+        .filter_map(|d| {
+            let (lane, cell) = (step(d, PLOT - 2)?, step(d, PLOT)?);
+            (g.disc(cell, 1).len() == DIRS + 1).then_some(Plot { face: d as u8, t: TYPE[d], lane, cell })
+        })
+        .collect()
+}
+
 impl World {
+    /// The spaces of a combining center that still wait for a barracks: free, dry, level, and at
+    /// most 1 level higher or lower than the center.
+    pub fn open_plots(&self, b: &Building) -> Vec<Plot> {
+        let clear = |c: u32| {
+            let x = self.map.get(c);
+            x.bld == 0 && !x.wet(x.top())
+        };
+        let top = |c: u32| self.map.get(c).top();
+        let mut v = if b.kind == BK::Combining && !b.under() { plots(self.grid, b.cell) } else { Vec::new() };
+        v.retain(|x| {
+            let t = top(x.cell);
+            (t - b.base).abs() <= 1
+                && top(x.lane) <= t.max(b.base)
+                && clear(x.lane)
+                && self.grid.disc(x.cell, 1).iter().all(|c| clear(*c) && top(*c) == t)
+        });
+        v
+    }
+
+    /// Cells of the player that stay free for barracks and their tubes.
+    pub fn reserved(&self, p: u8) -> BTreeSet<u32> {
+        let mut out = BTreeSet::new();
+        for b in self.blds.values().filter(|b| self.friends(b.owner, p)) {
+            out.extend(&b.pipe);
+            for x in self.open_plots(b) {
+                out.insert(x.lane);
+                out.extend(self.grid.disc(x.cell, 1));
+            }
+        }
+        out
+    }
+
     pub fn footprint(&self, k: BK, c: u32, turn: u8) -> Option<Vec<u32>> {
         footprint(self.grid, k, c, turn)
     }
@@ -110,6 +166,25 @@ impl World {
                 if !ally {
                     return Err("This ground belongs to another player.");
                 }
+            }
+        }
+        if level.is_none() {
+            let fits = |x: &Plot| x.cell == c && k.barracks() == Some(x.t);
+            let own = || self.blds.values().filter(|b| self.friends(b.owner, p));
+            if own().any(|b| b.pipe.iter().any(|c| cells.contains(c))) {
+                return Err("The tube of a barracks runs there.");
+            }
+            let open: Vec<Plot> = own().flat_map(|b| self.open_plots(b)).collect();
+            if !open.iter().any(fits)
+                && let Some(x) = open.iter().find(|x| {
+                    cells.contains(&x.lane) || cells.iter().any(|c| self.grid.dist(*c, x.cell) <= 1)
+                })
+            {
+                return Err([
+                    "This space of the combining center is for a melee barracks.",
+                    "This space of the combining center is for a magic barracks.",
+                    "This space of the combining center is for a ranged barracks.",
+                ][x.t]);
             }
         }
         if k == BK::TimeTower {
@@ -212,6 +287,7 @@ impl World {
             uni: false,
             held: [0; 3],
             tube: 0,
+            pipe: Vec::new(),
             feed: true,
             crystals: 0,
             flooded: false,
@@ -491,29 +567,44 @@ impl World {
         }
     }
 
-    /// Joins barracks to combining centers by tubes: two of each type for a center (§11.2).
+    /// Marks the cells of a tube, or takes the mark away. A plant in its way goes.
+    pub fn lay(&mut self, cells: &[u32], on: bool) {
+        for c in cells {
+            let x = self.map.at(*c);
+            x.tube = on;
+            if on {
+                (x.tree, x.wood, x.forage) = (0, 0, 0);
+            }
+        }
+    }
+
+    /// Joins barracks to combining centers by tubes (§11.1, §11.2): a barracks that stands on the
+    /// space of a center for its type.
     pub fn link_tubes(&mut self) {
-        let centers: Vec<(u32, u32, u8)> = self
-            .blds
-            .values()
-            .filter(|b| b.kind == BK::Combining && b.done)
-            .map(|b| (b.id, b.cell, b.owner))
-            .collect();
-        let mut used: BTreeMap<(u32, usize), i32> = BTreeMap::new();
-        let ids: Vec<u32> = self.blds.keys().copied().collect();
+        let ids: Vec<u32> = self.blds.values().filter(|b| b.kind.barracks().is_some()).map(|b| b.id).collect();
+        let mut spaces: Vec<(u32, u8, Plot)> = Vec::new();
+        for b in self.blds.values().filter(|b| b.kind == BK::Combining && b.done && !b.under()) {
+            spaces.extend(plots(self.grid, b.cell).into_iter().map(|x| (b.id, b.owner, x)));
+        }
         for id in ids {
             let b = &self.blds[&id];
-            let Some(t) = b.kind.barracks() else { continue };
-            let to = centers
-                .iter()
-                .filter(|c| c.2 == b.owner && b.done && self.grid.dist(c.1, b.cell) <= TUBE_MAX)
-                .filter(|c| used.get(&(c.0, t)).copied().unwrap_or(0) < 2)
-                .min_by_key(|c| (self.grid.dist(c.1, b.cell), c.0))
-                .map_or(0, |c| c.0);
-            if to != 0 {
-                *used.entry((to, t)).or_insert(0) += 1;
+            let to = spaces.iter().find(|(c, o, x)| {
+                let base = self.blds[c].base;
+                b.done
+                    && *o == b.owner
+                    && x.cell == b.cell
+                    && b.kind.barracks() == Some(x.t)
+                    && (base - b.base).abs() <= 1
+                    && self.map.get(x.lane).bld == 0
+                    && self.map.get(x.lane).top() <= base.max(b.base)
+            });
+            let (tube, pipe) = to.map_or((0, Vec::new()), |(c, _, x)| (*c, alloc::vec![x.lane]));
+            let old = core::mem::replace(&mut self.blds.get_mut(&id).unwrap().pipe, pipe.clone());
+            self.blds.get_mut(&id).unwrap().tube = tube;
+            if old != pipe {
+                self.lay(&old, false);
+                self.lay(&pipe, true);
             }
-            self.blds.get_mut(&id).unwrap().tube = to;
         }
     }
 
@@ -800,7 +891,7 @@ impl World {
             let mut best = None;
             for q in self.grid.nbs(c) {
                 let x = self.map.get(q);
-                if x.bld != 0 || (x.swim(x.top()) - base).abs() > 1 {
+                if x.bld != 0 || x.tube || (x.swim(x.top()) - base).abs() > 1 {
                     continue;
                 }
                 let busy = self.units.values().any(|v| v.cell == q && v.inside == 0 && !v.moving());
@@ -1065,7 +1156,8 @@ impl World {
     }
 
     pub fn next_farm_cell(&self, b: &Building, m: Method) -> Option<u32> {
-        self.grid.disc(b.cell, FARM_R).into_iter().find(|c| {
+        let kept = self.reserved(b.owner);
+        self.grid.disc(b.cell, FARM_R).into_iter().filter(|c| !kept.contains(c)).find(|c| {
             let x = self.map.get(*c);
             let t = x.top();
             let z = self.zone[*c as usize];
@@ -1303,7 +1395,6 @@ impl World {
         b.owner = p;
         b.queue.clear();
         b.prog = 0;
-        b.tube = 0;
         if let Some(t) = t
             && p != NOBODY
             && (old == NOBODY || self.has(old, t))

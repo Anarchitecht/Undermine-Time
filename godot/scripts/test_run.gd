@@ -60,11 +60,10 @@ func begin(ai: int, size: int, number := 1, enemy := 2) -> void:
 
 
 # The computer builds a city for the person until `done` holds, at the latest at second `most`.
-# The opponent is easy: before minute 15 it attacks nobody, and until minute 25 it has too few
-# soldiers for an attack. So no match depends on luck. The time is that of the match, so a slow
-# machine changes nothing. Then the person has the seat.
+# The opponent is medium and the computer that builds is hard. The time is that of the match, so a
+# slow machine changes nothing. Then the person has the seat.
 func city(number: int, done: Callable, most := 1200) -> void:
-	await begin(3, 80, number, 1)
+	await begin(3, 80, number)
 	var g: Node = main.game
 	main.bridge.pace(64)
 	while not done.call() and g.status[6] < most and g.status[4] == 0:
@@ -250,6 +249,100 @@ func run_watch() -> void:
 			await wait(0.8)
 			await shot("level%d" % i)
 			g.show_level(99)
+
+
+# The spaces of a combining center, and that nothing solid stands in anything else.
+func run_fit() -> void:
+	await begin(0, 64)
+	fit()
+
+
+func run_spaces() -> void:
+	await city(3, func() -> bool: return main.game.blds.values().filter(func(b: Dictionary) -> bool: return b.v[16] != 0 and b.v[1] == main.game.player).size() >= 3)
+	var g: Node = main.game
+	var hall: int = mine(R.K.COMBINING)[0]
+	for id: int in mine(R.K.COMBINING):
+		if g.blds.values().filter(func(b: Dictionary) -> bool: return b.v[16] == id).size() >= 2:
+			hall = id
+	var used := {}
+	for id: int in g.blds:
+		var v: PackedInt32Array = g.blds[id].v
+		if v[16] != 0:
+			var c: int = g.bridge.line(g.blds[v[16]].v[2], v[2])[2]
+			check(g.bridge.on(c) == 0 and not used.has(c) and g.bridge.cell(c)[5] == 0, "the way of tube %d is free" % id)
+			used[c] = true
+	check(not used.is_empty(), "tubes stand")
+	fit()
+	g.cam.jump(g.where(hall))
+	g.cam.goal_dist = 13
+	g.chosen = hall
+	await wait(1.5)
+	await shot("spaces")
+	g.start_tool({kind = "place", what = R.K.MELEE, h = 1, level = -1})
+	await wait(0.6)
+	await shot("spaces_melee")
+	g.end_tool()
+	g.start_tool({kind = "place", what = R.K.COMBINING, h = 1, level = -1})
+	g.cam.goal_dist = 24
+	await wait(1.0)
+	await shot("spaces_center")
+	g.end_tool()
+
+
+# How far each structure reaches beyond the cells on which it stands, in cell widths, for its solid
+# parts from the ground to the height of a unit.
+func fit() -> void:
+	const A := preload("res://scripts/art.gd")
+	var g: Node = main.game
+	var c: int = g.bridge.cell_at(20.0, 20.0)
+	for k in g.kinds.size():
+		var foot: PackedInt32Array = g.bridge.footprint(k, c, 0)
+		if foot.is_empty():
+			continue
+		var cells: Array = Array(foot).map(func(q: int) -> Vector2: return Vector2(g.place(q, 0).x, g.place(q, 0).z))
+		var mid: Vector2 = cells.reduce(func(a: Vector2, q: Vector2) -> Vector2: return a + q, Vector2.ZERO) / cells.size()
+		for uni in 2:
+			var most := 0.0
+			var room := INF
+			for h in [1, 2, 3]:
+				var m: ArrayMesh = A.structure(k, 0, h, 0, 0.0, false, uni == 1, false)
+				if OS.get_environment("TURNS") != "":
+					_turns(k, m, mid, cells, maxf(1.0, h * A.LH) + 0.3)
+				for part: ArrayMesh in [m, m.get_meta("fine")] if m.has_meta("fine") else [m]:
+					for v: Vector3 in part.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+						# What stands above the walls, such as flags, touches nobody.
+						if v.y > maxf(1.0, h * A.LH) + 0.3:
+							continue
+						var q := Vector2(v.x, v.z)
+						most = maxf(most, _beyond(mid + q, cells))
+						var s := 1.0
+						while _beyond(mid + q * s, cells) > 0.01:
+							s -= 0.01
+						room = minf(room, s)
+			check(most <= 0.035, "%s stays on its cells: %.2f beyond, share that fits %.2f" % [g.kinds[k][0], most, room])
+
+
+# The size at which a structure fits, for each turn: for the table LOT in art.gd.
+func _turns(k: int, m: ArrayMesh, mid: Vector2, cells: Array, top: float) -> void:
+	var out := []
+	for t in 6:
+		var s := 1.3
+		for part: ArrayMesh in [m, m.get_meta("fine")] if m.has_meta("fine") else [m]:
+			for v: Vector3 in part.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				if v.y <= top:
+					var q := Vector2(v.x, v.z).rotated(-deg_to_rad(t * 15.0))
+					while _beyond(mid + q * s, cells) > 0.005:
+						s -= 0.01
+		out.append("%d: %.2f" % [t * 15, s])
+	print("turns of kind %d: %s" % [k, ", ".join(out)])
+
+
+func _beyond(p: Vector2, cells: Array) -> float:
+	var out := INF
+	for c: Vector2 in cells:
+		var q := p - c
+		out = minf(out, maxf(absf(q.x), maxf(absf(q.x * 0.5 + q.y * 0.8660254), absf(-q.x * 0.5 + q.y * 0.8660254))) - 0.5)
+	return out
 
 
 # A quick look at a settled city.
@@ -1017,6 +1110,35 @@ func run_interface() -> void:
 	tap(KEY_8)
 	await wait(0.2)
 	check(g.land.style == 0, "8 again goes back")
+	# The column of levels, the buttons and the wheel beside it (§18.5).
+	var block: Control = h.levels
+	var row := func(n: int) -> Vector2: return block.get_global_rect().position + Vector2(20, (7.5 - n) * block.size.y / 15.0)
+	await mouse(row.call(-2))
+	check(g.level() == -2, "a click on the block shows level -2: %d" % g.level())
+	await wait(0.5)
+	check(h.side.visible, "a level view shows the side view")
+	apart("a view of a level")
+	await shot("if_level")
+	button(row.call(-2), true, MOUSE_BUTTON_WHEEL_UP)
+	button(row.call(-2), false, MOUSE_BUTTON_WHEEL_UP)
+	await wait(0.2)
+	check(g.level() == -1, "the wheel over the column goes one level up")
+	var was: int = g.view_style
+	await mouse(h.mode_button.get_global_rect().get_center())
+	check(g.view_style == was % 3 + 1 and g.land.style == g.view_style, "the button changes what a level view shows")
+	for i in 2:
+		await mouse(h.mode_button.get_global_rect().get_center())
+	tap(KEY_PAGEUP)
+	await wait(0.2)
+	check(g.level() == 99, "Page Up from level -1 leads to the surface")
+	tap(KEY_PAGEUP)
+	await wait(0.2)
+	check(g.level() == 1, "Page Up from the surface leads to level +1")
+	await mouse(row.call(0))
+	check(g.level() == 99, "a click on the block 0 shows the surface")
+	var men_: int = block.mine.reduce(func(a: int, b: int) -> int: return a + b, 0)
+	var all_: int = g.units.values().filter(func(u: Dictionary) -> bool: return u.v[0] == g.player and u.v[12] & R.HIDDEN == 0).size()
+	check(absi(men_ - all_) <= 2, "the column counts the own units: %d of %d" % [men_, all_])
 	# An order through the card keeps the selection.
 	g.choose([ws[0]] as Array[int])
 	await wait(0.3)
@@ -1393,8 +1515,11 @@ func run_again() -> void:
 	await wait(0.3)
 	check(g.chosen == 0 and g.chosen_more.is_empty(), "Escape forgets every selected structure")
 	# A rewind leaves the view where it is.
-	check(await until(func() -> bool: return g.me[4] >= 3 and g.me[19] >= 3, 90.0), "time crystals are there: %d" % g.me[4])
+	g.act(R.Op.AUTO, [3])
+	main.bridge.pace(16)
+	check(await until(func() -> bool: return g.me[4] >= 3 and g.me[19] >= 3 and ready_made(R.K.TIME_TOWER), 120.0), "a time tower and crystals are there: %d" % g.me[4])
 	main.bridge.pace(1)
+	g.act(R.Op.AUTO, [0])
 	var p := Vector3(30, 4, 30)
 	g.cam.jump(p)
 	await wait(0.3)
