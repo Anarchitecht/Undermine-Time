@@ -222,10 +222,11 @@ func fight() -> void:
 		await click(structure(R.K.COMBINING))
 		await press("Combine …"))
 	await step(func() -> void:
-		# The upper half of the arrows of the last number.
-		var s: Array = g.hud.window.find_children("*", "SpinBox", true, false)
-		var b: Rect2 = s[2].get_global_rect()
-		await t.mouse(Vector2(b.end.x - 6, b.position.y + b.size.y * 0.25))
+		for s: SpinBox in g.hud.window.find_children("*", "SpinBox", true, false):
+			for i in absi(int(s.value) - 1):
+				# The upper half of the arrows adds one, the lower half takes one away.
+				var b: Rect2 = s.get_global_rect()
+				await t.mouse(Vector2(b.end.x - 6, b.position.y + b.size.y * (0.25 if s.value < 1 else 0.75)))
 		await press("Order"))
 	await step(func() -> void: await press("Close"))
 	await step(nothing, 60.0, 2)

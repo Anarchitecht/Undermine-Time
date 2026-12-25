@@ -98,7 +98,7 @@ static func steps(r: Node) -> Array:
 		{text = "Click the combining center and press \"Combine …\".", buttons = ["Combine …"],
 			spot = func() -> int: return r.cell(0, 7) if g.chosen != hall.call() else -1,
 			done = func() -> bool: return g.hud.window_name == "combine"},
-		{text = "Set melee, magic and ranged to 1 each, then press Order.", buttons = ["Order"],
+		{text = "Melee, magic and ranged must stand at 1 each; the small arrows change a number. Then press Order.", buttons = ["Order"],
 			back = func() -> int: return r.at - 1 if g.hud.window_name != "combine" and g.own[hall.call()][31] == 0 else -1,
 			done = func() -> bool: return g.own[hall.call()][31] > 0 and Array(g.own[hall.call()].slice(33, 36)) == [1, 1, 1],
 			hint = func() -> String: return "This order holds other numbers. Click it in the queue to take it back, and order 1, 1 and 1." if g.own[hall.call()][31] > 0 else ""},
