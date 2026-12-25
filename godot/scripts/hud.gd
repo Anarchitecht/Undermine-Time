@@ -1211,6 +1211,8 @@ func _structure_text(id: int) -> String:
 			t += "\nTime crystals in this tower: %d" % o[8]
 		R.K.CENTER, R.K.MELEE, R.K.MAGIC, R.K.RANGED:
 			t += "\nA right click on the map sets the rally point."
+			if v[0] != R.K.CENTER and v[8] == 1 and o[12] == 0:
+				t += "\nNo tube to a combining center (at most 8 cells away): send its soldiers there with Go inside."
 	return t
 
 
@@ -1562,7 +1564,7 @@ func _combine() -> void:
 	if not game.own.has(id):
 		return
 	var o: PackedInt32Array = game.own[id]
-	var n := [1, 1, 0]
+	var n := [1, 1, 1]
 	var l := Look.label("", 17)
 	var spins := []
 	var go := Look.button("Order", func() -> void: pass, "", 17)

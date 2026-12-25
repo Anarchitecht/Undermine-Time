@@ -147,6 +147,11 @@ The GDD and the specification leave these points open, or the playable game depa
 | Keys | Every key except the numbers 0 to 7 and F1 to F8 can be changed in Settings, Keys. |
 | Numbers of a match | The server keeps 9 numbers of each player every 5 s: people, workers, soldiers, structures, cells of ground, goods in store, research, units lost, structures lost. During the match a player gets only its own; at the end every player sees all of them as a table and as curves. |
 | Hidden messages | A player can hide the messages of another player in the window Players. The other player is not told. |
+| Walls | A wall one cell thick is drawn straight and 0.58 cell widths thick between its neighbours, not along the edges of its hexagons. It is joined to towers. |
+| Building sites | A structure grows from the ground up behind a scaffold; its unfinished top is flat and brown. A site that is not paid yet is half transparent and has no scaffold. |
+| Movements | The figure of an own worker shows the work that its order names (pickaxe, axe, hammer, shovel, gathering, cranking). Of other players only that they work is known, so they show a pickaxe. |
+| Deaths | The figure of a dead unit falls and lies for 3 s. This has no effect on the rules. |
+| Working structures | Wheels turn and chimneys smoke while a structure of the player works. Of other players the program does not know it: their mines, quarries and mills always turn, and their other structures show no smoke. |
 | Fairness of maps | On maps for 3 and 5 to 8 players every seat gets each source at the same distance from its base site, if its share has a place there; otherwise at the nearest distance that has one. The shape of the hills differs between seats. |
 | Practice | The main menu offers 8 short lessons. Command 100 prepares their ground, goods, units and structures; the server takes it only in a practice match on the own computer. |
 | Digging upwards | A worker also digs the prism right above its head, so that a tunnel can climb to the surface. Soil that slides out of a planned prism counts as dug. |

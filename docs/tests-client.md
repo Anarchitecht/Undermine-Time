@@ -13,6 +13,7 @@
 | `nature` | Every known tree and bush is drawn; pictures of a forest near and far, and of water |
 | `effects` | An explosion and its pieces, water, the three levels of graphics (uses the match of `bench`) |
 | `bench` | The time of a picture in four views of one saved match that stands still. The first start plays and keeps the match (`user://bench.match`); later starts measure it. Two versions are compared on the same machine, in turn, with nothing else running |
+| `gallery` | Every structure, thing and figure in rows, building sites, damage, and 8 moments of every movement, for pictures; the number of triangles of each |
 | `person` | Nothing by itself: it carries out the steps that somebody writes into `steps.txt` in the folder while the program runs (keys, clicks, pictures, the words on the screen; the list is at the top of `godot/scripts/person.gd`), and answers in `done.txt`. For playing a whole match with nothing but what the screen shows |
 | `play` | Selection, build card, placing a tower, a tunnel, all windows, saving, a rewind |
 | `spy` | Making a spy, drawing and saving a charge on three levels, placing it, the explosion, walls, a view below the surface |

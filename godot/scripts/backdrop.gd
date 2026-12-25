@@ -95,8 +95,7 @@ func _ready() -> void:
 
 func _put(mesh: Mesh, p: Vector3, size := 1.0) -> void:
 	var n := MeshInstance3D.new()
-	n.mesh = mesh
-	n.material_override = Art.material()
+	Art.dress(n, mesh)
 	n.position = p
 	n.scale = Vector3.ONE * size
 	add_child(n)

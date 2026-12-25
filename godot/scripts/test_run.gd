@@ -437,7 +437,7 @@ func run_spy() -> void:
 	var home: int = g.blds[mine(R.K.CENTER)[0]].v[2]
 	var spot := -1
 	for c: int in g.bridge.disc(home, 26):
-		if g.bridge.dist(c, home) > 6 and g.bridge.cell(c)[1] > 3 and Array(g.bridge.disc(c, 5)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[2] == 0):
+		if g.bridge.dist(c, home) > 6 and g.bridge.cell(c)[1] > 3 and Array(g.bridge.disc(c, 5)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[2] == 0) and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.cell(q)[1] == g.bridge.cell(c)[1]):
 			spot = c
 			break
 	check(spot >= 0, "a free place exists")
@@ -445,6 +445,7 @@ func run_spy() -> void:
 	await point(spot)
 	await wait(0.3)
 	await shot("spy_place")
+	check(g.hover.size() == 3 and g.hover[0] == spot, "the ray meets the place of the charge")
 	await click(spot)
 	await wait(0.5)
 	check(g.table(R.It.CHARGE).size() == 1, "the charge is ordered")
@@ -690,16 +691,30 @@ func run_nature() -> void:
 			break
 
 
-# The middle time of 21 pictures, and what a picture holds.
+# The processor time of this program so far in ms, on Linux: it depends less on what else runs.
+func cpu() -> float:
+	var f := FileAccess.open("/proc/self/stat", FileAccess.READ)
+	if f == null:
+		return 0.0
+	var a := f.get_line().get_slice(") ", 1).split(" ")
+	return (a[11].to_int() + a[12].to_int()) * 10.0
+
+
+# The middle time of 30 pictures, the processor time of one, and what a picture holds. The
+# processor time is the least of 6 parts, because other programs only make it larger.
 func cost(name: String) -> void:
 	await wait(0.6)
 	var times := []
-	for i in 21:
-		var t := Time.get_ticks_usec()
-		await get_tree().process_frame
-		times.append((Time.get_ticks_usec() - t) / 1000.0)
+	var least := 1e9
+	for part in 6:
+		var used := cpu()
+		for i in 5:
+			var t := Time.get_ticks_usec()
+			await get_tree().process_frame
+			times.append((Time.get_ticks_usec() - t) / 1000.0)
+		least = minf(least, (cpu() - used) / 5.0)
 	times.sort()
-	print("%-12s %6.1f ms  %4d calls  %7d triangles" % [name, times[10], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	print("%-12s %6.1f ms  %6.1f ms processor  %4d calls  %7d triangles" % [name, times[15], least, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	await shot(name)
 
 
@@ -747,7 +762,7 @@ func bench_match() -> bool:
 			break
 	if g.status[0] < 0:
 		g.act(R.Op.PAUSE, [])
-	await wait(2.0)
+	await wait(3.0)
 	g.cam.edge = false
 	g.arriving = false
 	print("tick ", g.tick, " units ", g.units.size(), " structures ", g.blds.size())
@@ -788,6 +803,131 @@ func run_effects() -> void:
 	for i in 3:
 		load("res://scripts/quality.gd").use(i, get_viewport(), g.sun, g.env)
 		await cost("quality%d" % i)
+
+
+# Every structure, thing and figure in rows above the map, and every movement of a figure.
+func run_gallery() -> void:
+	await begin(0, 40, 2)
+	var g: Node = main.game
+	g.arriving = false
+	main.hud.visible = false
+	main.hud.process_mode = Node.PROCESS_MODE_DISABLED
+	g.set_process(false)
+	var A: GDScript = load("res://scripts/art.gd")
+	var root := Node3D.new()
+	root.position = Vector3(5, 60, 5)
+	g.add_child(root)
+	var ground := MeshInstance3D.new()
+	ground.mesh = PlaneMesh.new()
+	ground.mesh.size = Vector2(200, 200)
+	var grey := StandardMaterial3D.new()
+	grey.albedo_color = Color(0.30, 0.30, 0.30)
+	ground.material_override = grey
+	root.add_child(ground)
+	g.cam.limit = Vector2(200, 200)
+	var show := func(m: Mesh, p: Vector3, mat: Array) -> MeshInstance3D:
+		var n := MeshInstance3D.new()
+		A.dress(n, m, mat)
+		n.position = p
+		root.add_child(n)
+		return n
+	var look := func(name: String, p: Vector3, dist: float, pitch: float) -> void:
+		g.cam.jump(root.position + p)
+		g.cam.goal_dist = dist
+		g.cam.dist = dist
+		g.cam.pitch = pitch
+		g.sun.directional_shadow_max_distance = dist * 2.4
+		await wait(0.3)
+		await shot(name)
+	var count := func(what: String, m: ArrayMesh) -> void:
+		print("%-24s %5d triangles" % [what, m.surface_get_array_index_len(0) / 3] + ("  and %d in details" % (m.get_meta("fine").surface_get_array_index_len(0) / 3) if m.has_meta("fine") else ""))
+	# Structures: every kind in two rows.
+	var kinds := [[0, 3], [7, 2], [17, 5], [4, 2], [5, 2], [6, 2], [9, 2], [10, 2], [11, 2], [12, 2], [13, 2], [14, 2], [15, 1], [7, 2]]
+	for i in kinds.size():
+		var m: ArrayMesh = A.structure(kinds[i][0], i % 5, kinds[i][1], 0, 0.0, false, i == 13)
+		count.call("structure %d" % kinds[i][0], m)
+		show.call(m, Vector3(i % 5 * 3.6, 0, i / 5 * 3.8), [1.0, 0.0, 1.0, false, 1])
+	for i in 3:
+		await look.call("structures%d" % i, Vector3(7.2, 0.8, i * 3.8), 13.0, 0.62)
+	await look.call("structures_all", Vector3(7.2, 0, 3.8), 24.0, 0.95)
+	# Towers of every height, a launchpad, and a ring of walls with a gate and a sluice.
+	for i in 6:
+		var m: ArrayMesh = A.structure(1, i, i + 1, 0, 0.0, i == 3, false, i == 3)
+		count.call("tower %d" % (i + 1), m)
+		show.call(m, Vector3(i * 2.8, 0, 14), [1.0, 0.0, 1.0, false, 1])
+	await look.call("towers", Vector3(7, 1.2, 14), 15.0, 0.62)
+	for i in 7:
+		var kind: int = [2, 2, 3, 2, 16, 2, 2][i]
+		show.call(A.structure(kind, 0, 2, 9 if i > 0 else 9 | 8 << 6, 0.6 if i == 2 else 0.0), Vector3(i, 0, 18), [1.0, 0.0, 1.0, false, 1])
+		show.call(A.structure(2, 1, 1 + i % 3, 9), Vector3(8 + i, 0, 18), [1.0, 0.0, 1.0, false, 1])
+	show.call(A.structure(1, 0, 3), Vector3(-2, 0, 18), [1.0, 0.0, 1.0, false, 1])
+	for i in 64:
+		if i == 0 or (i & 3) == 3 or i in [1, 2, 9, 5, 15, 31, 63]:
+			show.call(A.structure(2, 3, 1, i), Vector3(7 + (i % 16) * 0.9, 0, 21 + (i / 16) * 1.5), [1.0, 0.0, 1.0, false, 1])
+	count.call("wall 2", A.structure(2, 0, 2, 9))
+	count.call("gate 2", A.structure(3, 0, 2, 9))
+	await look.call("walls", Vector3(3, 0.5, 18), 9.0, 0.6)
+	await look.call("walls_b", Vector3(9, 0.5, 20), 17.0, 0.8)
+	# Building sites, damage, things.
+	for i in 5:
+		var k: Array = [[0, 3], [1, 3], [4, 2], [13, 2], [17, 5]][i]
+		var n: Node3D = show.call(A.structure(k[0], i, k[1]), Vector3(i * 3.6, 0, 28), [1.0, 0.0, 0.2 + 0.18 * i, false, k[1]])
+		if A.has_method("scaffold"):
+			var s := MeshInstance3D.new()
+			s.mesh = A.scaffold(7, k[1])
+			s.material_override = A.material(1.0, 0.0, 1.0, false, 1, false)
+			n.add_child(s)
+	await look.call("sites", Vector3(7, 1.0, 28), 13.0, 0.7)
+	for i in 5:
+		show.call(A.structure([0, 1, 4, 13, 12][i], i, [3, 3, 2, 2, 2][i]), Vector3(i * 3.6, 0, 32), [1.0, 0.2 + 0.2 * i, 1.0, false, 1])
+	await look.call("damage", Vector3(7, 1.0, 32), 13.0, 0.7)
+	var names := ["food", "timber", "stone", "metal", "crystal", "ruin", "charge", "shot0", "shot1", "shot2", "portal", "worm"]
+	for i in names.size():
+		count.call(names[i], A.thing(names[i]))
+		show.call(A.thing(names[i]), Vector3(i * 1.3 + (2.0 if i > 10 else 0.0), 0.0 if i < 7 or i > 9 else 0.6, 36), [1.0, 0.0, 1.0, true, 1])
+	for i in 6:
+		show.call(A.glider(i, i + 1), Vector3(i * 2.6, 1.0, 39), [1.0, 0.0, 1.0, false, 1])
+	await look.call("things", Vector3(4, 0.5, 36), 9.0, 0.7)
+	await look.call("things_b", Vector3(9, 0.5, 37.5), 15.0, 0.8)
+	# Figures: [kind, soldiers, load], and the poses each can take.
+	var far := [false]
+	var put := func(kind: int, n: Array, load_kind: int, p: Vector3, turn: float, pose: Color) -> void:
+		var m: ArrayMesh = A.figure(kind, n, 0 if kind != 3 else 255, load_kind, far[0])
+		var c: MultiMeshInstance3D = g._crowd(m, true)
+		g._room(c.multimesh, 1)
+		c.multimesh.set_instance_transform(0, Transform3D(Basis(Vector3.UP, turn), root.position + p))
+		c.multimesh.set_instance_custom_data(0, pose)
+	var list := [[0, [0, 0, 0], -1], [0, [0, 0, 0], 0], [0, [0, 0, 0], 2], [2, [1, 0, 0], -1], [4, [0, 0, 0], -1], [1, [1, 0, 0], -1], [1, [0, 1, 0], -1], [1, [0, 0, 1], -1], [1, [1, 1, 0], -1], [1, [1, 0, 1], -1], [1, [0, 1, 1], -1], [1, [1, 1, 1], -1], [1, [4, 0, 0], -1], [1, [0, 5, 0], -1], [1, [0, 0, 6], -1], [1, [2, 2, 2], -1], [3, [2, 1, 0], -1]]
+	for i in list.size():
+		var l: Array = list[i]
+		var x: float = i * 1.05 if i < 12 else 12.6 + (i - 12) * 2.0
+		count.call("figure %d %s" % [l[0], l[1]], A.figure(l[0], l[1], 0, l[2]))
+		count.call("  from far", A.figure(l[0], l[1], 0, l[2], true))
+		put.call(l[0], l[1], l[2], Vector3(x, 0, 46), 0.35, Color(i, 0, 0, 1))
+		far[0] = true
+		put.call(l[0], l[1], l[2], Vector3(x, 0, 52.5), 0.35, Color(i, 0, 0, 1))
+		put.call(l[0], l[1], l[2], Vector3(x, 0, 54), PI - 0.6, Color(i, 0.55, 0, 1))
+		far[0] = false
+		put.call(l[0], l[1], l[2], Vector3(x, 0, 49), PI - 0.6, Color(i, 0.55, 0, 1))
+	await look.call("figures", Vector3(2.6, 0.4, 46), 4.6, 0.3)
+	await look.call("figures_b", Vector3(8.2, 0.5, 46), 5.2, 0.3)
+	await look.call("figures_c", Vector3(17, 1.4, 46), 11.0, 0.3)
+	await look.call("figures_back", Vector3(4.5, 0.5, 49), 7.0, 0.4)
+	await look.call("figures_far", Vector3(8, 0, 53), 18.0, 0.95)
+	await look.call("figures_far_near", Vector3(8, 0.4, 52.5), 6.0, 0.4)
+	await look.call("figures_rts", Vector3(8, 0, 47), 18.0, 0.95)
+	# Movements: a row for each, the same figure at 8 moments.
+	var acts := [["walk", 0, [0, 0, 0], 0], ["dig", 0, [0, 0, 0], 1], ["chop", 0, [0, 0, 0], 5], ["hammer", 0, [0, 0, 0], 6], ["shovel", 0, [0, 0, 0], 10], ["gather", 0, [0, 0, 0], 7], ["crank", 0, [0, 0, 0], 11], ["climb", 0, [0, 0, 0], 4],
+		["whip", 1, [1, 0, 0], 2], ["staff", 1, [0, 1, 0], 2], ["bow", 1, [0, 0, 1], 2], ["brute", 1, [1, 1, 1], 2], ["march", 1, [1, 0, 0], 0], ["death", 1, [0, 0, 1], 9]]
+	for a in acts.size():
+		var t: Array = acts[a]
+		for i in 8:
+			var y := i / 8.0
+			var walks: bool = t[3] == 0
+			# A phase that spreads the figures over one turn of the movement.
+			put.call(t[1], t[2], -1, Vector3(20 + i * 1.1, 0, 60 + a * 1.6), 0.9, Color(i * TAU / 8.0, 0.55 if walks else (y if t[3] in [2, 9] else 0.0), t[3], 1))
+	for i in 5:
+		await look.call("moves%d" % i, Vector3(24, 0.3, 61.0 + i * 4.8), 8.0, 0.55)
 
 
 # The interface with real events of the mouse and the keyboard, in the match of `bench`.

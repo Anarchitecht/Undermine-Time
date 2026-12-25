@@ -60,6 +60,7 @@ var rings: MultiMeshInstance3D
 var crowd := {}
 var shots: Array = []
 var bits: Bits
+var fallen := {}      # figures of units that are gone, until they lie on the ground
 var dust_at := 0.0
 var env: Environment
 var drag_from := Vector2.INF
@@ -72,7 +73,6 @@ var held_digits := {}
 var frame_time := 0.1
 var since_frame := 0.0
 var card_dirty := true
-var fallen: Array = []
 var picture_at := 0.0
 var sun: DirectionalLight3D
 var recording: Recording  # the bar of a recording, or nothing
@@ -214,6 +214,7 @@ func take(m: Dictionary) -> void:
 		for t: String in things:
 			things[t].queue_free()
 		units.clear()
+		fallen.clear()
 		blds.clear()
 		own.clear()
 		items.clear()
@@ -275,6 +276,9 @@ func gone(kind: int, id: int) -> void:
 	match kind:
 		R.It.UNIT:
 			if units.has(id):
+				# The figure stays for a moment: a death may be reported with this frame.
+				var u: Dictionary = units[id]
+				fallen[id] = {key = u.key, at = u.node.transform, seen = u.node.visible, id = u.pose.r, t = 0.0, dead = false}
 				units[id].node.queue_free()
 				units.erase(id)
 		R.It.BUILDING:
@@ -322,18 +326,22 @@ func unit(id: int, v: PackedInt32Array) -> void:
 			# Units that share a cell stand side by side.
 			to += Vector3(((id * 37) % 11 - 5) * 0.045, 0, ((id * 53) % 11 - 5) * 0.045)
 	var n := [v[2], v[3], v[4]]
-	var key := "%d|%s|%d|%d" % [v[1], n, v[0], v[18] if fl & R.CARRIES else -1]
+	var key := "%d|%s|%d|%d%s" % [v[1], n, v[0], v[18] if fl & R.CARRIES else -1, "|" if fl & R.CLOAKED else ""]
 	var known := units.has(id)
 	if not known:
 		var node := Node3D.new()
 		add_child(node)
 		node.position = to
-		units[id] = {v = v, node = node, from = to, to = to, t = 0.0, face = 0.0, key = "", fly = null, pose = Color.BLACK}
+		units[id] = {v = v, node = node, from = to, to = to, t = 0.0, face = 0.0, key = "", fly = null, pose = Color.BLACK, struck = -9.0, hurt = -9.0}
 	var u: Dictionary = units[id]
 	if u.key != key:
 		u.key = key
 		if not crowd.has(key):
-			crowd[key] = _crowd(Art.figure(v[1], n, v[0], v[18] if fl & R.CARRIES else -1), true)
+			var good: int = v[18] if fl & R.CARRIES else -1
+			crowd[key] = _crowd(Art.figure(v[1], n, v[0], good), true)
+			crowd[key].set_meta("near", crowd[key].multimesh.mesh)
+			crowd[key].set_meta("far", Art.figure(v[1], n, v[0], good, true) if v[1] < 3 else crowd[key].multimesh.mesh)
+			crowd[key].material_override = Art.figure_material(fl & R.CLOAKED != 0)
 	if u.to.distance_to(to) > 6.0:
 		u.node.position = to
 	u.from = u.node.position
@@ -359,6 +367,11 @@ func unit(id: int, v: PackedInt32Array) -> void:
 			u.fly.rotation.y = -PI * 0.5
 	elif Vector2(way.x, way.z).length() > 0.02:
 		u.face = atan2(way.x, way.z)
+	elif fl & R.WORKS and v.size() > 20 and v[19] >= 20:
+		# A worker looks at its work.
+		var p := where(v[20]) if v[19] in [26, 27, 33] else place(clampi(v[20], 0, bridge.size().x * bridge.size().y - 1), 0)
+		if p != Vector3.INF and Vector2(p.x - to.x, p.z - to.z).length() > 0.2:
+			u.face = atan2(p.x - to.x, p.z - to.z)
 	elif v[13] != 0:
 		var p := where(v[13])
 		if p != Vector3.INF:
@@ -369,14 +382,15 @@ func unit(id: int, v: PackedInt32Array) -> void:
 	elif fl & R.FIGHTS:
 		act = 2
 	elif fl & R.WORKS:
-		act = 1
+		# The movement and the tool that fit the order; of other players only the work is known.
+		act = 1 if v.size() < 20 else {20: 7, 21: 5, 25: 7, 26: 6, 27: 6, 28: 10, 29: 10, 31: 7, 32: 7, 33: 11, 35: 7, 36: 10}.get(v[19], 1)
 	elif fl & R.CARRIES:
 		act = 3
 	var walk := 0.55 if v[8] >= 0 else 0.0
 	if fl & R.FLIES:
-		act = 4
+		act = 8
 	var solid := 0.35 if fl & R.CLOAKED else 1.0
-	u.pose = Color(fmod(id * 1.7, 100.0), walk, act + (10 if fl & R.FROZEN else 0), solid)
+	u.pose = Color(fmod(id * 1.7, 100.0), walk, act + (20 if fl & R.FROZEN else 0), solid)
 
 
 # Draws every figure with the same mesh in one step.
@@ -419,6 +433,8 @@ func shown(u: Dictionary) -> bool:
 func move_units(delta: float) -> void:
 	var lists := {}
 	var spots := []
+	# Figures outside the picture are not drawn; 3 cell widths beyond its edge they are, for shadows.
+	var sides := cam.get_frustum().slice(2) if cam.is_inside_tree() else []
 	for id: int in units:
 		var u: Dictionary = units[id]
 		u.t += delta / frame_time
@@ -428,19 +444,38 @@ func move_units(delta: float) -> void:
 		node.visible = shown(u)
 		if not node.visible:
 			continue
+		if u.fly == null and sides.any(func(p: Plane) -> bool: return p.distance_to(node.position) > 3.0 + (4.0 if u.v[1] == 3 else 0.0)):
+			continue
 		if not lists.has(u.key):
 			lists[u.key] = []
 		lists[u.key].append(u)
 		if selection.has(id):
 			var s: float = 0.38 + 0.045 * (u.v[2] + u.v[3] + u.v[4])
 			spots.append(Transform3D(Basis.IDENTITY.scaled(Vector3(s, 1, s)), node.position + Vector3(0, 0.05, 0)))
+	for id: int in fallen.keys():
+		var f: Dictionary = fallen[id]
+		f.t += delta / (3.0 if f.dead else 0.4)
+		if f.t >= 1.0 or not f.seen:
+			fallen.erase(id)
+		elif f.dead:
+			if not lists.has(f.key):
+				lists[f.key] = []
+			lists[f.key].append({node = {transform = f.at}, struck = -9.0, hurt = -9.0, pose = Color(f.id, f.t, 9, 1)})
 	for key: String in crowd:
 		var mm: MultiMesh = crowd[key].multimesh
+		var mesh: Mesh = crowd[key].get_meta("far" if cam.dist > 10.0 else "near")
+		if mm.mesh != mesh:
+			mm.mesh = mesh
 		var list: Array = lists.get(key, [])
 		_room(mm, list.size())
 		for i in list.size():
+			var pose: Color = list[i].pose
+			if pose.b == 2.0:
+				pose.g = clampf(bits.now - list[i].struck, 0.0, 1.0)
+			if bits.now - list[i].hurt < 0.25 and pose.a == 1.0:
+				pose.a = 1.0 + 0.6 * (1.0 - (bits.now - list[i].hurt) * 4.0)
 			mm.set_instance_transform(i, list[i].node.transform)
-			mm.set_instance_custom_data(i, list[i].pose)
+			mm.set_instance_custom_data(i, pose)
 	_room(rings.multimesh, spots.size())
 	for i in spots.size():
 		rings.multimesh.set_instance_transform(i, spots[i])
@@ -477,7 +512,7 @@ func building(id: int, v: PackedInt32Array) -> void:
 		var n := MeshInstance3D.new()
 		n.material_override = Art.material()
 		add_child(n)
-		blds[id] = {v = v, node = n, key = "", tube = null, tube_to = 0}
+		blds[id] = {v = v, node = n, key = "", tube = null, tube_to = 0, site = null, look = [], mesh = null}
 	var b: Dictionary = blds[id]
 	b.v = v
 	var cells := v.slice(20)
@@ -485,10 +520,10 @@ func building(id: int, v: PackedInt32Array) -> void:
 	var part := 1.0
 	var solid := 1.0
 	if v[8] == 0:
-		solid = 0.55
 		part = 0.25
 		if own.has(id):
-			part = clampf(0.15 + own[id][1] * 0.0085, 0.15, 1.0)
+			part = clampf(0.08 + own[id][1] * 0.0092, 0.08, 0.95)
+			solid = 1.0 if own[id][0] == 1 else 0.55
 	var links := 0
 	if v[0] in [R.K.WALL, R.K.GATE, R.K.SLUICE]:
 		for d in 6:
@@ -502,7 +537,18 @@ func building(id: int, v: PackedInt32Array) -> void:
 					_mesh(o)
 	b.links = links
 	_mesh(id)
-	b.node.material_override = Art.material(solid, clampf(1.0 - float(v[6]) / maxf(1.0, v[7]), 0.0, 1.0) if v[8] == 1 else 0.0, part)
+	b.look = [solid, clampf(1.0 - float(v[6]) / maxf(1.0, v[7]), 0.0, 1.0) if v[8] == 1 else 0.0, part, bits.busy(self, b), maxi(1, v[4])]
+	Art.dress(b.node, b.node.mesh, b.look)
+	if v[8] == 0 and (not own.has(id) or own[id][1] > 0):
+		# The scaffold grows with the structure.
+		if b.site == null:
+			b.site = MeshInstance3D.new()
+			b.site.material_override = Art.material(1.0, 0.0, 1.0, false, 1, false)
+			b.node.add_child(b.site)
+		b.site.mesh = Art.scaffold(v[19], clampi(ceili(part * maxi(1, v[4]) + 0.35), 1, maxi(1, v[4])))
+	elif b.site != null:
+		b.site.queue_free()
+		b.site = null
 	if b.tube != null and b.tube_to != v[16]:
 		b.tube.queue_free()
 		b.tube = null
@@ -528,12 +574,16 @@ func _mesh(id: int) -> void:
 	var links := 0
 	if v[0] in [R.K.WALL, R.K.GATE, R.K.SLUICE]:
 		for d in 6:
-			if fort(bridge.neighbour(v[2], d), blds):
+			var c: int = bridge.neighbour(v[2], d)
+			if fort(c, blds):
 				links |= 1 << d
+				if blds[bridge.on(c)].v[0] == R.K.TOWER:
+					links |= 64 << d
 	var key := "%d|%d|%d|%d|%d|%d|%d|%d" % [v[0], v[1], v[4], links, v[9] / 12, v[13], v[14], v[15]]
 	if key != b.key:
 		b.key = key
-		b.node.mesh = Art.structure(v[0], v[1], maxi(1, v[4]), links, (v[9] / 12) / 5.0, v[13] == 1, v[15] == 1, v[14] == 1)
+		b.mesh = Art.structure(v[0], v[1], maxi(1, v[4]), links, (v[9] / 12) / 5.0, v[13] == 1, v[15] == 1, v[14] == 1)
+		Art.dress(b.node, b.mesh, b.look if not b.look.is_empty() else [1.0, 0.0, 1.0, false, 1])
 
 
 # ---- things that lie on the map ----
@@ -627,6 +677,9 @@ func event(v: PackedInt32Array, text: String) -> void:
 			sound.fall(v[1], v[2], p, cam)
 		5:
 			var p := place(v[1], bridge.cell(v[1])[1])
+			if fallen.has(v[2]):
+				fallen[v[2]].dead = true
+				fallen[v[2]].t = 0.0
 			bits.throw(Bits.DEBRIS, p + Vector3(0, 0.5, 0), 8, Color(0.7, 0.12, 0.12), 1.2, 0.07, 0.7, 0.15)
 			bits.throw(Bits.DUST, p, 4, Color(0.6, 0.58, 0.55), 1.0, 0.25, 0.9, 0.2, 0.4)
 			sound.at("death", p, cam)
@@ -653,6 +706,8 @@ func shot(v: PackedInt32Array) -> void:
 		a = place(v[3], bridge.cell(v[3])[1])
 	if b == Vector3.INF:
 		b = place(v[4], bridge.cell(v[4])[1])
+	if units.has(v[1]):
+		units[v[1]].struck = bits.now
 	a += Vector3(0, 0.8, 0)
 	b += Vector3(0, 0.6, 0)
 	var n := MeshInstance3D.new()
@@ -662,7 +717,7 @@ func shot(v: PackedInt32Array) -> void:
 	add_child(n)
 	if Vector2(a.x - b.x, a.z - b.z).length() > 0.1:
 		n.look_at(b, Vector3.UP, true)
-	shots.append({hit = "hit_stone" if blds.has(v[2]) else ["hit_whip", "hit_spell", "hit_arrow"][clampi(v[5], 0, 2)], node = n, a = a, b = b, t = 0.0, span = maxf(0.08, v[6] * 0.05), arc = 0.12 * a.distance_to(b) if v[5] == 2 else 0.0})
+	shots.append({to = v[2], hit = "hit_stone" if blds.has(v[2]) else ["hit_whip", "hit_spell", "hit_arrow"][clampi(v[5], 0, 2)], node = n, a = a, b = b, t = 0.0, span = maxf(0.08, v[6] * 0.05), arc = 0.12 * a.distance_to(b) if v[5] == 2 else 0.0})
 	sound.at(["whip", "spell", "arrow"][clampi(v[5], 0, 2)], a, cam)
 
 
@@ -673,6 +728,9 @@ func effects(delta: float) -> void:
 		p.y += sin(PI * minf(s.t, 1.0)) * s.arc
 		s.node.position = p
 		if s.t >= 1.0:
+			if units.has(s.to):
+				units[s.to].hurt = bits.now
+				bits.throw(Bits.DEBRIS, p, 4, Color(0.95, 0.80, 0.55), 1.4, 0.05, 0.4, 0.05, 0.8)
 			s.node.queue_free()
 			sound.at(s.hit, s.b, cam)
 	shots = shots.filter(func(s: Dictionary) -> bool: return s.t < 1.0)
@@ -680,6 +738,7 @@ func effects(delta: float) -> void:
 	dust_at -= delta
 	if dust_at <= 0.0 and status[0] < 0:
 		dust_at = 0.3
+		bits.smoke(self)
 		# Dust and chips at the feet of workers near the middle of the picture.
 		var left := 8
 		for id: int in units:

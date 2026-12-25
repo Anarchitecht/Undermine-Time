@@ -9,6 +9,7 @@ enum { DEBRIS, DUST, FIRE }
 var now := 0.0
 var next := 0
 var last := 0.0      # when the last piece ends
+var jobs := 0        # bit i: workers of the player gather good i
 
 
 func _ready() -> void:
@@ -47,3 +48,43 @@ func throw(kind: int, p: Vector3, n: int, col: Color, speed: float, size: float,
 		multimesh.set_instance_color(next, col.lightened(randf() * 0.18))
 		next = (next + 1) % ROOM
 		last = maxf(last, now + end)
+
+
+# Whether a structure works now: its wheels turn and smoke rises. Of other players only that the
+# structure stands is known.
+func busy(game: Node, b: Dictionary) -> bool:
+	var v: PackedInt32Array = b.v
+	if v[8] != 1:
+		return false
+	var o: PackedInt32Array = game.own.get(game.bridge.on(v[2]), PackedInt32Array())
+	match v[0]:
+		10, 11, 12:
+			# Mine, quarry and mill: while the player's workers bring their goods.
+			return v[1] != game.player or jobs & ({10: 24, 11: 4, 12: 2}[v[0]] as int) != 0
+		15:
+			return o.size() > 19 and o[19] >= 0
+		0, 4, 5, 6, 7:
+			return o.size() > 31 and o[31] > 0
+	return false
+
+
+# Smoke from the chimneys of structures that work, near the middle of the picture.
+func smoke(game: Node) -> void:
+	jobs = 0
+	for u: Dictionary in game.units.values():
+		if u.v[0] == game.player and u.v.size() > 19 and u.v[19] >= 20 and u.v[19] <= 24:
+			jobs |= 1 << (u.v[19] - 20)
+	var cut: bool = game.land.style != 0
+	for id: int in game.blds:
+		var b: Dictionary = game.blds[id]
+		if b.look.is_empty() or b.v[0] in [1, 2, 3, 16]:
+			continue
+		var works := busy(game, b)
+		if works != b.look[3]:
+			b.look[3] = works
+			Art.dress(b.node, b.node.mesh, b.look)
+		if cut or not works or b.node.position.distance_squared_to(game.cam.target) > 700.0:
+			continue
+		var c := Art.chimney(b.v[0], maxi(1, b.v[4]))
+		if c != Vector3.INF:
+			throw(DUST, b.node.position + c, 1, Color(0.44, 0.43, 0.43), 0.16, 0.36, 3.2, 0.03, 3.0)
