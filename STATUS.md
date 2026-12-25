@@ -19,7 +19,7 @@ The game runs from menu to victory against computer players and over the network
 | Match host, network, saved matches | `crates/server/`, `crates/protocol/` | built; tests in `crates/server/src/tests.rs` |
 | Program of the player | `godot/`, `crates/godot-bridge/` | built; runs of `docs/tests-client.md` pass |
 | Packed game | `tools/export-game.sh`, `.github/workflows/game.yml` | Windows and Linux; the Windows program passes the runs `pages`, `guide`, `look` and `nature` on a Windows machine of GitHub |
-| Not checked | | speed on a graphics card, how the sound is heard by a person, a match over the internet, balance against people: a match played by mouse and keys against the easy opponent ended after 66 minutes without a winner |
+| Not checked | | speed on a graphics card, how the sound is heard by a person, a match over the internet, balance against people: a match against the easy opponent, built by the medium computer until minute 14 and then played by an agent with mouse and keys, was stopped at minute 66 without a winner |
 
 ## `PP0` — The repository is ready for task sessions
 
