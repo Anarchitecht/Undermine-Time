@@ -12,4 +12,4 @@ The game needs a graphics card with OpenGL 3.3.
 
 One player chooses "open a match", the others choose "join a match" and enter the address of the first player. In the same network the address on the waiting page works at once. Over the internet, the router of the first player must forward TCP port 24710 to that computer. The connection is not encrypted.
 
-`undermine-server` runs a match without a picture: `undermine-server <port> <map number> <map size> <speed in tenths> <seat> <seat> …`, where a seat is 0 for a person and 1 to 3 for a computer player.
+`undermine-server` runs a match without a picture: `undermine-server <port> <map number> <map size> <speed in tenths> <seat> <seat> …`, where a seat is 0 for a person and 1 for the computer.

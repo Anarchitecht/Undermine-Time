@@ -30,7 +30,7 @@ Destroy what the other teams own. A player without a city center, or without tim
 1. You arrive in a glider. Fly with [b]W A S D[/b] or a right click, and land with [b]E[/b] where trees, berries and stone lie close together. Then 3 workers get out: click [b]City center[/b] and place it.
 2. Select the city center and order workers. Workers find work by themselves: the window [b]Workers (O)[/b] sets what comes first.
 3. Open [b]Research (N)[/b]: the combining center first, then granary, lumber mill, quarry, mine and one barracks.
-4. A combining center has 6 spaces around it: 2 yellow for melee, 2 magenta for magic, 2 cyan for ranged barracks. Build the barracks there: a tube joins them, and soldiers can be combined.
+4. A combining center needs level, free ground for 6 barracks around it. Three spaces form a triangle and are open at once: magenta for magic to the north, yellow for melee to the lower right, cyan for ranged to the lower left. The research \"Three more barracks\" opens the other three. Build the barracks there: a tube joins them, and soldiers can be combined.
 5. Stone and metal come out of the ground. Right click grey stone or brown ore with a worker, or dig tunnels (J) and pits (K). Dug earth is brown; the keys 1 to 7 show the levels under the grass.
 
 [b][color=#ffd16b]Soldiers[/color][/b]

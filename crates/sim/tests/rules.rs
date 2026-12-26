@@ -19,7 +19,7 @@ fn arena() -> Match {
     for p in 0..2u8 {
         let c = if p == 0 { at(w, 5, 5) } else { at(w, 58, 58) };
         w.players[p as usize].landed = true;
-        w.players[p as usize].tech = (1 << 40) - 1;
+        w.players[p as usize].tech = (1 << 41) - 1;
         for q in 0..w.grid.len() as u32 {
             let column = *w.map.get(q);
             *w.players[p as usize].mem.at(q) = Memory { column, known: u16::MAX };
@@ -1008,7 +1008,9 @@ fn soldiers_without_a_place_attack_the_next_structure() {
 }
 
 /// §11.1 and §11.2: a combining center has a space for two barracks of each type. Only a barracks of
-/// the type is built there, a tube joins it, and nothing is built in the way of the tube.
+/// the type is built there, a tube joins it, and nothing is built in the way of the tube. The first
+/// three spaces form a triangle: one to the north, one to the lower right, one to the lower left.
+/// The other three open with a research item (owner, 2026-12-26).
 #[test]
 fn barracks_stand_on_the_spaces_of_the_center() {
     let mut m = arena();
@@ -1020,6 +1022,22 @@ fn barracks_stand_on_the_spaces_of_the_center() {
     let kinds = [BK::MeleeB, BK::MagicB, BK::RangedB];
     for t in 0..3 {
         assert_eq!(spaces.iter().filter(|x| x.t == t).count(), 2);
+    }
+    let (px, py) = w.grid.xy(c);
+    let first: Vec<_> = spaces.iter().filter(|x| !x.second).collect();
+    let off = |x: &sim::game::base::Plot| (w.grid.xy(x.cell).0 - px, w.grid.xy(x.cell).1 - py);
+    let mut spots: Vec<_> = first.iter().map(|x| off(x)).collect();
+    spots.sort();
+    assert_eq!(spots, [(-3, 2), (0, -4), (3, 2)]);
+    let mut types: Vec<_> = first.iter().map(|x| x.t).collect();
+    types.sort();
+    assert_eq!(types, [0, 1, 2]);
+    for x in spaces.iter().filter(|x| x.second) {
+        w.players[0].tech &= !(1 << Tech::Tubes as u8);
+        assert!(w.check_place(0, kinds[x.t], x.cell, 0, None).is_err(), "closed before the research");
+        assert!(w.check_place(0, BK::Granary, x.cell, 0, None).is_err(), "and kept free");
+        w.players[0].tech |= 1 << Tech::Tubes as u8;
+        assert!(w.check_place(0, kinds[x.t], x.cell, 0, None).is_ok());
     }
     for (i, x) in spaces.iter().enumerate() {
         assert_eq!(w.grid.dist(x.cell, c), PLOT);
@@ -1047,6 +1065,107 @@ fn barracks_stand_on_the_spaces_of_the_center() {
     assert!(spaces.iter().all(|x| !w.map.get(x.lane).tube));
 }
 
+/// A combining center is built only where all six barracks and their tubes fit around it.
+#[test]
+fn a_center_needs_room_for_six_barracks() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let c = at(w, 20, 20);
+    let ok = |w: &World, c: u32| w.check_place(0, BK::Combining, c, 0, None).is_ok();
+    assert!(ok(w, c));
+    // The map edge.
+    assert!(!ok(w, at(w, 20, 5)) && !ok(w, at(w, 4, 20)));
+    assert!(ok(w, at(w, 20, 6)));
+    for x in sim::game::base::plots(w.grid, c) {
+        // A wall on the way of a tube or on a border cell of a space.
+        for q in [x.lane, w.grid.disc(x.cell, 1)[1 + x.face as usize]] {
+            let b = built(w, 0, BK::Wall, q, 1);
+            assert!(!ok(w, c), "face {}", x.face);
+            w.destroy(b);
+            w.ruins.clear();
+            assert!(ok(w, c));
+        }
+        // Ground that is not flat, and ground that nobody has seen.
+        let top = w.map.get(x.cell).top();
+        w.map.at(x.cell).mat[top as usize - 1] = OPEN;
+        assert!(!ok(w, c));
+        w.map.at(x.cell).mat[top as usize - 1] = SOIL;
+        let known = w.players[0].mem.get(x.lane).known;
+        w.players[0].mem.at(x.lane).known = 0;
+        assert!(!ok(w, c));
+        w.players[0].mem.at(x.lane).known = known;
+        assert!(ok(w, c));
+    }
+    // The groups of two centers do not share a space.
+    built(w, 0, BK::Combining, c, 1);
+    let near = w.grid.disc(c, 14).into_iter().filter(|q| ok(w, *q));
+    let mine: Vec<u32> = w.reserved(0).into_iter().collect();
+    assert_eq!(mine.len(), 6 * 8);
+    for q in near {
+        for x in sim::game::base::plots(w.grid, q) {
+            assert!(!mine.contains(&x.lane) && w.grid.disc(x.cell, 1).iter().all(|q| !mine.contains(q)));
+        }
+    }
+}
+
+/// The barracks of a center that was destroyed get their tubes back from a new center in its place.
+#[test]
+fn a_center_is_built_again_among_its_barracks() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let c = at(w, 20, 20);
+    let kinds = [BK::MeleeB, BK::MagicB, BK::RangedB];
+    let center = built(w, 0, BK::Combining, c, 1);
+    let ids: Vec<u32> = sim::game::base::plots(w.grid, c).iter().map(|x| built(w, 0, kinds[x.t], x.cell, 1)).collect();
+    w.destroy(center);
+    w.ruins.clear();
+    assert!(ids.iter().all(|b| w.blds[b].tube == 0));
+    assert!(w.check_place(1, BK::Combining, c, 0, None).is_err(), "the barracks of another player are in the way");
+    assert!(w.check_place(0, BK::Combining, c, 0, None).is_ok());
+    let new = built(w, 0, BK::Combining, c, 1);
+    assert!(ids.iter().all(|b| w.blds[b].tube == new));
+}
+
+/// Barracks that stand on the other three spaces before the research get their tubes with it.
+#[test]
+fn the_research_joins_barracks_that_stand() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let c = at(w, 20, 20);
+    built(w, 0, BK::Combining, c, 1);
+    let x = sim::game::base::plots(w.grid, c).into_iter().find(|x| x.second && x.t == 1).unwrap();
+    let b = built(w, 0, BK::MagicB, x.cell, 1);
+    w.players[0].tech &= !(1 << Tech::Tubes as u8);
+    w.link_tubes();
+    assert_eq!(w.blds[&b].tube, 0);
+    assert!(w.check_place(0, BK::Wall, x.lane, 0, None).is_err(), "the way of the tube stays free");
+    act(&mut m, 0, op::RESEARCH, vec![Tech::Tubes as i32]);
+    run(&mut m, 31 * TPS);
+    assert!(m.world.has(0, Tech::Tubes));
+    assert_ne!(m.world.blds[&b].tube, 0);
+}
+
+/// Nothing takes the ground from a space or a tube: neither a building in dug space below it, nor
+/// one on the way of the tube while the barracks is not complete.
+#[test]
+fn the_spaces_stay_free() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let c = at(w, 20, 20);
+    let x = sim::game::base::plots(w.grid, c).remove(0);
+    let top = w.map.get(c).top();
+    // A hall 3 levels high under 2 levels of ground.
+    for q in w.grid.disc(x.cell, 1) {
+        (top - 5..top - 2).for_each(|l| w.map.at(q).mat[l as usize] = OPEN);
+    }
+    let low = |w: &World| w.check_place(0, BK::Quarry, x.cell, 0, Some(top - 5)).is_ok();
+    assert!(low(w));
+    built(w, 0, BK::Combining, c, 1);
+    assert!(!low(w));
+    w.place(0, BK::MeleeB, x.cell, 0, 1, 0, None, 7).expect("the space is free");
+    assert!(w.check_place(0, BK::Wall, x.lane, 0, None).is_err());
+}
+
 /// A unit walks around a tube, not through it.
 #[test]
 fn units_walk_around_a_tube() {
@@ -1057,7 +1176,8 @@ fn units_walk_around_a_tube() {
     let x = w.open_plots(&w.blds[&center])[0];
     built(w, 0, [BK::MeleeB, BK::MagicB, BK::RangedB][x.t], x.cell, 1);
     let sides: Vec<u32> = w.grid.nbs(x.lane).filter(|q| w.map.get(*q).bld == 0).collect();
-    assert_eq!(sides.len(), 4);
+    // The center and the barracks take the other four cells beside the tube.
+    assert_eq!(sides.len(), 2);
     let over = *sides.iter().find(|q| w.grid.dist(**q, sides[0]) == 2).unwrap();
     let u = man(w, 0, [1, 0, 0], sides[0]);
     let to = w.surface(over);

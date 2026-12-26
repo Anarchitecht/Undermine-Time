@@ -35,43 +35,9 @@ pub mod mind {
     pub const EXIT: usize = 10;
     pub const DUG: usize = 11;
     pub const LOOK: usize = 12;
-    pub const SLOTS: usize = 13;
-}
-
-/// When a computer player takes the steps that follow its economy. Every plan first builds the same
-/// large city: plans with fewer workers or an early attack lost most of their matches against it. So
-/// did early walls and early gliders, though by less.
-#[derive(Clone, Copy, Debug)]
-pub struct Plan {
-    /// Soldiers of the first wave.
-    first: i32,
-    /// Minute at which walls start; minute of the first tunnel and of the first launchpad.
-    walls: i32,
-    tunnel: i32,
-    air: i32,
-    /// Minutes between two raids.
-    raid: i32,
-}
-
-/// Never.
-const NO: i32 = 999;
-
-pub const PLANS: [Plan; 3] = [
-    // Steady: every part in turn.
-    Plan { first: 24, walls: 18, tunnel: 15, air: 30, raid: 6 },
-    // Walls, then tunnels.
-    Plan { first: 24, walls: 10, tunnel: 15, air: NO, raid: 6 },
-    // Raids from the air.
-    Plan { first: 24, walls: 16, tunnel: NO, air: 15, raid: 4 },
-];
-
-/// The plan of a player: it depends on the map and the seat only.
-pub fn plan_of(w: &World, p: u8) -> usize {
-    let x = &w.players[p as usize];
-    let k = w.lodes.iter().take(4).fold(x.entry, |a, l| a.wrapping_mul(31).wrapping_add(l.0));
-    let k = (k ^ k >> 7).wrapping_add(u32::from(p) * 3);
-    // Hard keeps to the plan that wins most.
-    if x.ai >= 3 { 0 } else { k as usize % PLANS.len() }
+    /// The cell of the city center around which the ring was chosen.
+    pub const RING_AT: usize = 13;
+    pub const SLOTS: usize = 14;
 }
 
 fn cmd(op: u8, a: Vec<i32>) -> Command {
@@ -81,27 +47,29 @@ fn cmd(op: u8, a: Vec<i32>) -> Command {
 struct Mind<'a> {
     w: &'a World,
     p: u8,
+    /// Seconds of rewind that the player has left.
+    rest: i32,
     out: Vec<Command>,
     stock: [i32; 5],
-    ai: u8,
-    plan: Plan,
     minute: i32,
     /// Number of players still in the match.
     alive: i32,
+    /// The cells of every structure that the player sees or remembers.
+    blds: BTreeSet<u32>,
 }
 
 /// The commands of a computer player for the present second.
-pub fn think(w: &World, p: u8) -> Vec<Command> {
+pub fn think(w: &World, p: u8, rest: i32) -> Vec<Command> {
     let x = &w.players[p as usize];
     let mut m = Mind {
         w,
         p,
+        rest,
         out: Vec::new(),
         stock: x.stock,
-        ai: x.ai,
-        plan: PLANS[plan_of(w, p)],
         minute: w.tick as i32 / (60 * TPS),
         alive: w.players.iter().filter(|x| x.alive).count() as i32,
+        blds: x.seen.values().flat_map(|b| b.cells.iter().copied()).collect(),
     };
     m.run();
     m.out
@@ -128,6 +96,23 @@ impl Mind<'_> {
             v.extend(us.iter().map(|u| u.id as i32));
             self.say(op::ORDER, v);
         }
+    }
+    /// Whether the player has ever seen the surface of a cell.
+    fn known(&self, c: u32) -> bool {
+        self.w.players[self.p as usize].mem.get(c).known >> 15 & 1 == 1
+    }
+    /// The ground of a cell as the player last saw it. The decisions read this and not the map, on
+    /// which changes out of sight would show.
+    fn ground(&self, c: u32) -> &Column {
+        &self.w.players[self.p as usize].mem.get(c).column
+    }
+    /// Whether a structure stands on a cell, as far as the player knows.
+    fn built(&self, c: u32) -> bool {
+        self.blds.contains(&c)
+    }
+    /// An enemy that is still in the match. Everybody is told when a player is out of it.
+    fn foe(&self, q: u8) -> bool {
+        self.w.enemies(self.p, q) && self.w.players[q as usize].alive
     }
     fn count(&self, k: BK) -> usize {
         self.w.blds.values().filter(|b| b.owner == self.p && b.kind == k).count()
@@ -179,7 +164,7 @@ impl Mind<'_> {
         }
         self.balance();
         self.produce();
-        self.research();
+        self.research(at);
         self.build(at);
         self.army(at);
         self.claim_ruins();
@@ -207,7 +192,7 @@ impl Mind<'_> {
         let me = &w.players[p as usize];
         // A combining center forges a unit of 6 in a minute.
         let men = (self.barracks() * 60 * TPS / SOLDIER_T).min(self.count(BK::Combining) as i32 * 60 * TPS / FORGE_T);
-        let grow = if hands < self.workers() { 60 * TPS / WORKER_T * self.count(BK::Center) as i32 } else { 0 };
+        let grow = if hands < AI_WORKERS { 60 * TPS / WORKER_T * self.count(BK::Center) as i32 } else { 0 };
         let study = if self.has(Tech::Launchpad) { 0 } else { 60 };
         let use_ = [
             grow * WORKER_FOOD + men * (SOLDIER_FOOD + MERGE_COST) + study,
@@ -230,9 +215,6 @@ impl Mind<'_> {
         x.map(|x| (x * hands + sum / 2) / sum)
     }
 
-    fn workers(&self) -> i32 {
-        if self.ai >= 3 { AI_WORKERS } else { AI_WORKERS_MEDIUM }
-    }
 
     /// Divides the workers among the resources: a worker without work takes up what is short, and
     /// each second some change from what is plentiful.
@@ -332,11 +314,15 @@ impl Mind<'_> {
             };
             let left = |c: u32| {
                 w.grid.disc(c, 3).iter().any(|q| {
-                    let x = w.map.get(*q);
-                    x.bld == 0 && (3..x.top()).any(|l| x.kind(l) == mat)
+                    let m = me.mem.get(*q);
+                    !self.built(*q) && (3..m.column.top()).any(|l| m.known >> l & 1 == 1 && m.column.kind(l) == mat)
                 })
             };
-            let here = w.lodes.iter().any(|l| l.1 == mat && known(l.0) && near(l.0) && left(l.0));
+            // Workers who still find some there are the sign that more lies under what can be seen.
+            let digs = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).any(
+                |u| matches!(u.order, Order::Work(Work::Gather { res: r, cell, .. }) if r as usize == res && near(cell)),
+            );
+            let here = w.lodes.iter().any(|l| l.1 == mat && known(l.0) && near(l.0) && (digs || left(l.0)));
             if here {
                 continue;
             }
@@ -344,7 +330,7 @@ impl Mind<'_> {
                 .lodes
                 .iter()
                 .filter(|l| l.1 == mat && known(l.0) && left(l.0) && !near(l.0))
-                .filter(|l| w.zone[l.0 as usize] == NOBODY)
+                .filter(|l| w.shown_zone(p, l.0) == NOBODY)
                 .min_by_key(|l| (w.grid.dist(l.0, at), l.0));
             let open = w.blds.values().any(|b| b.owner == p && b.pending() && b.kind == k);
             if let Some(l) = far
@@ -354,8 +340,7 @@ impl Mind<'_> {
                 if open {
                     continue;
                 }
-                if self.afford(&k.data().0, 0) {
-                    self.place(k, l.0, 6, 14, 1);
+                if self.afford(&k.data().0, 0) && self.place(k, l.0, 6, 14, 1) {
                     continue;
                 }
             }
@@ -463,9 +448,9 @@ impl Mind<'_> {
         let g = w.grid;
         let me = &w.players[self.p as usize];
         let n = g.len() as u32;
-        let known = |c: u32| me.mem.get(c).known >> 15 & 1 == 1;
+        let known = |c: u32| self.known(c);
         let food: Vec<u32> = (0..n).filter(|c| known(*c) && me.mem.get(*c).column.forage > 0).collect();
-        let trees: Vec<u32> = (0..n).filter(|c| known(*c) && w.map.get(*c).tree > 0).step_by(6).collect();
+        let trees: Vec<u32> = (0..n).filter(|c| known(*c) && self.ground(*c).tree > 0).step_by(6).collect();
         let sum = |v: &[u32], c: u32, far: i32| -> i32 {
             v.iter().map(|q| g.dist(*q, c)).filter(|d| *d <= far).map(|d| 1000 / (d + 5)).sum()
         };
@@ -488,10 +473,10 @@ impl Mind<'_> {
                     .map(|l| if l.1 == CRYSTAL { 100 } else { 200 } * 10 / (g.dist(l.0, c) + 5))
                     .sum();
                 let worth = berries + sum(&trees, c, 14).min(500) + lodes;
-                let t = w.map.get(c).top();
+                let t = self.ground(c).top();
                 let flat = g.disc(c, 4).iter().all(|q| {
-                    let z = w.map.get(*q);
-                    z.top() == t && !z.wet(t) && z.bld == 0 && z.forage == 0 && z.tree == 0
+                    let z = self.ground(*q);
+                    known(*q) && z.top() == t && !z.wet(t) && !self.built(*q) && z.forage == 0 && z.tree == 0
                 });
                 flat.then_some((worth, c))
             })
@@ -521,7 +506,7 @@ impl Mind<'_> {
             let (dx, dy) = (x - fx, y - fy);
             let n = dx.abs().max(dy.abs()).max(1);
             let c = g.at((x + dx * 12 / n).clamp(2, g.w - 3), (y + dy * 12 / n).clamp(2, g.h - 3)).unwrap_or(at);
-            let c = g.disc(c, 4).into_iter().find(|c| w.map.get(*c).bld == 0).unwrap_or(c);
+            let c = g.disc(c, 4).into_iter().find(|c| !self.built(*c)).unwrap_or(c);
             if g.dist(c, u.cell) <= 5 {
                 continue;
             }
@@ -607,10 +592,7 @@ impl Mind<'_> {
         let w = self.w;
         // No building stands in the way of the planned walls.
         let home = w.blds.values().find(|b| b.owner == self.p && b.kind == BK::Center).map_or(at, |b| b.cell);
-        let walls: Vec<u32> = match self.kept(mind::RING) {
-            0 => Vec::new(),
-            s => self.ring(home, s).into_iter().flatten().flatten().collect(),
-        };
+        let walls = self.wall_cells(home);
         for d in lo..=hi {
             let mut ring = Vec::new();
             w.grid.ring(at, d, &mut ring);
@@ -622,13 +604,13 @@ impl Mind<'_> {
                 }
                 // A free way of one cell stays open around every building, and sources stay free.
                 let clear = w.grid.disc(c, 2).iter().all(|q| {
-                    let x = w.map.get(*q);
-                    x.bld == 0 && x.forage == 0 && (x.top() == 0 || x.kind(x.top() - 1) < STONE)
+                    let x = self.ground(*q);
+                    !self.known(*q) || !self.built(*q) && x.forage == 0 && (x.top() == 0 || x.kind(x.top() - 1) < STONE)
                 });
                 let lode = w.lodes.iter().any(|l| {
-                    w.grid.dist(l.0, c) < 6 && w.players[self.p as usize].mem.get(l.0).known >> 15 & 1 == 1
+                    w.grid.dist(l.0, c) < 6 && self.known(l.0)
                 });
-                let trees = w.grid.disc(c, 1).iter().filter(|q| w.map.get(**q).tree > 0).count();
+                let trees = w.grid.disc(c, 1).iter().filter(|q| self.ground(**q).tree > 0).count();
                 let line = !walls.is_empty() && w.grid.disc(c, 1).iter().any(|q| walls.contains(q));
                 if clear && trees == 0 && !line && (!lode || k == BK::TimeTower) {
                     self.say(op::PLACE, alloc::vec![k as i32, c as i32, 0, -1, h]);
@@ -639,69 +621,49 @@ impl Mind<'_> {
         false
     }
 
-    /// True if a building can stand on a cell without the loss of trees, berries or a source.
-    fn free(&self, k: BK, c: u32) -> bool {
-        let w = self.w;
-        w.check_place(self.p, k, c, 0, None).is_ok()
-            && w.grid.disc(c, 1).iter().all(|q| {
-                let x = w.map.get(*q);
-                x.tree == 0 && x.forage == 0 && x.kind(x.top() - 1) < STONE
-            })
+    /// The cells of the planned ring of walls around the city center on a cell.
+    fn wall_cells(&self, at: u32) -> Vec<u32> {
+        match self.kept(mind::RING) {
+            s @ 1.. if self.kept(mind::RING_AT) == at as i32 => self.ring(at, s).into_iter().flatten().flatten().collect(),
+            _ => Vec::new(),
+        }
     }
 
-    /// Places a combining center where barracks of all three types have room beside it.
-    fn place_center(&mut self, at: u32) -> bool {
+    /// The nearest cell where a combining center fits with its six barracks (§11.2): first without
+    /// the loss of trees or berries, then over trees.
+    fn center_cell(&self, at: u32) -> Option<u32> {
         let w = self.w;
         let g = w.grid;
         let mut kept = w.reserved(self.p);
-        let ring: BTreeSet<u32> = match self.kept(mind::RING) {
-            0 => BTreeSet::new(),
-            s => self.ring(at, s).into_iter().flatten().flatten().collect(),
+        // No space lies across the ring of walls: nothing else can be built on it.
+        kept.extend(self.wall_cells(at));
+        let clear = |c: u32, trees: bool| {
+            let x = self.ground(c);
+            !self.built(c) && (trees || x.tree == 0) && x.forage == 0 && x.kind(x.top() - 1) < STONE && !kept.contains(&c)
         };
-        kept.extend(&ring);
-        let clear = |c: u32| {
-            let x = w.map.get(c);
-            x.bld == 0 && x.tree == 0 && x.forage == 0 && !x.wet(x.top()) && x.kind(x.top() - 1) < STONE && !kept.contains(&c)
-        };
-        let mut best: Option<(usize, u32)> = None;
-        for c in g.disc(at, AI_CITY).into_iter().skip(37) {
-            if !g.disc(c, 1).iter().all(|q| clear(*q)) || !self.free(BK::Combining, c) {
-                continue;
-            }
-            let t = w.map.get(c).top();
-            let mut n = [0; 3];
-            let plots = super::base::plots(g, c);
-            // No space lies across the ring of walls: nothing else can be built on it.
-            if plots.iter().any(|x| ring.contains(&x.lane) || g.disc(x.cell, 1).iter().any(|q| ring.contains(q))) {
-                continue;
-            }
-            for x in plots {
-                if clear(x.lane) && g.disc(x.cell, 1).iter().all(|q| clear(*q) && w.map.get(*q).top() == t) {
-                    n[x.t] += 1;
+        for trees in [false, true] {
+            for c in g.disc(at, AI_CITY).into_iter().skip(7) {
+                let fits = |c: u32| g.disc(c, 1).iter().all(|q| clear(*q, trees));
+                // The barracks of a center that was destroyed can join the new one.
+                let old = |x: &super::base::Plot| {
+                    w.on(x.cell).is_some_and(|b| b.owner == self.p && b.cell == x.cell && b.kind.barracks() == Some(x.t))
+                };
+                if fits(c)
+                    && super::base::plots(g, c).iter().all(|x| clear(x.lane, trees) && (fits(x.cell) || old(x)))
+                    && w.check_place(self.p, BK::Combining, c, 0, None).is_ok()
+                {
+                    return Some(c);
                 }
             }
-            // One space for each type is enough.
-            let types = n.iter().filter(|n| **n > 0).count();
-            if best.is_none_or(|b| types > b.0) {
-                best = Some((types, c));
-            }
-            if types == 3 {
-                break;
-            }
         }
-        let need = if self.count(BK::Combining) == 0 { 1 } else { 3 };
-        let site = best.filter(|b| b.0 >= need);
-        if let Some((_, c)) = site {
-            self.say(op::PLACE, alloc::vec![BK::Combining as i32, c as i32, 0, -1, 1]);
-        }
-        site.is_some()
+        None
     }
 
     fn produce(&mut self) {
         let (w, p) = (self.w, self.p);
         let me = &w.players[p as usize];
         let workers = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count() as i32;
-        let want = self.workers();
+        let want = AI_WORKERS;
         // Single soldiers outside, who merge in the field.
         let mut ones = [0i32; 3];
         for u in w.units.values().filter(|u| u.owner == p && u.kind == UK::Soldier && u.soldiers() == 1) {
@@ -712,13 +674,17 @@ impl Mind<'_> {
         let most = |t: usize| if mix[t] == 0 { 1 } else { AI_HELD };
         let first = AI_FIRST;
         let foes = self.seen_foes(AI_RECALL);
+        // Without a first army the soldiers get the food before the last workers.
+        let held = w.blds.values().filter(|b| b.owner == p).map(|b| b.held.iter().sum::<i32>()).sum::<i32>();
+        let men: i32 = w.units.values().filter(|u| u.owner == p && u.kind == UK::Soldier).map(|u| u.soldiers()).sum();
+        let few = self.barracks() > 0 && men + held < AI_FIRST_ARMY;
         // Research that waits for food comes before soldiers, unless enemies are near.
         let next = me.research_queue.first().map_or(0, |t| TECHS[*t as usize].1[FOOD]);
         let calm = self.kept(mind::SAFE) + 20 * TPS >= w.tick as i32;
-        let save = if calm && next > 0 { next + SOLDIER_FOOD } else { 0 };
+        let save = if calm && next > 0 && !(few && workers >= AI_FEW) { next + SOLDIER_FOOD } else { 0 };
         for b in w.blds.values().filter(|b| b.owner == p && b.works()) {
             match b.kind {
-                BK::Center if b.queue.is_empty() && workers < want && me.pop < me.cap => {
+                BK::Center if b.queue.is_empty() && workers < want && me.pop < me.cap && (workers < AI_FEW || !few || me.stock[FOOD] >= 150) => {
                     self.out.push(cmd(op::PRODUCE, alloc::vec![b.id as i32, 0, 0, 0, 0, 1]));
                 }
                 BK::MeleeB | BK::MagicB | BK::RangedB => {
@@ -748,7 +714,7 @@ impl Mind<'_> {
                         self.answer(h, 6, &foes, false)
                     } else if sets >= 2 {
                         Some([2, 2, 2])
-                    } else if sets >= 1 && (me.ai < 3 || self.minute < AI_SMALL) {
+                    } else if sets >= 1 && self.minute < AI_SMALL {
                         Some([1, 1, 1])
                     } else if sum >= 4 && self.minute < AI_SMALL {
                         // One type is missing: use what is there.
@@ -766,8 +732,7 @@ impl Mind<'_> {
         }
     }
 
-    fn research(&mut self) {
-        // Barracks first, or towers and stores first.
+    fn research(&mut self, at: u32) {
         const PLAN: &[Tech] = &[
             Tech::Combining,
             Tech::Tower,
@@ -792,22 +757,23 @@ impl Mind<'_> {
             Tech::Hospital,
             Tech::Launchpad,
         ];
-        let me = &self.w.players[self.p as usize];
+        let w = self.w;
+        let me = &w.players[self.p as usize];
         if !me.research_queue.is_empty() {
             return;
         }
-        // Walls come before the market in the plan that begins with them.
-        let first: &[Tech] =
-            if self.plan.walls <= 10 && self.has(Tech::Ranged) { &[Tech::Wall, Tech::Gate] } else { &[] };
-        // The launchpad comes earlier in the plan that needs it, and not at all in some.
-        let soon = self.plan.air <= 15 && self.has(Tech::Mine) && self.has(Tech::Tower);
-        let air: &[Tech] = if soon { &[Tech::Launchpad] } else { &[] };
-        let next = first.iter().chain(air).chain(PLAN).find(|t| {
-            (**t != Tech::Intensive || me.ai >= 3)
-                && (**t != Tech::Launchpad || self.plan.air < NO)
-                && !self.has(**t)
-                && !me.research.iter().any(|r| r.0 == **t as u8)
-        });
+        // Three barracks train more soldiers than a center forges, so a second center is worth more
+        // than three more barracks at the first one. Without room for it the city takes those.
+        let centers = self.count(BK::Combining);
+        let tight = self.minute >= 15
+            && centers < AI_GROUPS
+            && self.done(BK::Combining).is_some()
+            && self.barracks() >= 3 * centers as i32
+            && w.can_pay(self.p, &BK::Combining.data().0)
+            && !self.has(Tech::Tubes)
+            && self.center_cell(at).is_none();
+        let more: &[Tech] = if tight { &[Tech::Tubes] } else { &[] };
+        let next = more.iter().chain(PLAN).find(|t| !self.has(**t) && !me.research.iter().any(|r| r.0 == **t as u8));
         if let Some(t) = next {
             self.say(op::RESEARCH, alloc::vec![*t as i32]);
         }
@@ -829,7 +795,7 @@ impl Mind<'_> {
         let gather = hands as i32 * 4 / 5;
         let farms_short = self.has(Tech::Standard) && self.shares(gather)[FOOD] > places - 1;
         // Double yield outweighs the faster wear of the land for the first 69 minutes.
-        let method = if me.ai >= 3 && self.has(Tech::Intensive) { Method::Intensive } else { Method::Standard };
+        let method = if self.has(Tech::Intensive) { Method::Intensive } else { Method::Standard };
         let farms = w
             .blds
             .values()
@@ -844,7 +810,8 @@ impl Mind<'_> {
         // A rich city builds more at a time.
         let rich = (0..4).all(|i| me.stock[i] >= if i == 0 { 300 } else { 500 });
         let open = w.blds.values().filter(|b| b.owner == p && b.pending() && b.kind != BK::Wall).count();
-        if open >= if rich { 1 + me.ai as usize } else { 2 } {
+        let fair = me.stock[TIMBER] >= 200 && me.stock[ROCK] >= 150;
+        if open >= if rich { 4 } else if fair { 3 } else { 2 } {
             return;
         }
         let one = |k: BK| (k, 1usize);
@@ -855,8 +822,8 @@ impl Mind<'_> {
         }
         // Housing: a tower whenever the population comes near the cap.
         // Low towers house people at less cost, and are up sooner.
-        let tower_h = if me.cap < 45 { 3 } else { 4 + i32::from(me.ai) };
-        let most = (60 + 40 * i32::from(me.ai)).min(AI_PEOPLE / w.players.len() as i32);
+        let tower_h = if me.cap < 45 { 3 } else { 7 };
+        let most = AI_PEOPLE;
         let spare = 4 + self.barracks() + if rich { 10 } else { 0 };
         if self.has(Tech::Tower) && me.pop + spare >= me.cap && me.cap < most {
             let c = tower_cost(tower_h);
@@ -865,7 +832,8 @@ impl Mind<'_> {
                 return;
             }
         }
-        if me.stock[CRYSTALS] >= TIME_TOWER_CRYSTALS && self.has(Tech::TimeTower) && self.count(BK::TimeTower) == 0 {
+        // The first three barracks need the same goods, and they come first.
+        if self.barracks() >= 3 && me.stock[CRYSTALS] >= TIME_TOWER_CRYSTALS && self.has(Tech::TimeTower) && self.count(BK::TimeTower) == 0 {
             // Without room for it the rest of the plan goes on.
             if !self.afford(&BK::TimeTower.data().0, 0) || self.place(BK::TimeTower, at, 4, 26, 1) {
                 return;
@@ -894,8 +862,16 @@ impl Mind<'_> {
             }
             return;
         }
-        if farms_short && self.count(BK::Granary) > 0 && self.count(BK::Combining) > 0 {
+        // Granaries and barracks both take timber: after two granaries the first three barracks come
+        // before more fields.
+        let enough = self.barracks() < 3 && self.count(BK::Granary) > 1;
+        if farms_short && !enough && self.count(BK::Granary) > 0 && self.count(BK::Combining) > 0 {
             plan.insert(0, (BK::Granary, self.count(BK::Granary) + 1));
+        }
+        // A second city center trains workers beside the first one, and the city outlives the loss of
+        // one. Without a granary the city needs food first.
+        if self.minute >= AI_CENTER_AT && hands >= 16 && (self.barracks() >= 1 || !self.has(Tech::Melee)) && self.done(BK::Granary).is_some() {
+            plan.insert(0, (BK::Center, 2));
         }
         // A type that is not researched yet is passed over: the next centers with their spaces come
         // early, and that order won more matches than one group after the other.
@@ -908,13 +884,12 @@ impl Mind<'_> {
             }
             if self.afford(&k.data().0, 0) {
                 let near = if k == BK::Combining {
-                    if self.place_center(at) {
+                    if let Some(c) = self.center_cell(at) {
+                        self.say(op::PLACE, alloc::vec![BK::Combining as i32, c as i32, 0, -1, 1]);
                         return;
                     }
-                    if self.count(k) > 0 {
-                        continue;
-                    }
-                    at
+                    // There is no room for it: the next item of the plan has its turn.
+                    continue;
                 } else if let Some(t) = k.barracks() {
                     // On the space of the center that the fewest barracks of the type feed.
                     let own = |b: &&Building| b.owner == p;
@@ -951,15 +926,18 @@ impl Mind<'_> {
     /// Builds a time tower on the ruins of an enemy's time tower (§5.8).
     fn claim_ruins(&mut self) {
         let (w, p) = (self.w, self.p);
-        for r in w.ruins.values() {
-            let foe = r.time_tower.is_some_and(|q| q != p);
-            let c = r.cells[0];
-            let seen = w.players[p as usize].vis[c as usize] != 0;
-            if !foe || !seen {
+        let me = &w.players[p as usize];
+        for ((k, _), (c, v)) in &me.left {
+            // Its goods, its former owner or −1, and its cells: as the player last saw the ruins.
+            if *k != super::view::item::RUIN || v[CRYSTALS] <= TIME_TOWER_CRYSTALS || v[5] < 0 || w.friends(v[5] as u8, p) {
                 continue;
             }
-            if w.check_place(p, BK::TimeTower, c, 0, None).is_ok() && self.afford(&BK::TimeTower.data().0, 0) {
-                self.out.push(cmd(op::PLACE, alloc::vec![BK::TimeTower as i32, c as i32, 0, -1, 1]));
+            // Out of sight the ruins may be gone.
+            if me.vis[*c as usize] == 0 {
+                continue;
+            }
+            if w.check_place(p, BK::TimeTower, *c, 0, None).is_ok() && self.afford(&BK::TimeTower.data().0, 0) {
+                self.out.push(cmd(op::PLACE, alloc::vec![BK::TimeTower as i32, *c as i32, 0, -1, 1]));
                 return;
             }
         }

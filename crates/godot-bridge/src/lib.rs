@@ -8,8 +8,8 @@ mod view;
 
 use godot::classes::mesh::ArrayType;
 use godot::prelude::*;
-use server::sim::game::view::Reader;
-use server::sim::game::world::{KINDS, TECHS, Tech, tech_of, tower_cost, wall_cost};
+use server::sim::game::view::{Reader, item};
+use server::sim::game::world::{CRYSTALS, KINDS, TECHS, Tech, tech_of, tower_cost, wall_cost};
 use server::sim::game::{base, grid, tune};
 use server::store::Store;
 use server::{Host, Link, Options, ask, lan, tell, wire};
@@ -71,7 +71,7 @@ fn cut(style: i32, mask: i32) -> Cut {
 
 #[godot_api]
 impl Bridge {
-    /// Starts a match on this computer and joins it. `seats` holds the strength of the computer
+    /// Starts a match on this computer and joins it. `seats` holds 1 for each seat of the computer
     /// player (0 for a person) and the team of each seat; `port` is 0 without network players.
     #[func]
     fn host(&mut self, name: GString, number: i32, size: i32, speed: i32, seats: PackedInt32Array, port: i32) -> bool {
@@ -236,7 +236,7 @@ impl Bridge {
     }
 
     // Before the match starts: a text for everybody, the mark that the player is ready, another
-    // seat, strength of the computer player and team of a seat, and sending a player away.
+    // seat, 1 for the computer player and team of a seat, and sending a player away.
 
     #[func]
     fn talk(&self, text: GString) {
@@ -698,30 +698,54 @@ impl Bridge {
         v.unwrap_or_default().iter().map(|c| *c as i32).collect()
     }
 
-    /// The free spaces for barracks around a combining center on a cell: for each its type, the cell
-    /// of the tube, and the middle of the barracks.
+    /// The spaces for barracks around a combining center on a cell, except those that have a
+    /// structure. For each: its type, the cell of the tube, the middle of the barracks, 1 if it opens
+    /// only with the research of three more barracks, and 1 if a barracks fits there as far as the
+    /// player knows. A center in dug space has none.
     #[func]
     fn spaces(&self, c: i32) -> PackedInt32Array {
         let k = &self.known;
         if !self.on_map(c) {
             return PackedInt32Array::new();
         }
-        let base = k.built.get(&(c as u32)).map_or(k.cells[c as usize].top(), |b| b.1);
+        let stands = k.built.get(&(c as u32));
+        let base = stands.map_or(k.cells[c as usize].top(), |b| b.1);
         let top = |c: u32| k.cells[c as usize].top();
+        if stands.is_some() && base < top(c as u32) {
+            return PackedInt32Array::new();
+        }
+        let item = |kind: u8, id: u32| k.items.get(&(kind, id));
+        // The player or an ally: the fifth number of a player is the level of the alliance.
+        let friend = |p: i32| p == k.player || item(item::PLAYER, p as u32).is_some_and(|v| v.get(4) == Some(&2));
         let free = |c: u32| {
             let x = &k.cells[c as usize];
-            !k.built.contains_key(&c) && x.water >> x.top().min(14) & 1 == 0
+            let zone = i32::from(k.zone[c as usize]);
+            x.seen() && !k.built.contains_key(&c) && x.water >> x.top().min(14) & 1 == 0 && (zone == 255 || friend(zone))
+        };
+        // The fields of other players, and ruins with crystals.
+        let field = |c: u32| item(item::BUILDING, k.cells[c as usize].farm).is_some_and(|v| v[1] != k.player && v[1] != 255);
+        let ruins = k.items.range((item::RUIN, 0)..=(item::RUIN, u32::MAX)).map(|x| x.1);
+        let ruin = |c: u32| ruins.clone().any(|v| v[CRYSTALS] > 0 && v[5] >= 0 && v[6..].contains(&(c as i32)));
+        // The barracks of a center that was destroyed join a new one.
+        let old = |x: &base::Plot| {
+            k.built.get(&x.cell).and_then(|b| item(item::BUILDING, b.0)).is_some_and(|v| {
+                let kind = KINDS.get(v[0] as usize).and_then(|k| k.barracks());
+                kind == Some(x.t) && v[1] == k.player && v[2] == x.cell as i32 && v[16] == 0
+            })
         };
         let mut out = PackedInt32Array::new();
         for x in base::plots(k.grid, c as u32) {
+            // The space of a barracks that stands is no longer shown.
+            if stands.is_some() && k.built.contains_key(&x.cell) {
+                continue;
+            }
             let t = top(x.cell);
-            if (t - base).abs() <= 1
+            let ground = |c: &u32| free(*c) && !field(*c) && !ruin(*c) && !k.grid.is_edge(*c) && top(*c) == t;
+            let fits = (t - base).abs() <= 1
                 && free(x.lane)
                 && top(x.lane) <= t.max(base)
-                && k.grid.disc(x.cell, 1).iter().all(|c| free(*c) && top(*c) == t)
-            {
-                out.extend([x.t as i32, x.lane as i32, x.cell as i32]);
-            }
+                && (old(&x) || k.grid.disc(x.cell, 1).iter().all(ground));
+            out.extend([x.t as i32, x.lane as i32, x.cell as i32, i32::from(x.second), i32::from(fits)]);
         }
         out
     }

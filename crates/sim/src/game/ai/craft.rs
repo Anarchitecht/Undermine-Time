@@ -18,8 +18,8 @@ impl Mind<'_> {
         let me = &w.players[p as usize];
         let mine: Vec<&Unit> = w.units.values().filter(|u| u.owner == p && u.kind == UK::Spy).collect();
         let armed = mine.iter().filter(|u| u.boom >= SPY_BLOCK).count();
-        if armed + 1 < me.ai as usize
-            && mine.len() < me.ai as usize + 1
+        if armed < 2
+            && mine.len() < SPY_MAX as usize
             && me.pop < me.cap
             && let Some(b) = w.blds.values().find(|b| b.owner == p && b.uni && b.works() && b.up == 0)
             && !b.queue.iter().any(|q| matches!(q, Prod::Spy(_)))
@@ -38,12 +38,10 @@ impl Mind<'_> {
                 }
                 continue;
             }
-            // Strength 2 attacks towers and production; strength 3 also what decides the match.
             let goal = me
                 .seen
                 .values()
-                .filter(|b| w.enemies(p, b.owner) && b.done && !matches!(b.kind, BK::Wall | BK::Gate))
-                .filter(|b| me.ai >= 3 || !matches!(b.kind, BK::Center | BK::TimeTower))
+                .filter(|b| self.foe(b.owner) && b.done && !matches!(b.kind, BK::Wall | BK::Gate))
                 .filter(|b| !w.charges.values().any(|c| c.owner == p && w.grid.dist(c.cell, b.cell) <= 1))
                 .min_by_key(|b| {
                     let first = match b.kind {
@@ -77,8 +75,8 @@ impl Mind<'_> {
     /// middle of each side (§5.2 to §5.5, §5.8). One side is laid at a time.
     pub(super) fn walls(&mut self, at: u32) {
         let (w, p) = (self.w, self.p);
-        let me = &w.players[p as usize];
-        let shape = self.kept(mind::RING);
+        // The shape was tested around one city center: another one gets its own.
+        let shape = if self.kept(mind::RING_AT) == at as i32 { self.kept(mind::RING) } else { 0 };
         if self.done(BK::Center).is_none() || !(w.tick / 20).is_multiple_of(5) {
             return;
         }
@@ -87,13 +85,14 @@ impl Mind<'_> {
             if self.minute >= 3 && self.since(mind::LOOK, 60) {
                 let s = self.shape(at);
                 self.keep(mind::RING, s);
+                self.keep(mind::RING_AT, at as i32);
                 self.keep(mind::LOOK, w.tick as i32);
             }
             return;
         }
         let people = w.units.values().filter(|u| u.owner == p && u.kind == UK::Worker).count();
         let armed = [BK::MeleeB, BK::MagicB, BK::RangedB].iter().all(|k| self.count(*k) > 0);
-        if self.minute < self.plan.walls
+        if self.minute < AI_WALLS_AT
             || people < 20
             || !armed
             || !(self.has(Tech::Wall) && self.has(Tech::Gate))
@@ -106,7 +105,7 @@ impl Mind<'_> {
         let h = AI_WALL_H + i32::from(self.minute >= 25);
         let th = AI_CORNER_H;
         let Some(mut sides) = self.ring(at, shape) else { return };
-        let seen = |c: u32| me.mem.get(c).known >> 15 & 1 == 1;
+        let seen = |c: u32| self.known(c);
         if sides.iter().flatten().any(|c| !seen(*c)) {
             // A worker walks around the ring once, so that every cell is seen.
             let one = w.units.values().find(|u| {
@@ -132,7 +131,7 @@ impl Mind<'_> {
             for part in [&s[..=mid], &s[mid..]] {
                 let gap = part
                     .iter()
-                    .filter(|c| w.map.get(**c).bld == 0 && w.check_place(p, BK::Wall, **c, 0, None).is_ok())
+                    .filter(|c| !self.built(**c) && w.check_place(p, BK::Wall, **c, 0, None).is_ok())
                     .count() as i32;
                 if gap == 0 {
                     continue;
@@ -143,7 +142,7 @@ impl Mind<'_> {
                 // Every cell is a point: a line between the ends alone can take other cells.
                 for &c in part {
                     let kind = if c == s[mid] { 2 } else { i32::from(c == part[0] || c == part[part.len() - 1]) };
-                    if kind > 0 && w.map.get(c).bld == 0 {
+                    if kind > 0 && !self.built(c) {
                         let x = tower_cost(if kind == 2 { h } else { th });
                         (0..4).for_each(|i| cost[i] += x[i]);
                     }
@@ -223,20 +222,19 @@ impl Mind<'_> {
     /// How much stands against a wall on a cell: ground that takes none, or a source beside it.
     fn obstacle(&self, c: u32) -> i32 {
         let (w, p) = (self.w, self.p);
-        let me = &w.players[p as usize];
-        if me.mem.get(c).known >> 15 & 1 == 0 {
+        if !self.known(c) {
             return 1;
         }
-        let x = w.map.get(c);
-        let lode = w.lodes.iter().any(|l| w.grid.dist(l.0, c) <= 3 && me.mem.get(l.0).known >> 15 & 1 == 1);
-        let own = x.bld != 0 && w.blds.get(&x.bld).is_some_and(|b| b.owner == p && b.kind.is_fort());
+        let x = self.ground(c);
+        let lode = w.lodes.iter().any(|l| w.grid.dist(l.0, c) <= 3 && self.known(l.0));
+        let own = w.on(c).is_some_and(|b| b.owner == p && b.kind.is_fort());
         // The ground takes a tower: no water, and no step of more than 2 levels.
         let t = x.top();
-        let ground = !x.wet(t) && w.grid.nbs(c).all(|q| (w.map.get(q).top() - t).abs() <= 2);
-        let z = w.zone[c as usize];
-        let shut = !own && (x.bld != 0 || !ground || z != NOBODY && z != p);
+        let ground = !x.wet(t) && w.grid.nbs(c).all(|q| !self.known(q) || (self.ground(q).top() - t).abs() <= 2);
+        let z = w.shown_zone(p, c);
+        let shut = !own && (self.built(c) || !ground || z != NOBODY && z != p);
         let shut = if shut { BREAK } else { 0 };
-        shut + 3 * i32::from(lode) + i32::from(x.farm != 0)
+        shut + 3 * i32::from(lode) + i32::from(w.map.get(c).farm != 0 && z == p)
     }
 
     /// Digs under the walls of an enemy and sends a group through (§5.3, §17.3). The tunnel is
@@ -245,7 +243,7 @@ impl Mind<'_> {
         let (w, p) = (self.w, self.p);
         let now = w.tick as i32;
         let start = self.kept(mind::TUNNEL);
-        if start < 0 || self.minute < self.plan.tunnel {
+        if start < 0 || self.minute < AI_TUNNEL_AT {
             return;
         }
         if start > 0 {
@@ -305,7 +303,7 @@ impl Mind<'_> {
         let walls: Vec<u32> = me
             .seen
             .values()
-            .filter(|b| b.done && w.enemies(p, b.owner) && matches!(b.kind, BK::Wall | BK::Gate))
+            .filter(|b| b.done && self.foe(b.owner) && matches!(b.kind, BK::Wall | BK::Gate))
             .map(|b| b.cell)
             .collect();
         if walls.len() < 12 {
@@ -314,11 +312,10 @@ impl Mind<'_> {
         let mut goals: Vec<(i32, u32)> = me
             .seen
             .values()
-            .filter(|b| w.enemies(p, b.owner) && !b.kind.is_fort())
+            .filter(|b| self.foe(b.owner) && !b.kind.is_fort())
             .map(|b| (w.grid.dist(b.cell, at), b.cell))
             .collect();
         goals.sort_unstable();
-        let known = |c: u32| me.mem.get(c).known >> 15 & 1 == 1;
         let way = goals.iter().take(16).find_map(|g| {
             let line = w.grid.line(g.1, at);
             let i = line.iter().position(|c| walls.contains(c))?;
@@ -327,18 +324,18 @@ impl Mind<'_> {
                 return None;
             }
             let way: Vec<u32> = line[i - 5..=i + 7].iter().rev().copied().collect();
-            let top = w.map.get(way[0]).top();
+            let top = self.ground(way[0]).top();
             let fits = top >= 6
                 && way.iter().enumerate().all(|(k, c)| {
-                    let x = w.map.get(*c);
+                    let x = self.ground(*c);
                     let slope = k < 5 || k + 5 >= way.len();
-                    known(*c) && x.top() == top && !x.wet(top) && (!slope || x.bld == 0)
+                    self.known(*c) && x.top() == top && !x.wet(top) && (!slope || !self.built(*c))
                 });
             fits.then_some(way)
         });
         let Some(way) = way else { return };
         let n = way.len();
-        let top = w.map.get(way[0]).top();
+        let top = self.ground(way[0]).top();
         let mut a = alloc::vec![0, 1, -1, 0];
         for (k, c) in way.iter().enumerate() {
             // An open ramp of 3 steps, then the tunnel one level lower at each of 2 more cells.
@@ -366,7 +363,7 @@ impl Mind<'_> {
         for u in w.units.values().filter(|u| u.owner == p && u.fly.is_some()) {
             self.glide(u);
         }
-        if self.minute < self.plan.air || !self.has(Tech::Launchpad) {
+        if self.minute < AI_AIR_AT || !self.has(Tech::Launchpad) {
             return;
         }
         let Some(b) = w.blds.values().find(|b| b.owner == p && b.pad && b.works()) else {
@@ -388,7 +385,7 @@ impl Mind<'_> {
             return;
         }
         let k = 3;
-        let want = if self.ai >= 3 { 3 } else { 2 };
+        let want = 3;
         if b.glider == 0 && b.gliders.len() < want && self.afford(&[GLIDER_COST * k, GLIDER_COST * k, 0, GLIDER_COST * k], 80)
         {
             self.say(op::GLIDER, alloc::vec![b.id as i32, k]);
@@ -402,7 +399,7 @@ impl Mind<'_> {
             }
         } else if (b.gliders.len() >= want || flying)
             && !b.gliders.is_empty()
-            && !w.units.values().any(|u| matches!(u.order, Order::Enter(x, _) if x == b.id))
+            && !w.units.values().any(|u| u.owner == p && matches!(u.order, Order::Enter(x, _) if x == b.id))
         {
             let next = w
                 .units
@@ -424,13 +421,13 @@ impl Mind<'_> {
         let hot = |c: u32| {
             me.seen
                 .values()
-                .filter(|b| b.kind == BK::Tower && b.garrison != [0; 3] && w.enemies(p, b.owner))
+                .filter(|b| b.kind == BK::Tower && b.garrison != [0; 3] && self.foe(b.owner))
                 .filter(|b| w.grid.dist(b.cell, c) <= b.h + 6)
                 .count() as i32
         };
         me.seen
             .values()
-            .filter(|b| w.enemies(p, b.owner) && b.done && !b.kind.is_fort())
+            .filter(|b| self.foe(b.owner) && b.done && !b.kind.is_fort())
             .min_by_key(|b| {
                 let soft = !matches!(b.kind, BK::Granary | BK::Mill | BK::Mine | BK::Quarry | BK::Market);
                 (hot(b.cell) * 20 + i32::from(soft) * 15 + w.grid.dist(b.cell, from) / 4, b.cell)
@@ -457,7 +454,7 @@ impl Mind<'_> {
             self.say(op::LAND, alloc::vec![u.id as i32]);
             return;
         };
-        let free = w.map.get(u.cell).bld == 0;
+        let free = !self.built(u.cell);
         if w.grid.dist(u.cell, goal) <= 5 && free {
             self.say(op::LAND, alloc::vec![u.id as i32]);
             return;
@@ -471,9 +468,7 @@ impl Mind<'_> {
     /// Sends one unit around the map to look for enemies, and again every few minutes.
     pub(super) fn scout(&mut self, at: u32) {
         let (w, p) = (self.w, self.p);
-        let first = if self.ai >= 3 { 4 } else { 6 };
-        let again = if self.ai >= 3 { 240 } else { 420 };
-        if self.minute < first || !self.since(mind::SCOUT, again) {
+        if self.minute < 4 || !self.since(mind::SCOUT, 240) {
             return;
         }
         // A single soldier goes, or in the first minutes a worker.
@@ -499,7 +494,7 @@ impl Mind<'_> {
         let mut way: Vec<u32> = me
             .seen
             .values()
-            .filter(|b| w.enemies(p, b.owner) && b.kind == BK::Center)
+            .filter(|b| self.foe(b.owner) && b.kind == BK::Center)
             .map(|b| b.cell)
             .take(4)
             .collect();

@@ -9,7 +9,7 @@
 | `again` | Two matches one after the other (uses the match of `bench`): nothing of the first stays, the menu and the way out work while a saved match is computed, the view stays during a rewind |
 | `watch` | A match in which the computer also plays the seat of the person |
 | `look` | One picture of a grown city |
-| `spaces` | The tubes of a grown city cross free cells, and no structure reaches over its cells; pictures of the spaces around a combining center. `fit` checks the structures alone; with `TURNS=1` it prints the size at which each fits, for the table `LOT` in `godot/scripts/art.gd` |
+| `spaces` | The tubes of a grown city cross free cells, and no structure reaches over its cells; every combining center has six spaces, three of them open before the research; pictures of the spaces around a combining center. `fit` checks the structures alone; with `TURNS=1` it prints the size at which each fits, for the table `LOT` in `godot/scripts/art.gd` |
 | `guide` | The arrival by glider with keys and a right click, the landing, and the steps shown to a new player |
 | `nature` | Every known tree and bush is drawn; pictures of a forest near and far, and of water |
 | `effects` | An explosion and its pieces, water, the three levels of graphics (uses the match of `bench`) |
@@ -27,7 +27,7 @@
 
 The environment variables `SIZE` (for example `1280x720`) and `TEXT` (for example `1.3`, the size of the text) change the window of every run.
 
-In `play` and `spy` the computer builds the city first, against a medium opponent, and the check goes on as soon as the city has what it needs.
+In `play` and `spy` the computer builds the city first, and the check goes on as soon as the city has what it needs.
 
 A machine without a screen runs them under `xvfb-run` with `--rendering-driver opengl3 --audio-driver Dummy`.
 

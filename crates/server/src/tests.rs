@@ -56,8 +56,8 @@ fn seat(l: &Link) -> i32 {
     Reader { b: &m, i: 1 }.int()
 }
 
-/// The seats of the next lobby message that `ok` accepts: own seat, and for each seat strength,
-/// team, taken, ready, name.
+/// The seats of the next lobby message that `ok` accepts: own seat, and for each seat 0 (person) or
+/// 1 (computer), team, taken, ready, name.
 type Seats = (i32, Vec<([i32; 4], String)>);
 fn lobby(l: &Link, ok: impl Fn(&Seats) -> bool) -> Seats {
     for _ in 0..200 {
@@ -126,7 +126,7 @@ fn a_connection_that_fails_says_why() {
 /// other seats and sends players away.
 #[test]
 fn the_lobby_is_kept_in_step() {
-    let h = open(24_919, &[(0, 0), (0, 0), (0, 0), (2, 0)]);
+    let h = open(24_919, &[(0, 0), (0, 0), (0, 0), (1, 0)]);
     let a = h.join();
     a.send(hello("Ana"));
     let b = connect("127.0.0.1:24919");
@@ -148,7 +148,7 @@ fn the_lobby_is_kept_in_step() {
     b.send(msg(ask::KICK, &[0]));
     a.send(msg(ask::SET, &[3, 3, 2]));
     a.send(msg(ask::SET, &[99, 3, 2]));
-    lobby(&b, |s| s.0 == 2 && s.1[3].0 == [3, 2, 0, 0]);
+    lobby(&b, |s| s.0 == 2 && s.1[3].0 == [1, 2, 0, 0]);
     let mut o = Out::new(ask::TALK);
     o.text(" hi\n there ");
     b.send(o.0);

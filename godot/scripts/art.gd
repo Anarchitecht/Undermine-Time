@@ -1079,7 +1079,7 @@ static func _crate(k: Kit, p: Vector3, s := 0.26, turn := 0.0) -> void:
 # Turn in degrees and size of each kind of structure: with them no wall, step or tool reaches over
 # the border of its cells, where a unit, a tree or another structure can stand (`--test spaces`).
 const LOT := {
-	0: [30.0, 0.98], 4: [15.0, 1.0], 5: [15.0, 0.92], 6: [30.0, 0.99], 7: [0.0, 0.79], 9: [30.0, 0.92], 10: [45.0, 0.89],
+	0: [30.0, 0.98], 4: [15.0, 1.0], 5: [15.0, 0.92], 6: [30.0, 0.99], 7: [30.0, 0.99], 9: [30.0, 0.92], 10: [45.0, 0.89],
 	11: [45.0, 0.91], 12: [30.0, 0.86], 13: [30.0, 1.0], 14: [15.0, 0.90], 15: [30.0, 0.87], 17: [30.0, 1.0],
 }
 
@@ -1277,12 +1277,12 @@ static func _combining(k: Kit, y: float, c: Color, uni: bool) -> void:
 	var black := Color(0.13, 0.13, 0.16)
 	var edge := Color(0.24, 0.24, 0.30)
 	k.stuff = PLAIN
-	k.post(Vector3(0, -0.2, 0), 1.46, 1.40, 0.32, edge.darkened(0.2), 6)
+	k.post(Vector3(0, -0.2, 0), 1.36, 1.33, 0.32, edge.darkened(0.2), 6)
 	k.stuff = STONEWORK
-	k.post(Vector3(0, 0.12, 0), 1.32, 1.27, y - 0.26, black, 6, 0.0, false)
+	k.post(Vector3(0, 0.12, 0), 1.27, 1.22, y - 0.26, black, 6, 0.0, false)
 	k.stuff = PLAIN
-	k.post(Vector3(0, y - 0.16, 0), 1.33, 1.40, 0.08, edge, 6)
-	k.post(Vector3(0, y - 0.08, 0), 1.40, 1.30, 0.08, black.lightened(0.05), 6)
+	k.post(Vector3(0, y - 0.16, 0), 1.29, 1.35, 0.08, edge, 6)
+	k.post(Vector3(0, y - 0.08, 0), 1.35, 1.27, 0.08, black.lightened(0.05), 6)
 	for i in 6:
 		var a := TAU * i / 6.0
 		var p := Vector3(sin(a), 0, cos(a)) * 1.30
@@ -1290,15 +1290,16 @@ static func _combining(k: Kit, y: float, c: Color, uni: bool) -> void:
 		k.post(p + Vector3(0, y - 0.10, 0), 0.11, 0.0, 0.18, METAL.darkened(0.3), 6, a)
 		# A round socket with a light in the colour of a type.
 		var f := a + PI / 6.0
-		var col: Color = [YELLOW, MAGENTA, CYAN][i % 3]
+		var col: Color = [YELLOW, CYAN, MAGENTA][i % 3]
 		col.a = 0.5
 		var out := Vector3(sin(f), 0, cos(f))
-		# A dock on each side holds it: here the tube of a barracks ends.
+		# A dock on each side holds it: here the tube of a barracks ends. It lies nearly in the wall,
+		# because the way of the tube begins right behind it.
 		k.stuff = STONEWORK
-		k.box(out * 1.32 + Vector3(0, y * 0.33, 0), Vector3(0.78, y * 0.72, 0.56), black.lightened(0.05), f, 0.0, false)
+		k.box(out * 1.00 + Vector3(0, y * 0.33, 0), Vector3(0.78, y * 0.72, 0.32), black.lightened(0.05), f, 0.0, false)
 		k.stuff = PLAIN
-		k.box(out * 1.32 + Vector3(0, y * 0.71, 0), Vector3(0.84, 0.07, 0.62), Color(col.r, col.g, col.b).darkened(0.15), f, 0.0, true)
-		var t := _face(Vector3(0, y * 0.44, 0), f, 1.60)
+		k.box(out * 1.00 + Vector3(0, y * 0.71, 0), Vector3(0.84, 0.07, 0.36), Color(col.r, col.g, col.b).darkened(0.15), f, 0.0, true)
+		var t := _face(Vector3(0, y * 0.44, 0), f, 1.09)
 		k.rod(t.origin, t.origin + out * 0.10, 0.27, METAL.darkened(0.35), 10, 0.24)
 		k.rod(t.origin + out * 0.10, t.origin + out * 0.112, 0.17, col, 10)
 	if not uni:

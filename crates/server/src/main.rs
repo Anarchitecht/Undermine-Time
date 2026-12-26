@@ -1,6 +1,6 @@
 //! The headless server program, built from the library `server` (N-SERVER.001).
 //! `server <port> <map number> <map size> <speed in tenths> <seat> <seat> …`, where a seat is 0
-//! for a person, 2 for a medium and 3 for a hard computer player. The match starts when every
+//! for a person and 1 for the computer. The match starts when every
 //! seat for a person is taken.
 use server::sim::game::view::Reader;
 use server::store::Store;

@@ -23,7 +23,7 @@ fn has(w: &World, p: u8, k: BK) -> bool {
 #[test]
 fn a_computer_player_knows_only_what_its_player_sees() {
     for number in 1..5 {
-        let mut m = start(number, &[3, 2]);
+        let mut m = start(number, &[1, 1]);
         for _ in 0..13 {
             run(&mut m, 120);
             if m.world.over {
@@ -38,7 +38,26 @@ fn a_computer_player_knows_only_what_its_player_sees() {
                 w.blds.retain(|_, b| !hidden(b));
                 let foe = &mut w.players[1 - p as usize];
                 (foe.stock, foe.tech, foe.pop) = ([0; 5], 0, 0);
-                assert_eq!(ai::think(&m.world, p), ai::think(&w, p), "map {number}, player {p}");
+                foe.research_queue.clear();
+                (foe.seen, foe.intel) = Default::default();
+                // What lies in the ground where nobody of the player has looked, sources that it has not
+                // seen, and the orders of others.
+                let mem = &m.world.players[p as usize].mem;
+                w.lodes.retain(|l| mem.get(l.0).known >> 15 & 1 == 1);
+                for c in 0..w.grid.len() as u32 {
+                    let known = mem.get(c).known;
+                    for l in 0..w.map.get(c).top() - 1 {
+                        if known >> l & 1 == 0 && w.map.get(c).solid(l) {
+                            w.map.at(c).mat[l as usize] = SOIL;
+                        }
+                    }
+                }
+                w.units.values_mut().filter(|u| u.owner != p).for_each(|u| {
+                    u.order = Order::None;
+                    u.queue.clear();
+                });
+                w.ruins.retain(|_, r| vis[r.cells[0] as usize] != 0);
+                assert_eq!(ai::think(&m.world, p, 600), ai::think(&w, p, 600), "map {number}, player {p}");
             }
         }
     }
@@ -48,7 +67,7 @@ fn a_computer_player_knows_only_what_its_player_sees() {
 /// and keeps its army at home after it.
 #[test]
 fn a_lost_city_is_rewound() {
-    let mut m = start(1, &[3, 3]);
+    let mut m = start(1, &[1, 1]);
     while !has(&m.world, 0, BK::TimeTower) && m.world.tick < 30 * 60 * TPS as u32 {
         run(&mut m, 5);
     }
@@ -82,7 +101,7 @@ fn a_lost_city_is_rewound() {
 /// §8.8: a computer player accepts a good trade and refuses a bad one.
 #[test]
 fn offers_are_weighed() {
-    let mut m = start(1, &[2, 2]);
+    let mut m = start(1, &[1, 1]);
     for _ in 0..30 {
         run(&mut m, 60);
         if has(&m.world, 0, BK::Market) && has(&m.world, 1, BK::Market) {
@@ -109,7 +128,7 @@ fn offers_are_weighed() {
 /// enemies are left, and of no second one.
 #[test]
 fn a_computer_player_takes_one_ally() {
-    let mut m = start(1, &[2, 0, 0, 2]);
+    let mut m = start(1, &[1, 0, 0, 1]);
     for p in [1, 2] {
         m.push(p, Command { op: op::STANCE, a: vec![0, 2], ..Command::default() });
         run(&mut m, 90);
@@ -122,7 +141,7 @@ fn a_computer_player_takes_one_ally() {
 #[test]
 fn walls_enclose_the_city() {
     let ring = (1..6).any(|number| {
-        let mut m = start(number, &[3, 3]);
+        let mut m = start(number, &[1, 1]);
 
         for _ in 0..30 {
             for _ in 0..3 {
@@ -145,7 +164,7 @@ fn walls_enclose_the_city() {
 /// Without that, a match of two such players had no end.
 #[test]
 fn a_city_without_workers_buys_food() {
-    let mut m = start(1, &[2, 2]);
+    let mut m = start(1, &[1, 1]);
     for _ in 0..20 {
         run(&mut m, 60);
         if has(&m.world, 0, BK::Market) {
@@ -160,21 +179,23 @@ fn a_city_without_workers_buys_food() {
     assert!(m.world.units.values().any(|u| u.owner == 0 && u.kind == UK::Worker));
 }
 
-/// The easy computer player is gone: its number in an old setup or command means medium.
+/// There is one computer player. The numbers of older setups and saved matches mean the same one.
 #[test]
-fn there_is_no_easy_player() {
-    let mut m = start(1, &[1, 0]);
-    assert_eq!(m.world.players[0].ai, 2);
-    m.push(1, Command { op: op::AUTO, a: vec![1], ..Command::default() });
-    run(&mut m, 1);
-    assert_eq!(m.world.players[1].ai, 2);
+fn there_is_one_computer_player() {
+    for old in 1..=3 {
+        let mut m = start(1, &[old, 0]);
+        assert_eq!(m.world.players[0].ai, 1);
+        m.push(1, Command { op: op::AUTO, a: vec![i32::from(old)], ..Command::default() });
+        run(&mut m, 1);
+        assert_eq!(m.world.players[1].ai, 1);
+    }
 }
 
-/// Hard has a city of a size that beats a person who plays slowly: workers and soldiers at minute 12.
+/// It has a city of a size that beats a person who plays slowly: workers and soldiers at minute 12.
 #[test]
-fn hard_grows_fast() {
+fn it_grows_fast() {
     for number in 1..5 {
-        let mut m = start(number, &[3, 3]);
+        let mut m = start(number, &[1, 1]);
         run(&mut m, 12 * 60);
         for p in 0..2u8 {
             let n = |k: UK| m.world.units.values().filter(|u| u.owner == p && u.kind == k).map(|u| u.soldiers().max(1)).sum::<i32>();
@@ -185,12 +206,12 @@ fn hard_grows_fast() {
     }
 }
 
-/// §5.3 and §17.3: a hard computer player digs a tunnel under the walls of its enemy, high enough
+/// §5.3 and §17.3: a computer player digs a tunnel under the walls of its enemy, high enough
 /// for a unit of 6 soldiers.
 #[test]
-fn hard_digs_under_walls() {
+fn it_digs_under_walls() {
     let dug = [2u32, 6, 4].iter().any(|number| {
-        let mut m = start(*number, &[3, 3]);
+        let mut m = start(*number, &[1, 1]);
         for _ in 0..30 * 6 {
             run(&mut m, 10);
             let deep = m.world.jobs.values().any(|j| {

@@ -1,6 +1,6 @@
 //! Plays whole matches between computer players and disturbs them with arbitrary commands, to find
 //! crashes, matches that do not end, and states that depend on more than the commands.
-//! `soak <minutes> <commands in a minute> <map number>:<seats>:<size>:<strength> …`
+//! `soak <minutes> <commands in a minute> <map number>:<seats>:<size>:<1 computer, 0 nobody> …`
 //! Every match is saved in its middle, opened again and played on beside the first one: both must
 //! end in the same state.
 use server::sim::game::cmd::{Command, op};

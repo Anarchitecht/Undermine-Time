@@ -713,7 +713,7 @@ impl World {
                     }
                 }
             }
-            op::AUTO => self.players[p as usize].ai = super::strength(a(0).clamp(0, 3) as u8),
+            op::AUTO => self.players[p as usize].ai = super::played_by(a(0).clamp(0, 3) as u8),
             op::MIND => {
                 let x = &mut self.players[p as usize];
                 if x.ai > 0 && let Some(m) = x.mind.get_mut(a(0).max(0) as usize) {

@@ -554,7 +554,7 @@ func building(id: int, v: PackedInt32Array) -> void:
 		b.tube = null
 	if v[16] != 0 and b.tube == null and blds.has(v[16]):
 		var t := MeshInstance3D.new()
-		t.mesh = Art.tube(_pipe(b.node.position, blds[v[16]]))
+		t.mesh = Art.tube(_pipe(b.node.position, blds[v[16]], v[0]))
 		t.material_override = Art.material()
 		add_child(t)
 		b.node.tree_exited.connect(t.queue_free)
@@ -564,10 +564,12 @@ func building(id: int, v: PackedInt32Array) -> void:
 
 # The ends of a tube: a socket of the center and the wall of the barracks. The way between them is
 # free of everything else (§11.1).
-func _pipe(at: Vector3, center: Dictionary) -> PackedVector3Array:
+func _pipe(at: Vector3, center: Dictionary, kind: int) -> PackedVector3Array:
 	var from: Vector3 = center.node.position
 	var out := Vector3(at.x - from.x, 0, at.z - from.z).normalized()
-	return PackedVector3Array([from + out * 1.26 + Vector3(0, 0.54, 0), at - out * 1.0 + Vector3(0, 0.54, 0)])
+	# The wall of a barracks stands at another distance from its middle for each type.
+	var wall: float = {R.K.MELEE: 0.8, R.K.MAGIC: 1.0, R.K.RANGED: 0.65}.get(kind, 1.0)
+	return PackedVector3Array([from + out * 1.12 + Vector3(0, 0.54, 0), at - out * wall + Vector3(0, 0.54, 0)])
 
 
 func _mesh(id: int) -> void:
@@ -1440,18 +1442,37 @@ func draw_marks() -> void:
 		rally_mark.visible = true
 
 
-# The free spaces for barracks around a combining center, each in the colour of its type; with
-# `only` ≥ 0 the spaces of one type.
+# The spaces for barracks around a combining center, each in the colour of its type, and pale until
+# the research opens it; with `only` ≥ 0 the spaces of one type. What does not fit shows red.
 func spaces(center: int, only: int, strong: float, list: Array) -> void:
 	var v: PackedInt32Array = bridge.spaces(center)
-	for i in range(0, v.size(), 3):
+	# A place for a new center: the spaces of the others are taken.
+	var taken := {}
+	if bridge.on(center) == 0:
+		for id: int in blds:
+			if blds[id].v[0] == R.K.COMBINING and table(R.It.PLAYER).get(blds[id].v[1], [0, 0, 0, 0, 0])[4] == 2:
+				var o: PackedInt32Array = bridge.spaces(blds[id].v[2])
+				for i in range(0, o.size(), 5):
+					# What cannot be used any more is not kept free either.
+					if o[i + 4] == 0:
+						continue
+					taken[o[i + 1]] = true
+					for c: int in bridge.disc(o[i + 2], 1):
+						taken[c] = true
+			elif blds[id].v[16] != 0 and blds.has(blds[id].v[16]):
+				# The cell that a tube crosses lies in the middle between its ends.
+				var way: Vector3 = (place(blds[id].v[2], 0) + place(blds[blds[id].v[16]].v[2], 0)) * 0.5
+				taken[bridge.cell_at(way.x, way.z)] = true
+	for i in range(0, v.size(), 5):
 		if only >= 0 and v[i] != only:
 			continue
-		var col: Color = [Art.YELLOW, Art.MAGENTA, Art.CYAN][v[i]]
-		col.a = strong
+		if taken.has(v[i + 1]) or Array(bridge.disc(v[i + 2], 1)).any(func(c: int) -> bool: return taken.has(c)):
+			v[i + 4] = 0
+		var col: Color = [Art.YELLOW, Art.MAGENTA, Art.CYAN][v[i]] if v[i + 4] == 1 else Color(1.0, 0.25, 0.2)
+		col.a = strong * (0.45 if v[i + 3] == 1 and v[i + 4] == 1 and not has(R.T.TUBES) else 1.0)
 		for c: int in bridge.disc(v[i + 2], 1):
 			list.append([c, bridge.cell(c)[1], 0.1, col])
-		list.append([v[i + 1], bridge.cell(v[i + 1])[1], 0.1, Color(1, 1, 1, strong)])
+		list.append([v[i + 1], bridge.cell(v[i + 1])[1], 0.1, Color(1, 1, 1, col.a)])
 
 
 # The nearest free space of the player's combining centers for a barracks, or the cell itself if no
@@ -1463,7 +1484,9 @@ func snap(kind: int, cell: int) -> int:
 		for id: int in blds:
 			if blds[id].v[0] == R.K.COMBINING and blds[id].v[1] == player:
 				var v: PackedInt32Array = bridge.spaces(blds[id].v[2])
-				for i in range(0, v.size(), 3):
+				for i in range(0, v.size(), 5):
+					if v[i + 4] == 0 or v[i + 3] == 1 and not has(R.T.TUBES):
+						continue
 					var d: int = bridge.dist(v[i + 2], cell)
 					if v[i] == kind - R.K.MELEE and d < near:
 						near = d

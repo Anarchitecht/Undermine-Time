@@ -1,5 +1,5 @@
 //! Plays matches between computer players without a client and prints what they cost.
-//! `measure <minutes> <views 0 or 1> <map number>:<seats>:<size>:<strength> …`
+//! `measure <minutes> <views 0 or 1> <map number>:<seats>:<size>:<1 computer, 0 nobody> …`
 //! Prints for minute 10, 30, 60 and the end: mean and greatest time of a tick in the last 60 s of
 //! play, mean and greatest bytes of a frame, time of a frame, units, structures, and the digest of
 //! the state, which is equal in two builds with equal rules.

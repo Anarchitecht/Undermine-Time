@@ -77,7 +77,7 @@ pub mod ask {
     pub const READY: u8 = 7;
     /// Take another seat before the start; watch another player in a recording.
     pub const SEAT: u8 = 8;
-    /// The first client changes a seat before the start: seat, strength of the computer player or
+    /// The first client changes a seat before the start: seat, 1 for the computer player or
     /// 0, team. Every player changes the team of the own seat the same way.
     pub const SET: u8 = 9;
     /// The first client sends the player of a seat away before the start.
@@ -89,7 +89,7 @@ pub mod ask {
 /// Messages from the server to a client.
 pub mod tell {
     /// Map number, size, speed, started, seat of the client or −1, seat of the first client or
-    /// −1, seats: strength of the computer player, team, taken, ready, name.
+    /// −1, seats: 1 for the computer player, team, taken, ready, name.
     pub const LOBBY: u8 = 0;
     pub const FRAME: u8 = 1;
     pub const ANSWER: u8 = 2;
@@ -561,7 +561,7 @@ impl Server {
                 }
                 o.int(s.seats.len() as i32);
                 for (k, x) in s.seats.iter().enumerate() {
-                    o.int(i32::from(x.ai));
+                    o.int(i32::from(sim::game::played_by(x.ai)));
                     o.int(i32::from(x.team));
                     o.int(i32::from(of(k).is_some()));
                     o.int(i32::from(of(k).is_some_and(|c| c.ready)));
@@ -815,7 +815,7 @@ impl Server {
                 let taken = self.clients.iter().any(|c| c.seat == Some(k));
                 let Some(s) = self.rec.setup.seats.get_mut(k).filter(|_| host || own) else { return };
                 if !taken {
-                    s.ai = sim::game::strength(ai.clamp(0, 3) as u8);
+                    s.ai = sim::game::played_by(ai.clamp(0, 3) as u8);
                 }
                 s.team = team.clamp(0, 8) as u8;
                 self.lobby();
@@ -859,12 +859,12 @@ impl Server {
             .collect();
         if self.m.is_none() {
             for k in &empty {
-                self.rec.setup.seats[*k].ai = 2;
+                self.rec.setup.seats[*k].ai = 1;
             }
             self.m = Some(Match::new(&self.rec.setup));
         } else {
             for k in &empty {
-                self.command(*k, Command { op: op::AUTO, a: vec![2], text: String::new() });
+                self.command(*k, Command { op: op::AUTO, a: vec![1], text: String::new() });
             }
         }
         self.started = true;

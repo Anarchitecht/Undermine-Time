@@ -184,21 +184,27 @@ pub const COMBO: [i32; 4] = [1000, 1000, 2718, 7389];
 // ---- computer players ----
 /// A computer player without a city center surrenders after this many seconds without an army.
 pub const AI_HOPE: i32 = 120;
-/// A wave holds at most this many soldiers before it goes; strength 3 adds one each 3 minutes.
+/// Soldiers of the first wave; later waves are larger, by one soldier for each 3 minutes at most.
 pub const AI_WAVE: i32 = 24;
+/// Minute at which walls start, minute of the first tunnel, minute of the first launchpad, and
+/// minutes between two raids.
+pub const AI_WALLS_AT: i32 = 18;
+pub const AI_TUNNEL_AT: i32 = 15;
+pub const AI_AIR_AT: i32 = 30;
+pub const AI_RAID: i32 = 6;
 /// The charge of a computer player: greatest number of prisms, and seconds until it explodes.
 pub const SPY_BLOCK: i32 = 81;
 pub const SPY_FUSE: i32 = 8;
-/// Greatest population that the towers of computer players of strength 2 and 3 are built for,
-/// divided by the number of seats.
-pub const AI_PEOPLE: i32 = 1000;
+/// Greatest population that the towers of a computer player are built for. With 260 it won no more
+/// matches than with 180.
+pub const AI_PEOPLE: i32 = 180;
 /// Ticks for which a computer player counts an enemy unit that it has seen.
 pub const AI_RECALL: u32 = 480 * TPS as u32;
 /// What a complete set of three types is worth beside the result of fights, in quarter percents.
 pub const AI_SET: i32 = 24;
 /// Share in the strength of both sides, percent: below the first a group withdraws, from the
 /// second on the city's units meet an attack, at the third no further unit is called.
-pub const AI_YIELD: i32 = 26;
+pub const AI_YIELD: i32 = 34;
 pub const AI_STAND: i32 = 38;
 pub const AI_SURE: i32 = 70;
 /// Seconds without attacks after a group withdrew.
@@ -211,9 +217,13 @@ pub const AI_SMALL: i32 = 12;
 pub const AI_PARTY: i32 = 9;
 /// Seconds that a rewind goes back before the start of the attack.
 pub const AI_BACK: i32 = 45;
-/// Workers of a hard and of a medium city.
-pub const AI_WORKERS: i32 = 46;
-pub const AI_WORKERS_MEDIUM: i32 = 28;
+/// Workers of a city.
+pub const AI_WORKERS: i32 = 60;
+/// From this number of workers on, the food goes to the first army until it has this many soldiers.
+pub const AI_FEW: i32 = 36;
+pub const AI_FIRST_ARMY: i32 = 20;
+/// Minute from which it wants a second city center.
+pub const AI_CENTER_AT: i32 = 6;
 /// Timber, stone, metal and crystal that a city uses in a minute beside its army, and timber and
 /// stone for each soldier that it can train in that minute.
 pub const AI_TIMBER: i32 = 100;

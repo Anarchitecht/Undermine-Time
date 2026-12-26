@@ -5,11 +5,11 @@ extends VBoxContainer
 const Look := preload("res://scripts/look.gd")
 const Art := preload("res://scripts/art.gd")
 const TEAMS := ["No team", "Team 1", "Team 2", "Team 3", "Team 4"]
-const KINDS := {0: "Open for a person", 2: "Computer: medium", 3: "Computer: hard"}   # by strength
+const KINDS := {0: "Open for a person", 1: "Computer"}
 
 var bridge: Object
 var hosting := false
-var seats: Array = []        # [[strength, team, taken, ready], name] for each seat
+var seats: Array = []        # [[1 for the computer, team, taken, ready], name] for each seat
 var mine := -1
 var host_seat := -1
 var rows := VBoxContainer.new()

@@ -48,7 +48,7 @@ static func next(g: Node, designs: int) -> String:
 	if not g.has(R.T.COMBINING):
 		return "Open Research (N) and start Combining center. Every other structure depends on it."
 	if _done(g, R.K.COMBINING) == 0:
-		return "Build the combining center. Colours show the spaces for the barracks around it: choose a place where at least one of each colour shows."
+		return "Build the combining center. It needs level, free ground for six barracks around it: choose a place where nothing shows red."
 	if not g.has(R.T.STANDARD):
 		return "Research Granary and Standard farming. Berries run out; farms do not."
 	if _done(g, R.K.GRANARY) == 0:

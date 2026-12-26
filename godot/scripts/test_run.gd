@@ -48,7 +48,7 @@ func check(ok: bool, text: String) -> void:
 	failed = failed or not ok
 
 
-func begin(ai: int, size: int, number := 1, enemy := 2) -> void:
+func begin(ai: int, size: int, number := 1, enemy := 1) -> void:
 	main.hosting = true
 	main.bridge.host("Tester", number, size, 10, PackedInt32Array([0, 0, enemy, 0]), 0)
 	main.play()
@@ -60,10 +60,10 @@ func begin(ai: int, size: int, number := 1, enemy := 2) -> void:
 
 
 # The computer builds a city for the person until `done` holds, at the latest at second `most`.
-# The opponent is medium and the computer that builds is hard. The time is that of the match, so a
+# The time is that of the match, so a
 # slow machine changes nothing. Then the person has the seat.
 func city(number: int, done: Callable, most := 1200) -> void:
-	await begin(3, 80, number)
+	await begin(1, 80, number)
 	var g: Node = main.game
 	main.bridge.pace(64)
 	while not done.call() and g.status[6] < most and g.status[4] == 0:
@@ -229,7 +229,7 @@ func spot_of(id: int) -> Vector2:
 
 # The computer plays the seat of the person too, fast; pictures at intervals.
 func run_watch() -> void:
-	await begin(3, 96)
+	await begin(1, 96)
 	var g: Node = main.game
 	await shot("start")
 	for i in 3:
@@ -268,10 +268,19 @@ func run_spaces() -> void:
 	for id: int in g.blds:
 		var v: PackedInt32Array = g.blds[id].v
 		if v[16] != 0:
-			var c: int = g.bridge.line(g.blds[v[16]].v[2], v[2])[2]
+			var way: Vector3 = (g.place(g.blds[v[16]].v[2], 0) + g.place(v[2], 0)) * 0.5
+			var c: int = g.bridge.cell_at(way.x, way.z)
 			check(g.bridge.on(c) == 0 and not used.has(c) and g.bridge.cell(c)[5] == 0, "the way of tube %d is free" % id)
 			used[c] = true
 	check(not used.is_empty(), "tubes stand")
+	# Every center has the ground for all six barracks: what no barracks has yet is still free.
+	for id: int in mine(R.K.COMBINING):
+		var left: PackedInt32Array = g.bridge.spaces(g.blds[id].v[2])
+		var stand: int = g.blds.values().filter(func(b: Dictionary) -> bool: return b.v[16] == id).size()
+		var good := range(0, left.size(), 5).filter(func(i: int) -> bool: return left[i + 4] == 1).size()
+		check(good + stand == 6 or good * 5 == left.size(), "center %d: %d barracks and %d free spaces" % [id, stand, good])
+		var firsts := range(0, left.size(), 5).filter(func(i: int) -> bool: return left[i + 3] == 0).size()
+		check(firsts <= 3, "at most 3 spaces are open at once: %d" % firsts)
 	fit()
 	g.cam.jump(g.where(hall))
 	g.cam.goal_dist = 13
@@ -347,7 +356,7 @@ func _beyond(p: Vector2, cells: Array) -> float:
 
 # A quick look at a settled city.
 func run_look() -> void:
-	await begin(3, 96)
+	await begin(1, 96)
 	main.bridge.pace(60)
 	await wait(8.0)
 	main.bridge.pace(1)
@@ -430,9 +439,16 @@ func run_play() -> void:
 	press(0)
 	press(6)
 	check(g.tool.get("kind", "") == "place", "the tool for a tower starts")
+	# The spaces of the combining centers are kept for barracks.
+	var kept := {}
+	for id: int in mine(R.K.COMBINING):
+		var v: PackedInt32Array = g.bridge.spaces(g.blds[id].v[2])
+		for i in range(0, v.size(), 5):
+			for c: int in g.bridge.disc(v[i + 2], 3):
+				kept[c] = true
 	var spot := -1
 	for c: int in g.bridge.disc(home, 26):
-		if g.bridge.dist(c, home) > 5 and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[2] == 0 and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0):
+		if g.bridge.dist(c, home) > 5 and not kept.has(c) and Array(g.bridge.disc(c, 2)).all(func(q: int) -> bool: return g.bridge.on(q) == 0 and g.bridge.cell(q)[1] == g.bridge.cell(c)[1] and g.bridge.cell(q)[2] == 0 and g.bridge.cell(q)[8] == 0 and g.bridge.cell(q)[5] == 0):
 			spot = c
 			break
 	check(spot >= 0, "a free place exists")
@@ -627,7 +643,7 @@ func _online() -> void:
 	var g: Node = main.game
 	print("seat ", g.player)
 	g.act(R.Op.CHAT, [-1], "hello from %d" % g.player)
-	g.act(R.Op.AUTO, [2])
+	g.act(R.Op.AUTO, [1])
 	await wait(12.0)
 	print("update ", g.tick, "  units ", men(0).size())
 	check(men(0).size() > 0, "own workers are there")
@@ -713,7 +729,7 @@ func run_guide() -> void:
 	check(h.slots[0].get_theme_color("font_color") != load("res://scripts/look.gd").BAD, "the first city center is shown as free")
 	await shot("guide_landed")
 	var seen := {}
-	g.act(R.Op.AUTO, [2])
+	g.act(R.Op.AUTO, [1])
 	main.bridge.pace(32)
 	# The end is a time of the match: a slow machine reaches it later and then shows the same steps.
 	for i in 90:
@@ -731,7 +747,7 @@ func run_guide() -> void:
 
 # Pictures of a forest, bushes, water and deposits, and the cost of a picture.
 func run_nature() -> void:
-	await begin(3, 80, 2)
+	await begin(1, 80, 2)
 	var g: Node = main.game
 	main.bridge.pace(64)
 	await wait(9.0)
@@ -834,7 +850,7 @@ func run_bench() -> void:
 func bench_match() -> bool:
 	const FILE := "user://bench.match"
 	if not FileAccess.file_exists(FILE):
-		await begin(3, 80, 2)
+		await begin(1, 80, 2)
 		main.bridge.pace(64)
 		while main.game.status[6] < 780:
 			await get_tree().process_frame
@@ -1365,7 +1381,7 @@ func run_sound_match() -> void:
 	g.act(R.Op.LAND, [g.pilots()[0]])
 	await wait(2.5)
 	check(s.last.has("land") and s.loops.glider.goal == 0.0, "its landing is heard, and its flight no more")
-	g.act(R.Op.AUTO, [3])
+	g.act(R.Op.AUTO, [1])
 	main.bridge.pace(16)
 	# Until the player knows a piece of water, at most 15 minutes.
 	while g.status[6] < 420 or (g.status[6] < 900 and water_cell(g) < 0):
@@ -1515,7 +1531,7 @@ func run_again() -> void:
 	await wait(0.3)
 	check(g.chosen == 0 and g.chosen_more.is_empty(), "Escape forgets every selected structure")
 	# A rewind leaves the view where it is.
-	g.act(R.Op.AUTO, [3])
+	g.act(R.Op.AUTO, [1])
 	main.bridge.pace(16)
 	check(await until(func() -> bool: return g.me[4] >= 3 and g.me[19] >= 3 and ready_made(R.K.TIME_TOWER), 120.0), "a time tower and crystals are there: %d" % g.me[4])
 	main.bridge.pace(1)

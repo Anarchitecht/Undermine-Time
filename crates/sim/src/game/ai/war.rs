@@ -29,12 +29,14 @@ impl<'a> Mind<'a> {
     /// are known to be manned count when they reach the place.
     fn odds(&self, mine: &[&Unit], foes: &[&Unit], c: u32) -> i32 {
         let (w, p) = (self.w, self.p);
+        // A unit in a tower counts with its tower.
+        let foes: Vec<&Unit> = foes.iter().copied().filter(|u| u.inside == 0).collect();
         let ours: Vec<[u8; 3]> = mine.iter().map(|u| u.n).collect();
         let mut theirs: Vec<[u8; 3]> = foes.iter().map(|u| u.n).collect();
         let towers: Vec<[u8; 3]> = w.players[p as usize]
             .seen
             .values()
-            .filter(|b| b.kind == BK::Tower && b.garrison != [0; 3] && w.enemies(p, b.owner))
+            .filter(|b| b.kind == BK::Tower && b.garrison != [0; 3] && self.foe(b.owner))
             .filter(|b| w.grid.dist(b.cell, c) <= 7 + b.h)
             .map(|b| b.garrison)
             .collect();
@@ -43,7 +45,7 @@ impl<'a> Mind<'a> {
         }
         theirs.extend(&towers);
         let a = force(mine, &theirs);
-        let mut b = force(foes, &ours);
+        let mut b = force(&foes, &ours);
         // A tower hurts and is not hurt; brutes take a tenth of its damage.
         for n in towers {
             for u in mine {
@@ -64,7 +66,7 @@ impl<'a> Mind<'a> {
                 *v.entry(*n).or_insert(0) += 1;
             }
         }
-        for b in x.seen.values().filter(|b| b.garrison != [0; 3] && w.enemies(p, b.owner)) {
+        for b in x.seen.values().filter(|b| b.garrison != [0; 3] && self.foe(b.owner)) {
             *v.entry(b.garrison).or_insert(0) += 1;
         }
         v.into_iter().collect()
@@ -117,7 +119,7 @@ impl<'a> Mind<'a> {
     /// A free cell beside the middle of the city.
     fn yard(&self, at: u32) -> u32 {
         let w = self.w;
-        let ok = |c: &u32| w.map.get(*c).bld == 0 && !w.map.get(*c).wet(w.map.get(*c).top());
+        let ok = |c: &u32| !self.built(*c) && !self.ground(*c).wet(self.ground(*c).top());
         w.surface(w.grid.disc(at, 9).into_iter().skip(60).find(ok).unwrap_or(at))
     }
 
@@ -143,11 +145,18 @@ impl<'a> Mind<'a> {
             .collect();
         let near_own = |c: u32| dist(c, at) <= 24 || own.iter().any(|b| dist(*b, c) <= 9);
         let danger: Vec<&Unit> = foes.iter().copied().filter(|u| near_own(u.cell)).collect();
-        if danger.is_empty() {
+        // An alert without an enemy in sight: a charge, a glider, or a shot from out of sight.
+        let hit = danger.is_empty() && w.is_attacked(p) && near_own(me.alarm_at);
+        if danger.is_empty() && !hit {
             // Once in a while is enough: a rewind goes back to about this tick.
             if self.since(mind::SAFE, 5) {
                 self.keep(mind::SAFE, w.tick as i32);
             }
+        }
+        if hit && (w.tick / 20).is_multiple_of(5) {
+            let near = |u: &&&Unit| idle(u) && dist(u.cell, at) <= HOME && dist(u.cell, me.alarm_at) > 6;
+            let look: Vec<&Unit> = men.iter().filter(near).take(3).copied().collect();
+            self.order(order::SWEEP, w.surface(me.alarm_at) as i32, 0, &look);
         }
         let guard = self.kept(mind::GUARD) > w.tick as i32;
         self.away(at, &men, &foes, &danger);
@@ -162,12 +171,9 @@ impl<'a> Mind<'a> {
             can.sort_by_key(|u| (dist(u.cell, t.cell), u.id));
             let close: Vec<&Unit> = danger.iter().copied().filter(|u| dist(u.cell, t.cell) <= 14).collect();
             let all = self.odds(&can, &close, t.cell);
-            let must = dist(t.cell, at) <= 14 || self.ai < 3;
+            let must = dist(t.cell, at) <= 14;
             if all >= AI_STAND || must {
-                let mut n = can.len();
-                if self.ai >= 3 {
-                    n = (1..=can.len()).find(|n| self.odds(&can[..*n], &close, t.cell) >= AI_SURE).unwrap_or(n);
-                }
+                let n = (1..=can.len()).find(|n| self.odds(&can[..*n], &close, t.cell) >= AI_SURE).unwrap_or(can.len());
                 let go: Vec<&Unit> = can[..n]
                     .iter()
                     .copied()
@@ -196,7 +202,7 @@ impl<'a> Mind<'a> {
         }
         // Nobody is left in sight: every unit searches another part of the map.
         let free: Vec<&Unit> = men.iter().copied().filter(|u| idle(u)).collect();
-        let lost = !me.seen.values().any(|b| w.enemies(p, b.owner) && b.kind != BK::Wall);
+        let lost = !me.seen.values().any(|b| self.foe(b.owner) && b.kind != BK::Wall);
         if lost && self.minute >= 15 {
             let n = w.grid.len() as u32;
             for u in &free {
@@ -214,17 +220,15 @@ impl<'a> Mind<'a> {
         }
         // A wave grows with the length of the match and with the enemies seen.
         let waves = self.kept(mind::WAVES);
-        let mut need =
-            (self.plan.first + waves * 4).max(self.minute).min(AI_WAVE * i32::from(self.ai) / 2);
-        if self.ai >= 3 {
-            // More enemies seen lately call for a larger wave, within limits.
-            let seen: i32 = self
-                .seen_foes(AI_RECALL / 3)
-                .iter()
-                .map(|(n, k)| k * n.iter().map(|x| i32::from(*x)).sum::<i32>())
-                .sum();
-            need = need.max((seen / (self.alive - 1).max(1)).min(AI_WAVE)).min(AI_WAVE + self.minute / 3);
-        }
+        let first = AI_WAVE;
+        let need = (first + waves * 4).max(self.minute).min(first * 3 / 2);
+        // More enemies seen lately call for a larger wave, within limits.
+        let seen: i32 = self
+            .seen_foes(AI_RECALL / 3)
+            .iter()
+            .map(|(n, k)| k * n.iter().map(|x| i32::from(*x)).sum::<i32>())
+            .sum();
+        let mut need = need.max((seen / (self.alive - 1).max(1)).min(first)).min(first + self.minute / 3);
         if waves > 0 {
             // An enemy known to be weak gets no time to recover.
             let known: i32 = self
@@ -239,7 +243,7 @@ impl<'a> Mind<'a> {
         // A full city gains nothing by waiting.
         let full = me.pop + 3 >= me.cap && power >= need * 2 / 3;
         if (power >= need || full && power >= 8)
-            && let Some(n) = self.goal(at, self.ai >= 3 && waves % 3 == 1)
+            && let Some(n) = self.goal(at, waves % 3 == 1)
         {
             self.order(order::SWEEP, n as i32, 0, &home);
             self.keep(mind::WAVES, waves + 1);
@@ -251,16 +255,12 @@ impl<'a> Mind<'a> {
         let (w, p) = (self.w, self.p);
         let mut towers: Vec<&Building> =
             w.blds.values().filter(|b| b.owner == p && b.kind == BK::Tower && b.works()).collect();
-        // Strength 3 mans the tallest towers, strength 2 the first ones.
-        if self.ai >= 3 {
-            towers.sort_by_key(|b| (-b.h, b.id));
-        }
-        let most = 2 + self.ai as usize;
-        for (n, b) in towers.into_iter().take(most).enumerate() {
+        towers.sort_by_key(|b| (-b.h, b.id));
+        for (n, b) in towers.into_iter().take(5).enumerate() {
             if b.garrison != 0 || b.pad {
                 continue;
             }
-            if w.units.values().any(|u| matches!(u.order, Order::Enter(x, _) if x == b.id)) {
+            if w.units.values().any(|u| u.owner == p && matches!(u.order, Order::Enter(x, _) if x == b.id)) {
                 continue;
             }
             let best = (0..men.len())
@@ -290,16 +290,15 @@ impl<'a> Mind<'a> {
             let (group, left): (Vec<&Unit>, Vec<&Unit>) = rest.into_iter().partition(|v| dist(v.cell, u.cell) <= 10);
             rest = left;
             let against: Vec<&Unit> = foes.iter().copied().filter(|f| dist(f.cell, u.cell) <= 12).collect();
-            let limit = if self.ai >= 3 { AI_YIELD + 8 } else { AI_YIELD };
             let odds = self.odds(&group, &against, u.cell);
             // Next to its goal and with only structures against it, a group stays.
-            if odds < limit && !against.is_empty() {
+            if odds < AI_YIELD && !against.is_empty() {
                 let yard = self.yard(at);
                 self.order(order::MOVE, yard as i32, 0, &group);
                 self.keep(mind::GUARD, w.tick as i32 + AI_REST * TPS);
                 continue;
             }
-            if siege && self.ai >= 3 && against.is_empty() && dist(u.cell, at) < 45 {
+            if siege && against.is_empty() && dist(u.cell, at) < 45 {
                 let yard = self.yard(at);
                 self.order(order::SWEEP, yard as i32, 0, &group);
                 continue;
@@ -423,20 +422,20 @@ impl<'a> Mind<'a> {
             }
             return false;
         }
-        if !self.since(mind::RAID, self.plan.raid * 60) || power < 6 {
+        if !self.since(mind::RAID, AI_RAID * 60) || power < 6 {
             return false;
         }
         let me = &w.players[p as usize];
         let towers: Vec<(u32, i32)> = me
             .seen
             .values()
-            .filter(|b| b.kind == BK::Tower && b.garrison != [0; 3] && w.enemies(p, b.owner))
+            .filter(|b| b.kind == BK::Tower && b.garrison != [0; 3] && self.foe(b.owner))
             .map(|b| (b.cell, b.h + 6))
             .collect();
         let goal = me
             .seen
             .values()
-            .filter(|b| w.enemies(p, b.owner))
+            .filter(|b| self.foe(b.owner))
             .filter(|b| matches!(b.kind, BK::Granary | BK::Mine | BK::Quarry | BK::Mill | BK::Market))
             .filter(|b| towers.iter().filter(|t| w.grid.dist(t.0, b.cell) <= t.1).count() <= 1)
             .min_by_key(|b| (w.grid.dist(b.cell, at), b.cell));
@@ -492,7 +491,7 @@ impl<'a> Mind<'a> {
         let known = me
             .seen
             .values()
-            .filter(|b| w.enemies(p, b.owner) && b.kind != BK::Wall)
+            .filter(|b| self.foe(b.owner) && b.kind != BK::Wall)
             .min_by_key(|b| {
                 let first = match b.kind {
                     BK::Granary | BK::Mine | BK::Market if soft => 0,
@@ -533,9 +532,9 @@ mod tests {
     /// it is the unit of two complete sets.
     #[test]
     fn units_answer_what_was_seen() {
-        let seats = alloc::vec![Seat { name: "A".into(), ai: 3, team: 0 }, Seat { name: "B".into(), ai: 3, team: 0 }];
+        let seats = alloc::vec![Seat { name: "A".into(), ai: 1, team: 0 }, Seat { name: "B".into(), ai: 1, team: 0 }];
         let w = World::new(&Setup { number: 1, w: 64, h: 64, spring: 19, speed: 10, seats });
-        let m = Mind { w: &w, p: 0, out: Vec::new(), stock: [0; 5], ai: 3, plan: PLANS[0], minute: 0, alive: 2 };
+        let m = Mind { w: &w, p: 0, rest: 0, out: Vec::new(), stock: [0; 5], minute: 0, alive: 2, blds: BTreeSet::new() };
         let most = |n: [u8; 3]| (0..3).max_by_key(|t| n[*t]).unwrap();
         for t in 0..3 {
             let mut foe = [0; 3];

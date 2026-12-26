@@ -17,13 +17,13 @@ impl Mind<'_> {
         }
         let last = self.kept(mind::CENTER);
         let done = self.kept(mind::REWINDS);
-        if last == 0 || now - last > 40 * TPS || done >= i32::from(self.ai) - 1 || !stands(BK::TimeTower) {
+        if last == 0 || now - last > 40 * TPS || !stands(BK::TimeTower) {
             return false;
         }
         let safe = self.kept(mind::SAFE).min(last);
         let back = ((now - safe) / TPS + AI_BACK).clamp(30, 240);
-        let n = back.min(self.stock[CRYSTALS]);
-        // Too few crystals bring back a city that falls again.
+        let n = back.min(self.stock[CRYSTALS]).min(self.rest);
+        // Too short a rewind brings back a city that falls again.
         if n * 3 < back * 2 {
             return false;
         }
@@ -68,17 +68,22 @@ impl Mind<'_> {
         (0..5).map(|i| i64::from(g[i]) * price(i)).sum()
     }
 
+    /// How much of the worth of its goods the player asks for from another one, as a fraction.
+    fn terms(&self, q: u8) -> (i64, i64) {
+        match self.w.level(self.p, q) {
+            2 => (3, 4),
+            1 => (1, 1),
+            _ => (5, 4),
+        }
+    }
+
     /// Answers offers of trade and of alliance, and makes offers of its own.
     pub(super) fn talk(&mut self) {
         let (w, p) = (self.w, self.p);
         let me = &w.players[p as usize];
         for o in w.offers.iter().filter(|o| o.to == p) {
             // The goods arrive later, so an enemy pays more and an ally less.
-            let (n, d) = match w.level(p, o.from) {
-                2 => (3, 4),
-                1 => (1, 1),
-                _ => (5, 4),
-            };
+            let (n, d) = self.terms(o.from);
             let spare = (0..5).all(|i| {
                 o.ask[i] == 0 || me.stock[i] - o.ask[i] >= if i == CRYSTALS { TIME_TOWER_CRYSTALS * 2 } else { 100 }
             });
@@ -104,14 +109,16 @@ impl Mind<'_> {
             .values()
             .filter(|b| b.kind == BK::Market && b.done && b.owner != p && b.owner != NOBODY)
             .filter(|b| w.players[b.owner as usize].alive)
-            .max_by_key(|b| (w.level(p, b.owner), w.players[b.owner as usize].ai == 0, b.cell));
+            .max_by_key(|b| (w.level(p, b.owner), b.cell));
         let Some(b) = other else { return };
         let mut give = [0; 5];
         let mut ask = [0; 5];
         give[high] = 250;
-        // A little less than the worth, so that the other side gains too.
+        // An enemy with the same terms takes an offer only below its worth.
+        let (n, d) = self.terms(b.owner);
+        let (n, d) = (n.min(d), n.max(d));
         let one = self.worth(&core::array::from_fn(|i| i32::from(i == low))).max(1);
-        ask[low] = (self.worth(&give) * 3 / 4 / one).clamp(20, 250) as i32;
+        ask[low] = (self.worth(&give) * n / d / one).clamp(20, 250) as i32;
         let mut a = alloc::vec![i32::from(b.owner)];
         a.extend(give);
         a.extend(ask);

@@ -36,7 +36,7 @@ use world::*;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seat {
     pub name: String,
-    /// 0 a person, 2 a medium and 3 a hard computer player.
+    /// 0 a person, 1 the computer.
     pub ai: u8,
     pub team: u8,
 }
@@ -53,10 +53,10 @@ pub struct Setup {
     pub seats: Vec<Seat>,
 }
 
-/// The strength of a computer player: 2 is medium and 3 is hard. The number 1 once meant easy, which
-/// the game no longer has; 0 is a person.
-pub fn strength(ai: u8) -> u8 {
-    if ai == 1 { 2 } else { ai }
+/// Who plays a seat: 0 a person, 1 the computer. Older setups and saved matches hold 2 and 3 for
+/// computer players of two strengths, which the game no longer has (owner, 2026-12-26).
+pub fn played_by(ai: u8) -> u8 {
+    ai.min(1)
 }
 
 impl World {
@@ -72,7 +72,7 @@ impl World {
             .enumerate()
             .map(|(i, seat)| Player {
                 alive: true,
-                ai: strength(seat.ai),
+                ai: played_by(seat.ai),
                 name: seat.name.clone(),
                 stock: [0; 5],
                 half: [0; 4],
@@ -91,6 +91,7 @@ impl World {
                 countdown: -1,
                 landed: false,
                 under_attack: 0,
+                alarm_at: 0,
                 priority: [0, 1, 2, 3, 4, 5, 6],
                 off: 0,
                 vis: alloc::vec![0; grid.len()],

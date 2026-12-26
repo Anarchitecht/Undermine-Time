@@ -189,11 +189,7 @@ impl Viewer {
             put(&mut out, i32::from(x.vis[c as usize]));
         }
         self.vis.copy_from_slice(&x.vis);
-        // The zone of an enemy shows as the player last saw it.
-        let show = |c: u32| {
-            let (z, old) = (w.zone[c as usize], x.zones[c as usize]);
-            if w.friends(z, p) || x.vis[c as usize] != 0 || w.friends(old, p) { z } else { old }
-        };
+        let show = |c: u32| w.shown_zone(p, c);
         let new: Vec<(u32, u8)> =
             (0..n as u32).map(|c| (c, show(c))).filter(|(c, z)| self.zone[*c as usize] != *z).collect();
         put(&mut out, new.len() as i32);

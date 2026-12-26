@@ -430,6 +430,7 @@ impl World {
             if x.under_attack == 0 || self.tick > x.under_attack + UNDER_ATTACK_T {
                 self.events.push(Event::Alarm(p, c));
             }
+            x.alarm_at = c;
             x.under_attack = self.tick;
         }
     }

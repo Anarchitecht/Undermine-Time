@@ -1,13 +1,7 @@
 //! Lets computer players play a match against each other and prints how it goes:
-//! `cargo run --release -p sim --example duel -- <map number> <players> <minutes> <strength> <speed in tenths> <print notes> <map size>`.
+//! `cargo run --release -p sim --example duel -- <map number> <players> <minutes> <0> <speed in tenths> <print notes> <map size>`.
 use sim::game::{Seat, Setup, play::*, world::*};
 use std::time::Instant;
-
-/// One digit is the strength of every seat; with more digits each seat has its own.
-fn strength(i: usize, x: u32) -> u8 {
-    let d = x.to_string().into_bytes();
-    d[i % d.len()] - b'0'
-}
 
 fn main() {
     let a: Vec<u32> = std::env::args().skip(1).map(|x| x.parse().unwrap()).collect();
@@ -19,7 +13,7 @@ fn main() {
         h: g(6, 96) as i32,
         spring: 19,
         speed: g(4, 10) as i32,
-        seats: (0..n).map(|i| Seat { name: format!("P{i}"), ai: strength(i, g(3, 2)), team: 0 }).collect(),
+        seats: (0..n).map(|i| Seat { name: format!("P{i}"), ai: 1, team: 0 }).collect(),
     };
     let t0 = Instant::now();
     let mut m = Match::new(&s);

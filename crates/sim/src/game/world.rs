@@ -744,7 +744,7 @@ pub const WORKS: usize = 7;
 #[derive(Clone)]
 pub struct Player {
     pub alive: bool,
-    /// 0 a person, 1 to 3 a computer player of rising strength.
+    /// 0 a person, 1 the computer player, `practice::STILL` a seat that never gives an order.
     pub ai: u8,
     pub name: String,
     pub stock: [i32; 5],
@@ -766,6 +766,8 @@ pub struct Player {
     pub countdown: i32,
     pub landed: bool,
     pub under_attack: u32,
+    /// The cell of the last attack alert.
+    pub alarm_at: u32,
     /// Order of priority of the kinds of work, and the kinds that are switched off.
     pub priority: [u8; WORKS],
     pub off: u8,
@@ -893,6 +895,12 @@ impl World {
     pub fn enemies(&self, a: u8, b: u8) -> bool {
         a != NOBODY && b != NOBODY && a != b && self.level(a, b) == 0
     }
+    /// The zone of a cell as a player knows it: of ground out of sight the one that it last saw.
+    pub fn shown_zone(&self, p: u8, c: u32) -> u8 {
+        let x = &self.players[p as usize];
+        let (z, old) = (self.zone[c as usize], x.zones[c as usize]);
+        if self.friends(z, p) || x.vis[c as usize] != 0 || self.friends(old, p) { z } else { old }
+    }
     /// The structure on a cell.
     pub fn on(&self, c: u32) -> Option<&Building> {
         match self.map.get(c).bld {
@@ -988,6 +996,7 @@ techs! {
     Shaped "Shaped charges" [120, 40, 40, 60], 45, 4, [Combining], "Draw charges of any shape in three dimensions.";
     Sabotage "Sabotage" [100, 40, 20, 20], 30, 4, [Combining], "Disguised spies destroy what they gather.";
     BlackMarket "Black market" [140, 40, 40, 40], 40, 4, [Sabotage Market], "Buy what your saboteurs gathered.";
+    Tubes "Three more barracks" [80, 100, 60, 0], 30, 0, [Combining], "Opens the other three spaces around every combining center: two barracks of each type in place of one.";
 }
 
 /// The research item that a building type needs.

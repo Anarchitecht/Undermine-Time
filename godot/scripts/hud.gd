@@ -605,9 +605,9 @@ func _tool_card() -> void:
 				_put(5, "Higher", func() -> void: t.h = mini(40 if t.what == R.K.TOWER else 3, t.h + 1), "Wheel up")
 				_put(6, "Lower", func() -> void: t.h = maxi(1, t.h - 1), "Wheel down")
 			if t.what == R.K.COMBINING:
-				_say("Yellow, magenta and cyan show the spaces for the melee, magic and ranged barracks around it. Click a place where at least one space of each colour shows.")
+				_say("Six barracks must fit around it: three at once (bright), three more after a research item (pale). Red marks what is in the way. Colours: yellow melee, magenta magic, cyan ranged.")
 			elif t.what in [R.K.MELEE, R.K.MAGIC, R.K.RANGED]:
-				_say("Click a marked space beside a combining center: a tube joins the two. Shift keeps the tool.")
+				_say("Click a marked space beside a combining center: a tube joins the two. Shift keeps the tool." + ("" if game.has(R.T.TUBES) else " A pale space opens with the research of three more barracks."))
 			else:
 				_say("Click a place. Shift keeps the tool.")
 		"charge":
@@ -1658,8 +1658,8 @@ func pause_menu() -> void:
 			items.append(Look.row([Look.label("Speed without other people"), Look.space(), Look.pick(["× 1", "× 2", "× 4", "× 8"], pace, func(i: int) -> void:
 				pace = i
 				game.bridge.pace([1, 2, 4, 8][i]))]))
-		items.append(Look.row([Look.label("My seat is played by"), Look.space(), Look.pick(["me", "the computer: medium", "the computer: hard"],
-			maxi(0, seats.get(game.player, PackedInt32Array([0, 0]))[1] - 1), func(i: int) -> void: game.act(R.Op.AUTO, [[0, 2, 3][i]]))]))
+		items.append(Look.row([Look.label("My seat is played by"), Look.space(), Look.pick(["me", "the computer"],
+			mini(1, seats.get(game.player, PackedInt32Array([0, 0]))[1]), func(i: int) -> void: game.act(R.Op.AUTO, [i]))]))
 		if finished:
 			items.append(wide.call(Look.button("Numbers of the match", func() -> void: open("results"), "", 17)))
 		else:

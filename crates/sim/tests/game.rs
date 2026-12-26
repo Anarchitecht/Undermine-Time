@@ -26,8 +26,8 @@ fn run(m: &mut Match, seconds: i32) {
 /// §19.4: the same commands give the same world.
 #[test]
 fn equal_runs_give_equal_worlds() {
-    let mut a = Match::new(&setup(5, 2, 2, 96));
-    let mut b = Match::new(&setup(5, 2, 2, 96));
+    let mut a = Match::new(&setup(5, 2, 1, 96));
+    let mut b = Match::new(&setup(5, 2, 1, 96));
     for _ in 0..20 {
         run(&mut a, 30);
         run(&mut b, 30);
@@ -38,7 +38,7 @@ fn equal_runs_give_equal_worlds() {
 /// §15.4: a rewind brings back the world of the earlier tick, and only the spent crystals differ.
 #[test]
 fn a_rewind_restores_the_world() {
-    let mut m = Match::new(&setup(2, 2, 3, 96));
+    let mut m = Match::new(&setup(2, 2, 1, 96));
     let mut past = Vec::new();
     let mut done = false;
     for _ in 0..50 * 60 * TPS {
@@ -74,7 +74,7 @@ fn a_rewind_restores_the_world() {
 #[test]
 fn arbitrary_commands_do_no_harm() {
     for number in 1..4u32 {
-        let mut m = Match::new(&setup(number, 2, 2, 96));
+        let mut m = Match::new(&setup(number, 2, 1, 96));
         run(&mut m, 420);
         let mut views = [Viewer::new(0), Viewer::new(1)];
         let mut r = u64::from(number) * 0x9E37_79B9;
@@ -165,7 +165,7 @@ fn every_number_of_players_settles() {
 /// Two computer players finish a match (§14).
 #[test]
 fn a_match_ends() {
-    let mut m = Match::new(&setup(4, 2, 2, 96));
+    let mut m = Match::new(&setup(4, 2, 1, 96));
     for _ in 0..90 {
         run(&mut m, 60);
         if m.world.over {
@@ -210,7 +210,7 @@ fn a_strike_that_ends_early_leaves_no_damage_on_its_way() {
 /// its load to the store of a player that does not exist.
 #[test]
 fn an_eliminated_player_leaves_no_worker_at_work() {
-    let mut m = Match::new(&setup(3, 3, 2, 96));
+    let mut m = Match::new(&setup(3, 3, 1, 96));
     run(&mut m, 5 * 60);
     let p = 1u8;
     let loaded = |m: &Match, p: u8| m.world.units.values().filter(|u| u.owner == p && u.carry.is_some()).count();

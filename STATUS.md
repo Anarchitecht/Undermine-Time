@@ -9,7 +9,7 @@ A specification file has five tasks: a writes it, b reviews it against the GDD, 
 A defect found outside a task is added under "Defects outside tasks" and is not corrected by the session that found it.
 
 
-## State of the playable game, 2026-12-25
+## State of the playable game, 2026-12-26
 
 The game runs from menu to victory against computer players and over the network. The task lines below are suspended, including those "in work" (`docs/decisions/2026-12-22-playable-game-first.md`).
 
@@ -21,11 +21,11 @@ The game runs from menu to victory against computer players and over the network
 | Packed game | `tools/export-game.sh`, `.github/workflows/game.yml` | Windows and Linux; the Windows program passes the runs `pages`, `guide`, `look` and `nature` on a Windows machine of GitHub |
 | Not checked | | speed on a graphics card, how the sound is heard by a person, a match over the internet, balance against people. No person has played one |
 
-Open work of the playable game, 2026-12-25:
+Open work of the playable game, 2026-12-26:
 
-- Hard against the hard player of 2026-12-24, both seats of maps 31 to 38 (96 × 96), 51 to 53 (128 × 128) and 71 to 74 (64 × 64): 29 of 30 matches won. The earlier player does not know the spaces of the combining center, so it has fewer tubes than it had. Before the spaces existed, the new economy alone won 20 of 20. Medium against hard: 0 of 10. How hard plays against people is not measured.
-- In 8 matches of two hard players (maps 61 to 68), 12 of the 16 cities had walls, up to 84 cells, and in 3 matches a player dug a tunnel under them. A match of this kind ends after 22 to 33 minutes. Walls from minute 13 instead of 18 stood in every city, but lost 26 of 40 matches against a version with fewer walls.
-- Walls and tunnels cost a hard player goods that it does not get back from them in matches between computer players: against one fixed earlier version it won 13 of 40 matches with both, 17 of 40 without walls and 18 of 40 without walls and tunnels. 40 matches do not tell these numbers apart with certainty. Both stay, because the game is about undermining walls.
+- The computer player against the one of 2026-12-25 (then called hard), both seats of maps 1 to 20, 41 to 60 and 101 to 120 (96 × 96): 78 of 120 matches won, 40 lost, 2 without a winner after 45 minutes. Both followed the rules of 2026-12-26 for the spaces. How it plays against people is not measured.
+- Measured with the player of 2026-12-25: in 8 matches of two computer players (maps 61 to 68), 12 of the 16 cities had walls, up to 84 cells, and in 3 matches a player dug a tunnel under them. Such a match ended after 22 to 33 minutes. Walls from minute 13 instead of 18 lost 26 of 40 matches against a version with fewer walls.
+- Also measured with it: walls and tunnels cost a computer player goods that it does not get back from them in matches between computer players. Against one fixed earlier version it won 13 of 40 matches with both, 17 of 40 without walls and 18 of 40 without walls and tunnels. 40 matches do not tell these numbers apart with certainty. Both stay, because the game is about undermining walls.
 - Food is short in the first 5 minutes.
 - Some matches between computer players have no winner after 45 minutes; a computer player digs no tunnel before it has seen 12 cells of enemy walls.
 - Water does not cross a dry cell whose ground is level with its surface; a channel has to start in the lake.
@@ -660,11 +660,11 @@ Open work of the playable game, 2026-12-25:
 | `PR9-13` | Frame rate after the art pass (`RT-05`) | open | | |
 | `PR9-14` | The owner's acceptance of each list entry; milestone audit | open | | |
 
-## `AL1` — Computer players of every difficulty level
+## `AL1` — Computer players
 
 | Task | Work | State | Commit | Sessions |
 |---|---|---|---|---|
-| `AL1-01` | Structure of the computer player: goals, plans, one part per system; definition of the difficulty levels | open | | |
+| `AL1-01` | Structure of the computer player: goals, plans, one part per system | open | | |
 | `AL1-02` | Economy and build order | open | | |
 | `AL1-03` | Fortification: walls, towers, gates | open | | |
 | `AL1-04` | Army: unit composition by intelligence; attack and defence | open | | |
@@ -673,10 +673,10 @@ Open work of the playable game, 2026-12-25:
 | `AL1-07` | Gliders; scenario test: it lands a unit behind a wall | open | | |
 | `AL1-08` | Spies; scenario test: it converts a building | open | | |
 | `AL1-09` | Time; scenario test: it reverses a lost fight by rewind | open | | |
-| `AL1-10` | Difficulty levels: what each level leaves out or delays | open | | |
+| `AL1-10` | Difficulty levels: what each level leaves out or delays | not performed (`docs/decisions/2026-12-26-six-barracks-one-computer.md`) | | |
 | `AL1-11` | Taking over the position of a disconnected player | open | | |
 | `AL1-12` | Processor time of 7 computer players within the tick budget | open | | |
-| `AL1-13` | Milestone audit; the owner plays each level | open | | |
+| `AL1-13` | Milestone audit; the owner plays against the computer | open | | |
 
 ## `AL2` — Balance by automated matches
 

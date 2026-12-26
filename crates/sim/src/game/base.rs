@@ -33,23 +33,28 @@ pub fn footprint(g: Grid, k: BK, c: u32, turn: u8) -> Option<Vec<u32>> {
 /// A space beside a combining center, at one of its six faces, for a barracks of one type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plot {
+    /// 0 lower right, 1 below, 2 lower left, 3 upper left, 4 above, 5 upper right.
     pub face: u8,
     /// Type of the barracks: melee, magic, ranged.
     pub t: usize,
+    /// True for the three spaces that open with `Tech::Tubes`.
+    pub second: bool,
     /// The cell that the tube crosses, and the middle of the barracks.
     pub lane: u32,
     pub cell: u32,
 }
 
-/// The six spaces of a combining center that stands on a cell: two for each type, at faces that lie
-/// opposite each other. A space outside the map is left out.
+/// The six spaces of a combining center that stands on a cell. The first three form a triangle, one
+/// for each type: magic above (north), melee to the lower right, ranged to the lower left. The other
+/// three lie opposite the space of the same type. A space outside the map is left out.
 pub fn plots(g: Grid, at: u32) -> Vec<Plot> {
-    const TYPE: [usize; DIRS] = [1, 0, 2, 1, 0, 2];
-    let step = |d: usize, n: i32| (0..n).try_fold(at, |c, _| g.nb(c, d));
+    const TYPE: [usize; DIRS] = [0, 1, 2, 0, 1, 2];
+    // A face lies between two directions, so the way out of it goes one step in each of them.
+    let step = |d: usize, n: i32| (0..n).try_fold(at, |c, _| g.nb(g.nb(c, d)?, (d + 1) % DIRS));
     (0..DIRS)
         .filter_map(|d| {
-            let (lane, cell) = (step(d, PLOT - 2)?, step(d, PLOT)?);
-            (g.disc(cell, 1).len() == DIRS + 1).then_some(Plot { face: d as u8, t: TYPE[d], lane, cell })
+            let (lane, cell) = (step(d, 1)?, step(d, PLOT / 2)?);
+            (g.disc(cell, 1).len() == DIRS + 1).then_some(Plot { face: d as u8, t: TYPE[d], second: d % 2 == 1, lane, cell })
         })
         .collect()
 }
@@ -74,11 +79,22 @@ impl World {
         v
     }
 
+    /// The cells between a combining center and the barracks that stand on its spaces, complete or
+    /// not: a tube crosses each of them, now or later.
+    fn lanes(&self, b: &Building) -> Vec<u32> {
+        if b.kind != BK::Combining || b.under() {
+            return Vec::new();
+        }
+        let stands = |x: &Plot| self.on(x.cell).is_some_and(|q| q.cell == x.cell && q.owner == b.owner && q.kind.barracks() == Some(x.t));
+        plots(self.grid, b.cell).into_iter().filter(stands).map(|x| x.lane).collect()
+    }
+
     /// Cells of the player that stay free for barracks and their tubes.
     pub fn reserved(&self, p: u8) -> BTreeSet<u32> {
         let mut out = BTreeSet::new();
         for b in self.blds.values().filter(|b| self.friends(b.owner, p)) {
             out.extend(&b.pipe);
+            out.extend(self.lanes(b));
             for x in self.open_plots(b) {
                 out.insert(x.lane);
                 out.extend(self.grid.disc(x.cell, 1));
@@ -106,6 +122,50 @@ impl World {
         {
             return Err("This building is not researched yet.");
         }
+        let made = self.check_site(p, k, c, turn, level)?;
+        if k == BK::Combining && level.is_none() {
+            self.check_group(p, c, made.1)?;
+        }
+        Ok(made)
+    }
+
+    /// Whether six barracks and their tubes fit around a combining center on a cell (§11.2).
+    fn check_group(&self, p: u8, c: u32, base: i32) -> Result<(), &'static str> {
+        const NO: &str = "Its six barracks and their tubes do not fit around it here.";
+        let v = plots(self.grid, c);
+        if v.len() < DIRS {
+            return Err("The map edge is too near for its six barracks.");
+        }
+        let mem = &self.players[p as usize].mem;
+        let dark = |q: &u32| mem.get(*q).known >> 15 == 0;
+        if v.iter().any(|x| dark(&x.lane) || self.grid.disc(x.cell, 1).iter().any(dark)) {
+            return Err("Not all the ground for its six barracks has been seen.");
+        }
+        let kept = self.reserved(p);
+        for x in v {
+            // The barracks of a center that was destroyed get their tubes back from a new one.
+            let old = self.on(x.cell).filter(|b| {
+                b.cell == x.cell && b.owner == p && b.kind.barracks() == Some(x.t) && b.tube == 0 && !b.under()
+            });
+            let floor = match old {
+                Some(b) => b.base,
+                // A hospital stands for any ordinary building that is no barracks: no other center
+                // has the space either.
+                None => self.check_site(p, BK::Hospital, x.cell, 0, None).map_err(|_| NO)?.1,
+            };
+            let y = self.map.get(x.lane);
+            let z = self.zone[x.lane as usize];
+            let mine = z == NOBODY || self.friends(z, p);
+            let fits = (floor - base).abs() <= 1 && y.top() <= floor.max(base);
+            if !fits || !mine || y.bld != 0 || y.wet(y.top()) || kept.contains(&x.lane) {
+                return Err(NO);
+            }
+        }
+        Ok(())
+    }
+
+    /// The part of `check_place` that looks at the ground alone.
+    fn check_site(&self, p: u8, k: BK, c: u32, turn: u8, level: Option<i32>) -> Result<(Vec<u32>, i32), &'static str> {
         let cells = self.footprint(k, c, turn).ok_or("There is no room at the map edge.")?;
         if k == BK::Gate
             && let Some(b) = self.on(c).filter(|b| b.owner == p && b.kind == BK::Wall)
@@ -122,6 +182,10 @@ impl World {
             if fort { cells.iter().map(|c| top(*c)).max().unwrap_or(0) } else { top(c) }
         });
         for &q in &cells {
+            let mem = self.players[p as usize].mem.get(q);
+            if mem.known >> 15 == 0 {
+                return Err("This ground has not been seen.");
+            }
             let x = self.map.get(q);
             if x.bld != 0 {
                 return Err("Another structure stands there.");
@@ -131,10 +195,6 @@ impl World {
             }
             if !fort && self.grid.is_edge(q) {
                 return Err("No building stands on the edge of the map.");
-            }
-            let mem = self.players[p as usize].mem.get(q);
-            if mem.known >> 15 == 0 {
-                return Err("This ground has not been seen.");
             }
             match level {
                 Some(l) => {
@@ -168,13 +228,22 @@ impl World {
                 }
             }
         }
-        if level.is_none() {
+        if level.is_some() {
+            // One cell holds one structure, so a building below would take the space from the barracks.
+            let kept = self.reserved(p);
+            if cells.iter().any(|c| kept.contains(c)) {
+                return Err("The ground above is kept for the barracks of a combining center.");
+            }
+        } else {
             let fits = |x: &Plot| x.cell == c && k.barracks() == Some(x.t);
             let own = || self.blds.values().filter(|b| self.friends(b.owner, p));
-            if own().any(|b| b.pipe.iter().any(|c| cells.contains(c))) {
+            if own().any(|b| b.pipe.iter().chain(&self.lanes(b)).any(|c| cells.contains(c))) {
                 return Err("The tube of a barracks runs there.");
             }
             let open: Vec<Plot> = own().flat_map(|b| self.open_plots(b)).collect();
+            if open.iter().any(|x| fits(x) && x.second) && !self.has(p, Tech::Tubes) {
+                return Err("This space opens with the research of three more barracks.");
+            }
             if !open.iter().any(fits)
                 && let Some(x) = open.iter().find(|x| {
                     cells.contains(&x.lane) || cells.iter().any(|c| self.grid.dist(*c, x.cell) <= 1)
@@ -594,6 +663,7 @@ impl World {
                     && *o == b.owner
                     && x.cell == b.cell
                     && b.kind.barracks() == Some(x.t)
+                    && (!x.second || self.has(*o, Tech::Tubes))
                     && (base - b.base).abs() <= 1
                     && self.map.get(x.lane).bld == 0
                     && self.map.get(x.lane).top() <= base.max(b.base)
@@ -1013,6 +1083,9 @@ impl World {
                 x.tech |= 1 << t;
                 x.research.retain(|r| r.0 != t);
                 self.note(p, &alloc::format!("Research complete: {}.", TECHS[t as usize].0));
+                if t == Tech::Tubes as u8 {
+                    self.link_tubes();
+                }
             }
         }
     }

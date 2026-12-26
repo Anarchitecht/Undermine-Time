@@ -5,9 +5,10 @@
 use super::grid::Grid;
 use super::tune::*;
 use super::world::*;
+use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
-/// The strength of a seat that the computer holds and that never gives an order.
+/// What a seat holds that nobody plays: it never gives an order. Only the lessons use it.
 pub const STILL: u8 = 9;
 
 /// What a part of the list does. Each part is: what, count of its numbers, its numbers.
@@ -192,6 +193,9 @@ impl World {
         let k = if uni { BK::Combining } else { k };
         let Some(cells) = self.footprint(k, c, turn) else { return };
         let tech = core::mem::replace(&mut self.players[p].tech, u64::MAX);
+        // A combining center asks to see the ground of its barracks too.
+        let near = self.grid.disc(c, if k == BK::Combining { PLOT + 1 } else { 0 });
+        let cells: Vec<u32> = cells.into_iter().chain(near).collect::<BTreeSet<u32>>().into_iter().collect();
         let known: Vec<u16> = cells.iter().map(|q| self.players[p].mem.get(*q).known).collect();
         for q in &cells {
             self.players[p].mem.at(*q).known |= 1 << 15;
