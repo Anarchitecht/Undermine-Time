@@ -10,7 +10,7 @@
 | `watch` | A match in which the computer also plays the seat of the person |
 | `look` | One picture of a grown city |
 | `spaces` | The tubes of a grown city cross free cells, and no structure reaches over its cells; every combining center has six spaces, three of them open before the research; pictures of the spaces around a combining center. `fit` checks the structures alone; with `TURNS=1` it prints the size at which each fits, for the table `LOT` in `godot/scripts/art.gd` |
-| `monument` | A time tower stands on 19 cells and is as high as the crystals in it demand; its ruins show crystals; pictures of the tower, of its ruins and of crystals in the ground |
+| `monument` | A time tower stands on 19 cells (`fit` checks that it stays on them at every stage) and is as high as the crystals in it demand; its ruins show crystals; pictures of the tower, of its ruins and of crystals in the ground |
 | `guide` | The arrival by glider with keys and a right click, the landing, and the steps shown to a new player |
 | `nature` | Every known tree and bush is drawn; pictures of a forest near and far, and of water |
 | `effects` | An explosion and its pieces, water, the three levels of graphics (uses the match of `bench`) |

@@ -1080,7 +1080,7 @@ static func _crate(k: Kit, p: Vector3, s := 0.26, turn := 0.0) -> void:
 # the border of its cells, where a unit, a tree or another structure can stand (`--test spaces`).
 const LOT := {
 	0: [30.0, 0.98], 4: [15.0, 1.0], 5: [15.0, 0.92], 6: [30.0, 0.99], 7: [30.0, 0.99], 9: [30.0, 0.92], 10: [45.0, 0.89],
-	11: [45.0, 0.91], 12: [30.0, 0.86], 13: [30.0, 1.0], 14: [15.0, 0.90], 15: [30.0, 0.87], 17: [0.0, 1.0],
+	11: [45.0, 0.91], 12: [30.0, 0.86], 13: [30.0, 1.0], 14: [15.0, 0.90], 15: [30.0, 0.87],
 }
 
 
@@ -1707,7 +1707,7 @@ static func _shard(k: Kit, foot: Vector3, dir: Vector3, tall: float, r: float, h
 
 # A crystal out of crystals: against its sides lean six smaller ones, three tall and three short,
 # in the other two hues, and each of them is built like the whole.
-static func _cluster(k: Kit, foot: Vector3, dir: Vector3, tall: float, r: float, hue: int, deep: int, turn: float, out := Vector3.ZERO) -> void:
+static func _cluster(k: Kit, foot: Vector3, dir: Vector3, tall: float, r: float, hue: int, deep: int, turn: float, out := Vector3.ZERO, lean := 1.0) -> void:
 	var was := k.fine
 	k.fine = was or k.split and tall < 0.60
 	_shard(k, foot, dir, tall, r, hue, tall > 0.9, 6 if tall > 0.45 else 4)
@@ -1720,7 +1720,7 @@ static func _cluster(k: Kit, foot: Vector3, dir: Vector3, tall: float, r: float,
 			if o.dot(out) < -0.6:
 				continue
 			var big := i % 2 == 0
-			_cluster(k, foot + o * r * 1.05, up + o * (0.10 if big else 0.30), tall * ((0.66 if big else 0.40) - 0.03 * (i / 2)), r * (0.56 if big else 0.46), hue + (1 if big else 2), deep - 1, turn + 0.5, o)
+			_cluster(k, foot + o * r * 1.05, up + o * (0.10 if big else 0.30) * lean, tall * ((0.66 if big else 0.40) - 0.03 * (i / 2)), r * (0.56 if big else 0.46), hue + (1 if big else 2), deep - 1, turn + 0.5, o, lean)
 	k.fine = was
 
 
@@ -1729,17 +1729,35 @@ static func monument(stage: int) -> float:
 	return 6.6 + 0.65 * stage
 
 
-# Time tower: a monument out of nothing but crystals. Every stage adds a cluster to the spire.
+# How far a time tower reaches from its middle, at every stage: the largest circle on its 19 cells
+# has the radius 2.07.
+const REACH := 2.05
+
+
+# Time tower: a monument out of nothing but crystals. Every stage adds a cluster to the spire. It
+# grows in height alone: the crystals of a taller tower lean less, and its width is brought to REACH.
 static func _time_tower(k: Kit, stage: int) -> void:
+	var first := Kit.new()
+	_spire(first, stage)
+	var far := 0.0
+	for p: Vector3 in first.done().surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		far = maxf(far, Vector2(p.x, p.z).length())
+	k.lot = Transform3D(Basis.from_scale(Vector3(REACH / far, 1, REACH / far)), Vector3.ZERO)
+	k.tilt = k.lot.basis.inverse().transposed()
+	_spire(k, stage)
+
+
+static func _spire(k: Kit, stage: int) -> void:
 	var tall := monument(stage)
-	var wide := 0.70 + 0.016 * stage
-	_cluster(k, Vector3(0, -0.2, 0), Vector3.UP, tall + 0.2, wide, 0, 3, 0.0)
+	var wide := 0.70
+	var lean := monument(0) / tall
+	_cluster(k, Vector3(0, -0.2, 0), Vector3.UP, tall + 0.2, wide, 0, 3, 0.0, Vector3.ZERO, lean)
 	# Clusters up the spire, turned by the golden angle from one to the next.
 	for i in 3 + stage:
 		var t := (i + 0.5) / (3 + stage)
 		var a := i * 2.39996
 		var o := Vector3(sin(a), 0, cos(a))
-		_cluster(k, o * wide * 0.70 + Vector3(0, lerpf(0.34, 0.60, t) * tall, 0), Vector3.UP * 2.2 + o, lerpf(0.30, 0.17, t) * tall, lerpf(0.26, 0.17, t), 1 + i % 2, 1, a, o)
+		_cluster(k, o * wide * 0.70 + Vector3(0, lerpf(0.34, 0.60, t) * tall, 0), Vector3.UP * 2.2 + o * lean, lerpf(0.30, 0.17, t) * tall, lerpf(0.26, 0.17, t), 1 + i % 2, 1, a, o, lean)
 
 
 # One cell of a wall, a gate or a sluice. Side i of the hexagon faces the neighbour i.

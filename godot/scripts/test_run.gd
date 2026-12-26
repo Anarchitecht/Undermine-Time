@@ -373,6 +373,18 @@ func fit() -> void:
 							s -= 0.01
 						room = minf(room, s)
 			check(most <= 0.035, "%s stays on its cells: %.2f beyond, share that fits %.2f" % [g.kinds[k][0], most, room])
+	# A time tower grows in height alone: every part of it, at any height, stays on its 19 cells.
+	var tower: Array = Array(g.bridge.footprint(R.K.TIME_TOWER, c, 0)).map(func(q: int) -> Vector2: return Vector2(g.place(q, 0).x, g.place(q, 0).z))
+	var middle: Vector2 = tower.reduce(func(a: Vector2, q: Vector2) -> Vector2: return a + q, Vector2.ZERO) / tower.size()
+	for stage in 13:
+		var m: ArrayMesh = A.structure(R.K.TIME_TOWER, 0, 5, 0, stage / 5.0)
+		var beyond := -INF
+		var far := 0.0
+		for part: ArrayMesh in [m, m.get_meta("fine")] if m.has_meta("fine") else [m]:
+			for v: Vector3 in part.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				beyond = maxf(beyond, _beyond(middle + Vector2(v.x, v.z), tower))
+				far = maxf(far, Vector2(v.x, v.z).length())
+		check(tower.size() == 19 and beyond <= 0.0 and absf(far - A.REACH) < 0.01, "time tower, stage %d: %d cells, reaches %.2f from its middle, %.1f high" % [stage, tower.size(), far, m.get_aabb().end.y])
 
 
 # The size at which a structure fits, for each turn: for the table LOT in art.gd.
