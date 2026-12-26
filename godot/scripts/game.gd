@@ -198,7 +198,7 @@ func _step(delta: float) -> void:
 	picture_at -= delta
 	if picture_at <= 0.0:
 		picture_at = 0.6
-		hud.minimap(bridge.picture(PackedColorArray(Art.COLOURS), -1 if land.style == 0 else land.high()), bridge.size())
+		hud.minimap(bridge.picture(PackedColorArray(Art.COLOURS), -1 if land.style == 0 else land.high(), R.crystal(0)), bridge.size())
 	hud.refresh(delta)
 
 
@@ -501,6 +501,33 @@ func middle(cells: PackedInt32Array, base: int) -> Vector3:
 	return p
 
 
+# The height of a structure as it is drawn, in cell widths.
+func tall(v: PackedInt32Array) -> float:
+	var h := maxi(1, v[4]) * LH + (0.9 if v[15] == 1 else 0.0)
+	if v[0] == R.K.TIME_TOWER:
+		h = Art.monument(v[9]) * (1.0 if v[8] == 1 else 0.4)
+	# A level view cuts off what stands above it.
+	return minf(h, (land.high() + 1 - v[3]) * LH) if land.style in [1, 2] else h
+
+
+# A time tower grows out of the ground while it is built, and rises or sinks to a new stage.
+func _grow(b: Dictionary, part: float, before: int) -> void:
+	var goal := Vector3.ONE * (1.0 if b.v[8] == 1 else lerpf(0.30, 1.0, part))
+	if b.rise != null:
+		if not whole and b.rise.is_running() and b.goal == goal and (before == b.v[9] or b.v[8] == 0):
+			return
+		b.rise.kill()
+		b.rise = null
+	b.goal = goal
+	if before >= 0 and b.v[8] == 1 and before != b.v[9]:
+		b.node.scale.y = Art.monument(before) / Art.monument(b.v[9])
+	if before < 0 or whole or b.node.scale.is_equal_approx(goal):
+		b.node.scale = goal
+		return
+	b.rise = create_tween()
+	b.rise.tween_property(b.node, "scale", goal, 1.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
 func fort(c: int, seen: Dictionary) -> bool:
 	var b: int = bridge.on(c) if c >= 0 else 0
 	return b != 0 and seen.has(b) and seen[b].v[0] in [R.K.TOWER, R.K.WALL, R.K.GATE, R.K.SLUICE]
@@ -512,8 +539,9 @@ func building(id: int, v: PackedInt32Array) -> void:
 		var n := MeshInstance3D.new()
 		n.material_override = Art.material()
 		add_child(n)
-		blds[id] = {v = v, node = n, key = "", tube = null, tube_to = 0, site = null, look = [], mesh = null}
+		blds[id] = {v = v, node = n, key = "", tube = null, tube_to = 0, site = null, look = [], mesh = null, rise = null, goal = Vector3.ONE}
 	var b: Dictionary = blds[id]
+	var before: int = -1 if fresh else b.v[9]
 	b.v = v
 	var cells := v.slice(20, 20 + v[19])
 	b.node.position = middle(cells, v[3])
@@ -537,9 +565,12 @@ func building(id: int, v: PackedInt32Array) -> void:
 					_mesh(o)
 	b.links = links
 	_mesh(id)
+	if v[0] == R.K.TIME_TOWER:
+		_grow(b, part, before)
+		part = 1.0
 	b.look = [solid, clampf(1.0 - float(v[6]) / maxf(1.0, v[7]), 0.0, 1.0) if v[8] == 1 else 0.0, part, bits.busy(self, b), maxi(1, v[4])]
 	Art.dress(b.node, b.node.mesh, b.look)
-	if v[8] == 0 and (not own.has(id) or own[id][1] > 0):
+	if v[8] == 0 and v[0] != R.K.TIME_TOWER and (not own.has(id) or own[id][1] > 0):
 		# The scaffold grows with the structure.
 		if b.site == null:
 			b.site = MeshInstance3D.new()
@@ -583,10 +614,10 @@ func _mesh(id: int) -> void:
 				links |= 1 << d
 				if blds[bridge.on(c)].v[0] == R.K.TOWER:
 					links |= 64 << d
-	var key := "%d|%d|%d|%d|%d|%d|%d|%d" % [v[0], v[1], v[4], links, v[9] / 12, v[13], v[14], v[15]]
+	var key := "%d|%d|%d|%d|%d|%d|%d|%d" % [v[0], v[1], v[4], links, v[9] if v[0] == R.K.TIME_TOWER else v[9] / 12, v[13], v[14], v[15]]
 	if key != b.key:
 		b.key = key
-		b.mesh = Art.structure(v[0], v[1], maxi(1, v[4]), links, (v[9] / 12) / 5.0, v[13] == 1, v[15] == 1, v[14] == 1)
+		b.mesh = Art.structure(v[0], v[1], maxi(1, v[4]), links, v[9] / 5.0 if v[0] == R.K.TIME_TOWER else (v[9] / 12) / 5.0, v[13] == 1, v[15] == 1, v[14] == 1)
 		Art.dress(b.node, b.mesh, b.look if not b.look.is_empty() else [1.0, 0.0, 1.0, false, 1])
 
 
@@ -605,8 +636,11 @@ func thing(kind: int, id: int, v: PackedInt32Array) -> void:
 			name = ["food", "timber", "stone", "metal", "crystal"][best]
 			at = place(id, bridge.cell(id)[1])
 		R.It.RUIN:
-			name = "ruin"
+			# Ruins with time crystals show them.
+			name = "shards" if v[4] > 0 else "ruin"
 			at = place(v[6], bridge.cell(v[6])[1])
+			if things.has(key):
+				things[key].mesh = Art.thing(name)
 		R.It.CHARGE:
 			if v[1] == 1:
 				name = "charge"
@@ -772,9 +806,9 @@ func look_under_mouse() -> void:
 	hover_unit = unit_at(m)
 	hover_bld = 0
 	if hover.size() == 3:
-		hover_bld = bridge.on(hover[0])
+		hover_bld = tall_at(m)
 		if hover_bld == 0:
-			hover_bld = tall_at(m)
+			hover_bld = bridge.on(hover[0])
 		if hover_bld != 0 and blds.has(hover_bld) and land.style == 1 and blds[hover_bld].v[3] > land.high():
 			hover_bld = 0
 
@@ -784,12 +818,15 @@ func tall_at(m: Vector2) -> int:
 	var o := cam.project_ray_origin(m)
 	var d := cam.project_ray_normal(m)
 	var best := 0
-	var near := 1e9
+	# Nothing behind the ground that the mouse shows counts.
+	var near := (hover[1] * LH - o.y) / d.y if hover.size() == 3 and d.y < -0.01 else 1e9
 	for id: int in blds:
 		var v: PackedInt32Array = blds[id].v
 		var p: Vector3 = blds[id].node.position
-		var r := 1.15 if v[19] > 4 else (0.9 if v[19] > 1 else 0.5)
-		var h := maxf(1, v[4]) * LH + (0.9 if v[15] == 1 else 0.0)
+		var r := 2.1 if v[19] > 7 else 1.15 if v[19] > 4 else (0.9 if v[19] > 1 else 0.5)
+		var h := tall(v)
+		if h <= 0.0:
+			continue
 		# The point of the ray that is nearest to the axis of the structure.
 		var a := Vector2(d.x, d.z)
 		var w := Vector2(p.x - o.x, p.z - o.z)
@@ -798,6 +835,9 @@ func tall_at(m: Vector2) -> int:
 		var t := w.dot(a) / a.length_squared()
 		if t < near and t > 0 and (w - a * t).length() < r:
 			var y := o.y + d.y * t
+			# A time tower is wide at its foot and narrow above.
+			if v[0] == R.K.TIME_TOWER and (w - a * t).length() > lerpf(2.1, 0.5, clampf((y - p.y) / (h * 0.5), 0.0, 1.0)):
+				continue
 			if y > p.y and y < p.y + h:
 				near = t
 				best = id

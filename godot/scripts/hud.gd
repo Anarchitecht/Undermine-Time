@@ -29,6 +29,7 @@ var game: Node
 var root := Control.new()
 var overlay := Overlay.new()
 var screen := ColorRect.new()
+var gems: Array[ColorRect] = []
 var stock_labels: Array[Label] = []
 var pop_label: Label
 var spy_label: Label
@@ -157,6 +158,16 @@ func _top() -> void:
 		dot.color = R.RES_COL[i]
 		dot.custom_minimum_size = Vector2(12, 12)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if i == 4:
+			# Time crystals have three hues that change.
+			dot.color = Color.TRANSPARENT
+			for j in 3:
+				var part := ColorRect.new()
+				part.position.x = 4 * j
+				part.size = Vector2(4, 12)
+				part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				dot.add_child(part)
+				gems.append(part)
 		var l := Look.label("0", 16)
 		l.custom_minimum_size.x = 92
 		l.tooltip_text = "%s: amount in store / room" % R.RES[i]
@@ -385,6 +396,8 @@ func refresh(delta: float) -> void:
 				b.text = b.get_meta("whole").get_slice(" (", 0) if small else b.get_meta("whole")
 		for l in stock_labels:
 			l.custom_minimum_size.x = 48 if small else 92
+	for j in 3:
+		gems[j].color = R.crystal(j)
 	for i in 5:
 		stock_labels[i].text = "%d / %d" % [me[i], me[5 + i]] if me[5 + i] < 1000000 and not small else str(me[i])
 		stock_labels[i].add_theme_color_override("font_color", Look.GOLD if me[i] >= me[5 + i] and me[5 + i] > 0 else Look.INK)

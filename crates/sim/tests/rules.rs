@@ -248,6 +248,30 @@ fn a_fallen_time_tower_takes_its_crystals_from_the_stock() {
     assert_eq!(m.world.ruins.values().map(|r| r.goods[CRYSTALS]).sum::<i32>(), 110);
 }
 
+/// §15.7: a time tower stands on 19 cells and grows with its crystals, and an enemy who sees it sees
+/// how far; who does not see it keeps the last picture.
+#[test]
+fn a_time_tower_grows_with_its_crystals() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    let t = built(&mut m.world, 0, BK::TimeTower, c, 1);
+    assert_eq!(m.world.blds[&t].cells.len(), 19);
+    let near = at(&m.world, 24, 20);
+    let u = man(&mut m.world, 1, [1, 0, 0], near);
+    let stage = |m: &Match| m.world.players[1].seen[&t].open;
+    for (n, s) in [(0, 0), (3, 0), (4, 1), (100, 5), (575, 11), (576, 12), (5000, 12)] {
+        m.world.blds.get_mut(&t).unwrap().crystals = n;
+        m.world.units.get_mut(&u).unwrap().hp = SOLDIER_HP;
+        run(&mut m, 10);
+        assert_eq!(stage(&m), s, "{n} crystals");
+    }
+    m.world.units.remove(&u);
+    run(&mut m, 10);
+    m.world.blds.get_mut(&t).unwrap().crystals = 0;
+    run(&mut m, 40);
+    assert_eq!(stage(&m), 12);
+}
+
 /// §8.1: a store that does not work holds its share of the stock and no more.
 #[test]
 fn a_broken_store_takes_no_more_than_there_is() {
@@ -771,7 +795,7 @@ fn the_switch_order_sends_one_worker() {
 fn a_player_without_a_center_is_captured_inside_its_walls() {
     let mut m = arena();
     let c = at(&m.world, 30, 30);
-    let ring: Vec<u32> = m.world.grid.disc(c, 6).into_iter().filter(|q| m.world.grid.dist(*q, c) == 6).collect();
+    let ring: Vec<u32> = m.world.grid.disc(c, 7).into_iter().filter(|q| m.world.grid.dist(*q, c) == 7).collect();
     for q in ring {
         built(&mut m.world, 1, BK::Wall, q, 3);
     }
@@ -781,7 +805,7 @@ fn a_player_without_a_center_is_captured_inside_its_walls() {
     m.world.destroy(old[0]);
     man(&mut m.world, 1, [1, 0, 0], c + 20);
     m.world.zones();
-    let (a, b) = (at(&m.world, 27, 30), at(&m.world, 33, 30));
+    let (a, b) = (at(&m.world, 27, 30), at(&m.world, 34, 30));
     built(&mut m.world, 0, BK::Center, a, 1);
     run(&mut m, 40);
     assert_eq!(m.world.blds[&g].owner, 1);
@@ -1332,4 +1356,52 @@ fn ruins_of_a_neutral_time_tower_end_nobody() {
     assert!(w.ruins.values().any(|r| r.time_tower == Some(NOBODY) && r.goods[CRYSTALS] > 50));
     built(w, 0, BK::TimeTower, c, 1);
     assert!(w.players.iter().all(|p| p.alive));
+}
+
+/// §5.8: a time tower beside the middle of the ruins takes them over too, when a cell at their edge
+/// lies lower.
+#[test]
+fn ruins_are_claimed_from_their_side() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let c = at(w, 30, 30);
+    let t = built(w, 1, BK::TimeTower, c, 1);
+    w.blds.get_mut(&t).unwrap().crystals = 100;
+    w.destroy(t);
+    let edge = w.grid.disc(c, 2).into_iter().find(|q| w.grid.dist(*q, c) == 2 && *q < c).unwrap();
+    let top = w.map.get(edge).top();
+    w.map.at(edge).mat[top as usize - 1] = OPEN;
+    for q in w.grid.disc(c, 9) {
+        let k = *w.map.get(q);
+        let x = w.players[0].mem.at(q);
+        (x.column, x.known) = (k, u16::MAX);
+    }
+    w.players[0].tech |= 1 << Tech::TimeTower as u32;
+    w.zones();
+    assert!(w.check_place(0, BK::TimeTower, c, 0, None).is_err());
+    let side = w.grid.disc(c, 4).into_iter().find(|q| w.check_place(0, BK::TimeTower, *q, 0, None).is_ok());
+    let (cells, _) = w.check_place(0, BK::TimeTower, side.expect("a place beside it"), 0, None).unwrap();
+    assert!(w.ruin_at(&cells).is_some());
+}
+
+/// §11.2: workers without an order open no pit in the spaces of a combining center.
+#[test]
+fn no_pit_opens_in_the_spaces_of_a_center() {
+    for center in [false, true] {
+        let mut m = arena();
+        let w = &mut m.world;
+        let c = at(w, 16, 12);
+        let x = sim::game::base::plots(w.grid, c).remove(0);
+        let top = w.map.get(c).top();
+        w.map.at(x.cell).mat[top as usize - 2] = ORE;
+        w.players[0].mem.at(x.cell).column.mat[top as usize - 2] = ORE;
+        if center {
+            built(w, 0, BK::Combining, c, 1);
+        }
+        w.players[0].stock[METAL] = 0;
+        let hall = at(w, 5, 5);
+        (0..3).for_each(|i| drop(worker(w, 0, hall + 4 + i)));
+        run(&mut m, 60 * TPS);
+        assert_eq!(m.world.map.get(x.cell).top() == top, center, "with a center: {center}");
+    }
 }

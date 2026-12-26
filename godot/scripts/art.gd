@@ -669,7 +669,7 @@ static func _load(k: Kit, what: int, td: float) -> void:
 	for i in 4:
 		var p := Vector3(-0.075 + 0.05 * i, 0.735 + 0.03 * (i % 2), z + 0.04 * (1 - 2 * (i % 2)))
 		if what == 4:
-			k.rod(p, p + Vector3(0.05 * (i - 1.5), 0.13, 0), 0.035, Color(c, 0.5), 4, 0.004)
+			_shard(k, p, Vector3(0.05 * (i - 1.5), 0.13, 0), 0.19, 0.036, i, false, 4)
 		elif what == 2:
 			k.box(p, Vector3(0.11, 0.09, 0.10), c.darkened(0.08 * i), i * 0.7)
 		else:
@@ -1080,7 +1080,7 @@ static func _crate(k: Kit, p: Vector3, s := 0.26, turn := 0.0) -> void:
 # the border of its cells, where a unit, a tree or another structure can stand (`--test spaces`).
 const LOT := {
 	0: [30.0, 0.98], 4: [15.0, 1.0], 5: [15.0, 0.92], 6: [30.0, 0.99], 7: [30.0, 0.99], 9: [30.0, 0.92], 10: [45.0, 0.89],
-	11: [45.0, 0.91], 12: [30.0, 0.86], 13: [30.0, 1.0], 14: [15.0, 0.90], 15: [30.0, 0.87], 17: [30.0, 1.0],
+	11: [45.0, 0.91], 12: [30.0, 0.86], 13: [30.0, 1.0], 14: [15.0, 0.90], 15: [30.0, 0.87], 17: [0.0, 1.0],
 }
 
 
@@ -1126,7 +1126,7 @@ static func structure(kind: int, player: int, h: int, links := 0, open := 0.0, p
 		15:
 			_pump(k, c)
 		17:
-			_time_tower(k, y, c)
+			_time_tower(k, roundi(open * 5.0))
 		_:
 			k.stuff = STONEWORK
 			k.post(Vector3.ZERO, 1.0, 1.0, maxf(y, 0.4), STONE, 6)
@@ -1649,7 +1649,7 @@ static func _market(k: Kit, y: float, c: Color) -> void:
 						k.box(p + Vector3(0, 0.03, 0), Vector3(0.12, 0.06, 0.22), Color(0.86, 0.66, 0.40), 0.1 * j, 0.0, false, 0.8)
 						k.box(p + Vector3(0, 0.09, 0), Vector3(0.12, 0.06, 0.22), Color(0.92, 0.72, 0.44), 0.4, 0.0, false, 0.8)
 					else:
-						k.post(p, 0.05, 0.0, 0.18, Color(GLOW, 0.5), 5)
+						_shard(k, p, Vector3.UP, 0.20, 0.045, j, false, 5)
 		k.base = keep
 	_crate(k, Vector3(1.05, 0.04, 0.52), 0.26, 0.4)
 	_crate(k, Vector3(1.10, 0.30, 0.50), 0.18, 0.9)
@@ -1675,59 +1675,71 @@ static func _pump(k: Kit, c: Color) -> void:
 	k.box(Vector3(-0.22, 0.86, 0), Vector3(0.24, 0.12, 0.24), c, 0.0, 0.0, true, 0.4)
 
 
-# Time tower: a spire with a crystal that hovers in golden rings.
-static func _time_tower(k: Kit, y: float, c: Color) -> void:
-	var glow := Color(GLOW, 0.5)
-	var gold := Color(0.90, 0.74, 0.34)
-	var slate := Color(0.34, 0.36, 0.46)
-	k.stuff = STONEWORK
-	k.post(Vector3(0, -0.2, 0), 1.46, 1.40, 0.34, STONE.darkened(0.25), 6)
-	k.post(Vector3(0, 0.14, 0), 1.16, 1.10, 0.16, STONE.darkened(0.12), 6)
-	k.post(Vector3(0, 0.30, 0), 0.66, 0.40, y * 0.62 - 0.30, slate, 6, 0.0, false)
-	k.stuff = PLAIN
-	k.post(Vector3(0, y * 0.62, 0), 0.40, 0.56, 0.12, slate.lightened(0.12), 6)
-	k.post(Vector3(0, y * 0.62 + 0.12, 0), 0.58, 0.58, 0.06, gold, 6)
-	k.post(Vector3(0, y * 0.32, 0), 0.575, 0.565, 0.13, c, 6)
-	# Horns that hold the crystal.
-	for i in 6:
-		var a := TAU * i / 6.0
+# The colour of a part of a time crystal: one of three hues, which the shader moves (crystal.gdshaderinc).
+static func gem(hue: int, light: float, edge := false) -> Color:
+	return Color((hue % 3) * 0.5, light, 0.0, 0.125 if edge else 0.25)
+
+
+# One crystal: a prism whose sides differ in lightness, darker at the foot, wider towards its
+# shoulder, and a tip that lies a little to one side.
+static func _shard(k: Kit, foot: Vector3, dir: Vector3, tall: float, r: float, hue: int, edge: bool, n := 6) -> void:
+	var up := dir.normalized()
+	var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+	var top := maxf(tall - r * 2.6, tall * 0.55)
+	var tip := foot + up * tall + side * r * 0.18
+	for i in n:
+		var a := side.rotated(up, TAU * i / n)
+		var b := side.rotated(up, TAU * (i + 1) / n)
+		var l: float = [0.62, 0.36, 0.80, 0.48, 0.70, 0.42][i % 6]
+		var low := gem(hue, l * 0.35, edge)
+		var mid := gem(hue, l, edge)
+		var high := gem(hue, minf(1.0, l + 0.30), edge)
+		var p := foot + a * r * 0.78
+		var q := foot + b * r * 0.78
+		var u := foot + up * (top + r * 0.25 * (i % 2)) + a * r
+		var v := foot + up * (top + r * 0.25 * ((i + 1) % n % 2)) + b * r
+		var m := a + b
+		k._loft_tri(p, u, v, m, m, m, low, mid, mid)
+		k._loft_tri(p, v, q, m, m, m, low, mid, low)
+		m = m.normalized() + up * 0.5
+		k._loft_tri(u, tip, v, m, m, m, mid, high, mid)
+
+
+# A crystal out of crystals: against its sides lean six smaller ones, three tall and three short,
+# in the other two hues, and each of them is built like the whole.
+static func _cluster(k: Kit, foot: Vector3, dir: Vector3, tall: float, r: float, hue: int, deep: int, turn: float, out := Vector3.ZERO) -> void:
+	var was := k.fine
+	k.fine = was or k.split and tall < 0.60
+	_shard(k, foot, dir, tall, r, hue, tall > 0.9, 6 if tall > 0.45 else 4)
+	if deep > 0:
+		var up := dir.normalized()
+		var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+		for i in 6:
+			var o := side.rotated(up, turn + TAU * i / 6.0)
+			# Those that would stand inside the larger crystal behind are left out.
+			if o.dot(out) < -0.6:
+				continue
+			var big := i % 2 == 0
+			_cluster(k, foot + o * r * 1.05, up + o * (0.10 if big else 0.30), tall * ((0.66 if big else 0.40) - 0.03 * (i / 2)), r * (0.56 if big else 0.46), hue + (1 if big else 2), deep - 1, turn + 0.5, o)
+	k.fine = was
+
+
+# The height of a time tower in cell widths: it grows by one stage at a time with the crystals in it.
+static func monument(stage: int) -> float:
+	return 6.6 + 0.65 * stage
+
+
+# Time tower: a monument out of nothing but crystals. Every stage adds a cluster to the spire.
+static func _time_tower(k: Kit, stage: int) -> void:
+	var tall := monument(stage)
+	var wide := 0.70 + 0.016 * stage
+	_cluster(k, Vector3(0, -0.2, 0), Vector3.UP, tall + 0.2, wide, 0, 3, 0.0)
+	# Clusters up the spire, turned by the golden angle from one to the next.
+	for i in 3 + stage:
+		var t := (i + 0.5) / (3 + stage)
+		var a := i * 2.39996
 		var o := Vector3(sin(a), 0, cos(a))
-		var yy := y * 0.62 + 0.15
-		k.rod(o * 0.52 + Vector3(0, yy, 0), o * 0.62 + Vector3(0, yy + 0.42, 0), 0.060, slate, 5, 0.045)
-		k.rod(o * 0.62 + Vector3(0, yy + 0.40, 0), o * 0.44 + Vector3(0, yy + 0.86, 0), 0.045, slate.lightened(0.08), 5, 0.006)
-		# Small pillars with crystals at the corners, and ribs down the spire.
-		k.stuff = PLAIN
-		k.post(o * 1.12 + Vector3(0, 0.14, 0), 0.13, 0.09, 0.62, STONE, 6)
-		k.post(o * 1.12 + Vector3(0, 0.76, 0), 0.12, 0.12, 0.05, gold, 6)
-		k.post(o * 1.12 + Vector3(0, 0.81, 0), 0.05, 0.085, 0.10, glow, 5, 0.0, false)
-		k.post(o * 1.12 + Vector3(0, 0.91, 0), 0.085, 0.0, 0.24, glow, 5)
-		k.rod(o * 0.70 + Vector3(0, 0.30, 0), o * 0.42 + Vector3(0, y * 0.62, 0), 0.055, slate.lightened(0.14), 4)
-	# A clock face on three sides.
-	for i in 3:
-		var at := _face(Vector3(0, y * 0.47, 0), TAU * i / 3.0 + PI / 6.0, 0.425)
-		var keep := k.base
-		k.base = at
-		k.rod(Vector3(0, 0, -0.02), Vector3(0, 0, 0.05), 0.24, gold, 12)
-		k.rod(Vector3(0, 0, 0.05), Vector3(0, 0, 0.056), 0.195, Color(0.96, 0.95, 0.90), 12)
-		k.box(Vector3(0, 0.065, 0.062), Vector3(0.025, 0.15, 0.008), HOLE, 0.0, 0.0, false)
-		k.box(Vector3(0.05, 0.0, 0.062), Vector3(0.10, 0.025, 0.008), HOLE, 0.0, 0.0, false)
-		k.base = keep
-	_arch(k, _face(Vector3(0, 0.30, 0), -PI / 6.0, 0.535), 0.30, 0.52, gold, Color(0.30, 0.55, 0.65))
-	k.limb = HOVERS
-	k.post(Vector3(0, y * 0.62 + 0.42, 0), 0.0, 0.27, 0.42, glow, 6)
-	k.post(Vector3(0, y * 0.62 + 0.84, 0), 0.27, 0.0, 0.80, Color(0.72, 0.98, 1.0, 0.5), 6)
-	k.limb = TURNS
-	for j in 2:
-		var rad := 0.80 - 0.16 * j
-		var keep := k.base
-		k.base = Transform3D(Basis(Vector3(1, 0, 0.4 - 0.8 * j).normalized(), 0.42 - 0.95 * j), Vector3(0, y * 0.62 + 0.80, 0))
-		for i in 18:
-			var a := TAU * i / 18.0
-			var b := TAU * (i + 1) / 18.0
-			k.rod(Vector3(sin(a), 0, cos(a)) * rad, Vector3(sin(b), 0, cos(b)) * rad, 0.035 - 0.008 * j, gold, 4, -1.0, false)
-		k.ball(Vector3(rad, 0, 0), 0.075, glow, 1.0, 6, 4)
-		k.base = keep
-	k.limb = STILL
+		_cluster(k, o * wide * 0.70 + Vector3(0, lerpf(0.34, 0.60, t) * tall, 0), Vector3.UP * 2.2 + o, lerpf(0.30, 0.17, t) * tall, lerpf(0.26, 0.17, t), 1 + i % 2, 1, a, o)
 
 
 # One cell of a wall, a gate or a sluice. Side i of the hexagon faces the neighbour i.
@@ -2069,15 +2081,19 @@ static func thing(name: String) -> ArrayMesh:
 			k.ball(Vector3(0.26, 0.06, 0.20), 0.09, Color(0.66, 0.44, 0.30), 0.8, 6, 3)
 			k.ball(Vector3(-0.26, 0.05, -0.18), 0.08, Color(0.72, 0.48, 0.32), 0.8, 6, 3)
 		"crystal":
-			var q := Color(GLOW, 0.5)
-			for j in 7:
-				var a := j * 2.4
-				var o := Vector3(sin(a), 0, cos(a)) * (0.13 if j > 0 else 0.0)
-				var tall := 0.46 if j == 0 else 0.18 + 0.04 * (j % 3)
-				var top := o * 1.8 + Vector3(0, tall, 0)
-				k.rod(o, top, 0.045 if j else 0.065, q.darkened(0.10 * (j % 3)), 5, 0.055 if j else 0.08, false)
-				k.rod(top, top + (top - o).normalized() * 0.12, 0.055 if j else 0.08, q.lightened(0.35), 5, 0.0, false)
-			_crown(k, Vector3(0, 0.0, 0), 0.20, DARK, 11)
+			_cluster(k, Vector3.ZERO, Vector3.UP, 0.62, 0.10, 0, 1, 0.0)
+			for j in 3:
+				var a := TAU * j / 3.0
+				var o := Vector3(sin(a), 0, cos(a))
+				_cluster(k, o * 0.16, Vector3.UP + o * 0.7, 0.36, 0.065, 1 + j % 2, 1, a)
+		"shards":
+			# What is left of a time tower: its spire in pieces, and the clusters of its foot.
+			for j in 3:
+				var a := TAU * j / 3.0 + 0.5
+				var o := Vector3(sin(a), 0, cos(a))
+				_shard(k, o * 0.5 + Vector3(0, 0.25, 0), o + Vector3(0, 0.10, 0), 1.4, 0.34, j, true)
+				_shard(k, o * 0.5 + Vector3(0, 0.25, 0), -o, 0.34, 0.27, j, true)
+				_cluster(k, o.rotated(Vector3.UP, 1.0) * 1.1, Vector3.UP + o * 0.4, 0.95 - 0.15 * j, 0.20, j + 1, 1, a)
 		"ruin":
 			# Broken walls, beams and stones.
 			var r := RandomNumberGenerator.new()

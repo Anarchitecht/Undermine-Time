@@ -30,7 +30,19 @@ void fragment() {
 	}
 #endif
 	vec3 c = COLOR.rgb;
-	if (COLOR.a < 0.75) {
+	if (COLOR.a < 0.375) {
+		// Lit facets over a light from within, and a bright border where the face turns away.
+		vec3 g = crystal(floor(COLOR.r * 2.0 + 0.5), TIME) * (0.28 + 0.85 * COLOR.g);
+#ifdef CUT
+		if (seem.y > 0.02 && pattern(spot.xy * 4.4, ROCK).r < seem.y * 0.11) {
+			g *= 0.25;
+		}
+#endif
+		float rim = pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 3.0);
+		g = mix(g, vec3(1.0), 0.45 * smoothstep(0.70, 1.0, COLOR.g));
+		ALBEDO = g * 0.75;
+		EMISSION = g * 0.42 + vec3(0.25 * rim * COLOR.g);
+	} else if (COLOR.a < 0.75) {
 		ALBEDO = vec3(0.0);
 		EMISSION = c;
 	} else {

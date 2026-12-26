@@ -278,6 +278,11 @@ func run_spaces() -> void:
 		var left: PackedInt32Array = g.bridge.spaces(g.blds[id].v[2])
 		var stand: int = g.blds.values().filter(func(b: Dictionary) -> bool: return b.v[16] == id).size()
 		var good := range(0, left.size(), 5).filter(func(i: int) -> bool: return left[i + 4] == 1).size()
+		if good * 5 != left.size():
+			for i in range(0, left.size(), 5):
+				if left[i + 4] == 0:
+					var cells: Array = [left[i + 1]] + Array(g.bridge.disc(left[i + 2], 1))
+					print("space %d of center %d is not free, lane and cells [top, water, structure, farm]: %s" % [i / 5, id, cells.map(func(q: int) -> Array: return [g.bridge.cell(q)[1], g.bridge.cell(q)[2], g.bridge.on(q), g.bridge.cell(q)[8]])])
 		check(good + stand == 6 or good * 5 == left.size(), "center %d: %d barracks and %d free spaces" % [id, stand, good])
 		var firsts := range(0, left.size(), 5).filter(func(i: int) -> bool: return left[i + 3] == 0).size()
 		check(firsts <= 3, "at most 3 spaces are open at once: %d" % firsts)
@@ -296,6 +301,45 @@ func run_spaces() -> void:
 	await wait(1.0)
 	await shot("spaces_center")
 	g.end_tool()
+
+
+# A time tower in a city: its size, its growth with the crystals in it, and crystals in the ground.
+func run_monument() -> void:
+	const A := preload("res://scripts/art.gd")
+	await city(3, func() -> bool: return not mine(R.K.TIME_TOWER).is_empty())
+	var g: Node = main.game
+	var id: int = mine(R.K.TIME_TOWER)[0]
+	check(g.blds[id].v[19] == 19, "a time tower stands on %d cells" % g.blds[id].v[19])
+	g.cam.edge = false
+	var show := func(name: String, p: Vector3, d: float) -> void:
+		g.cam.jump(p)
+		g.cam.goal_dist = d
+		await wait(1.5)
+		await shot(name)
+	await show.call("monument_site", g.blds[id].node.position, 16.0)
+	main.bridge.pace(16)
+	var end := Time.get_ticks_msec() + 150000
+	while Time.get_ticks_msec() < end and g.blds.has(id) and g.blds[id].v[9] < 3:
+		await wait(0.1)
+	main.bridge.pace(1)
+	check(g.blds.has(id) and g.blds[id].v[9] >= 3, "it stands and grows")
+	await wait(2.0)
+	var v: PackedInt32Array = g.blds[id].v
+	var top: float = g.blds[id].node.position.y + g.blds[id].node.scale.y * (g.blds[id].node.mesh as Mesh).get_aabb().end.y
+	check(absf(top - g.blds[id].node.position.y - A.monument(v[9])) < 0.1, "%d crystals, stage %d: %.1f cell widths high" % [g.own[id][8], v[9], top - g.blds[id].node.position.y])
+	await show.call("monument_grown", g.blds[id].node.position + Vector3(0, 1.5, 0), 20.0)
+	await show.call("monument_far", g.blds[id].node.position, 48.0)
+	var size: Vector2i = g.bridge.size()
+	var ground := range(size.x * size.y).filter(func(c: int) -> bool: return g.bridge.cell(c)[1] > 0 and g.bridge.cell(c)[10 + g.bridge.cell(c)[1]] == 4)
+	print("cells with crystals on the surface: ", ground.size())
+	if not ground.is_empty():
+		var c: int = ground[0]
+		await show.call("monument_ground", g.place(c, g.bridge.cell(c)[1]), 9.0)
+	var at: Vector3 = g.blds[id].node.position
+	var shards: Mesh = A.thing("shards")
+	g.act(R.Op.DEMOLISH, [id])
+	check(await until(func() -> bool: return g.things.values().any(func(n: Node) -> bool: return n is MeshInstance3D and n.mesh == shards), 5.0), "its ruins show the crystals")
+	await show.call("monument_ruins", at, 12.0)
 
 
 # How far each structure reaches beyond the cells on which it stands, in cell widths, for its solid
@@ -985,7 +1029,7 @@ func run_gallery() -> void:
 	var count := func(what: String, m: ArrayMesh) -> void:
 		print("%-24s %5d triangles" % [what, m.surface_get_array_index_len(0) / 3] + ("  and %d in details" % (m.get_meta("fine").surface_get_array_index_len(0) / 3) if m.has_meta("fine") else ""))
 	# Structures: every kind in two rows.
-	var kinds := [[0, 3], [7, 2], [17, 5], [4, 2], [5, 2], [6, 2], [9, 2], [10, 2], [11, 2], [12, 2], [13, 2], [14, 2], [15, 1], [7, 2]]
+	var kinds := [[0, 3], [7, 2], [17, 1], [4, 2], [5, 2], [6, 2], [9, 2], [10, 2], [11, 2], [12, 2], [13, 2], [14, 2], [15, 1], [7, 2]]
 	for i in kinds.size():
 		var m: ArrayMesh = A.structure(kinds[i][0], i % 5, kinds[i][1], 0, 0.0, false, i == 13)
 		count.call("structure %d" % kinds[i][0], m)
@@ -993,6 +1037,17 @@ func run_gallery() -> void:
 	for i in 3:
 		await look.call("structures%d" % i, Vector3(7.2, 0.8, i * 3.8), 13.0, 0.62)
 	await look.call("structures_all", Vector3(7.2, 0, 3.8), 24.0, 0.95)
+	# The time tower at four stages, a city center beside it, and what is left of one.
+	for i in 4:
+		var m: ArrayMesh = A.structure(17, 0, 5, 0, [0, 4, 8, 12][i] / 5.0)
+		count.call("time tower, stage %d" % [0, 4, 8, 12][i], m)
+		show.call(m, Vector3(i * 6.0, 0, 70), [1.0, 0.0, 1.0, false, 1])
+	show.call(A.structure(0, 0, 3), Vector3(-5, 0, 70), [1.0, 0.0, 1.0, false, 1])
+	show.call(A.thing("shards"), Vector3(4.0, 0, 76), [1.0, 0.0, 1.0, false, 1])
+	show.call(A.thing("crystal"), Vector3(7.0, 0, 76), [1.0, 0.0, 1.0, false, 1])
+	await look.call("monuments", Vector3(7, 4.0, 70), 30.0, 0.45)
+	await look.call("monument_near", Vector3(0, 2.0, 70), 11.0, 0.5)
+	await look.call("shards", Vector3(5.2, 0.5, 76), 8.0, 0.7)
 	# Towers of every height, a launchpad, and a ring of walls with a gate and a sluice.
 	for i in 6:
 		var m: ArrayMesh = A.structure(1, i, i + 1, 0, 0.0, i == 3, false, i == 3)

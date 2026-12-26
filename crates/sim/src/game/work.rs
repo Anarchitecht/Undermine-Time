@@ -274,6 +274,8 @@ impl World {
                 x.bld == 0 && x.farm == 0 && job.is_none_or(|j| !j.whole.contains_key(&q))
             })
         };
+        // The spaces that a combining center keeps for its barracks stay level if there is another place.
+        let kept = self.reserved(p);
         let mut best = (i32::MAX, at);
         for c in self.grid.disc(at, 14) {
             let d = self.grid.dist(c, at);
@@ -289,7 +291,7 @@ impl World {
             let own = i32::from(self.zone[c as usize] == p) * 2;
             // Beside lower ground the soil would slide off, for example into the tunnel's mouth.
             let edge = i32::from(self.grid.nbs(c).any(|q| self.map.get(q).top() < t)) * 24;
-            let k = edge + d + 3 * (t - ZERO - 1).max(0) + own + i32::from(x.tree > 0) * 4;
+            let k = edge + d + 3 * (t - ZERO - 1).max(0) + own + i32::from(x.tree > 0) * 4 + i32::from(kept.contains(&c)) * 100;
             if k < best.0 {
                 best = (k, c);
             }
@@ -711,6 +713,7 @@ impl World {
         {
             return j.pile;
         }
+        let kept = self.reserved(p);
         let mut best = (i32::MAX, at);
         for c in self.grid.disc(at, 16) {
             let x = self.map.get(c);
@@ -725,7 +728,7 @@ impl World {
                 && !x.wet(t)
                 && self.grid.nbs(c).all(|q| self.map.get(q).bld == 0)
                 && j.is_none_or(|j| !j.prisms.contains_key(&c));
-            let k = d - 4 * (t - ZERO - 1) + 6 * i32::from(self.zone[c as usize] == p);
+            let k = d - 4 * (t - ZERO - 1) + 6 * i32::from(self.zone[c as usize] == p) + 100 * i32::from(kept.contains(&c));
             if ok && k < best.0 {
                 best = (k, c);
             }
@@ -1075,6 +1078,9 @@ impl World {
         let store = self.store_for(p, res, at)?;
         let mid = self.blds[&store].cell;
         let want = [0, 0, STONE, ORE, CRYSTAL][res as usize];
+        // Nor in or beside the spaces that a combining center keeps for its barracks (§11.2).
+        let kept = self.reserved(p);
+        let near = |c: u32| self.grid.disc(c, 2).iter().any(|q| kept.contains(q));
         let mut best: Option<(i32, u32, i32)> = None;
         for c in self.grid.disc(mid, REACH) {
             let x = self.map.get(c);
@@ -1092,7 +1098,7 @@ impl World {
                 || self.bad.get(&(c, t as u8 - 1)).is_some_and(|b| *b > self.tick)
                 || z != NOBODY && z != p;
             // No pit opens beside a structure.
-            if busy || t - 1 - l > 4 || self.grid.disc(c, 2).iter().any(|q| self.map.get(*q).bld != 0) {
+            if busy || t - 1 - l > 4 || near(c) || self.grid.disc(c, 2).iter().any(|q| self.map.get(*q).bld != 0) {
                 continue;
             }
             let k = self.grid.dist(c, mid) + 4 * (t - 1 - l) + (ZERO + 1 - t).max(0) * 2;
@@ -1116,7 +1122,7 @@ impl World {
                         || self.bad.get(&(c, t as u8 - 1)).is_some_and(|b| *b > self.tick)
                         || z != NOBODY && z != p
                         || self.grid.disc(c, 2).iter().any(|q| self.map.get(*q).bld != 0);
-                    if busy || t < 2 || x.wet(t) || !(0..t).any(|l| x.kind(l) == want) {
+                    if busy || t < 2 || x.wet(t) || near(c) || !(0..t).any(|l| x.kind(l) == want) {
                         continue;
                     }
                     let k = 1000 + d * 8 - t * 4;

@@ -71,7 +71,7 @@ static func next(g: Node, designs: int) -> String:
 	if _people(g, 1, 3) == 0:
 		return "Order soldiers in the barracks, then click the combining center and combine them into a larger unit."
 	if _done(g, R.K.TIME_TOWER) == 0:
-		return "Bring time crystals (cyan) home, then research and build a time tower. It lets you turn the match back."
+		return "Bring time crystals (they shine in three colours that change slowly) home, then research and build a time tower. It lets you turn the match back."
 	if g.me[12] == 0 and g.table(R.It.CHARGE).is_empty():
 		if not g.blds.values().any(func(b: Dictionary) -> bool: return b.v[0] == R.K.COMBINING and b.v[1] == g.player and b.v[15] == 1):
 			return "Click the combining center and press Add university. It trains spies."

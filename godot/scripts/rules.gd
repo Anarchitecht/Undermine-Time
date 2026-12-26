@@ -37,6 +37,21 @@ const MERGE := 10            # food, timber and metal for each soldier of a join
 const BRUTE_TIMBER := 30
 
 const RES := ["Food", "Timber", "Stone", "Metal", "Time crystals"]
+
+# The colour of time crystals now, for one of their three hues: as in shaders/crystal.gdshaderinc.
+static func crystal(k: int) -> Color:
+	var a := TAU * (k / 3.0 + 0.55 + Time.get_ticks_msec() / 180000.0)
+	var b := 0.77 + 0.07 * cos(a - 1.9)
+	var x := 0.165 * cos(a)
+	var y := 0.165 * sin(a)
+	var l := pow(b + 0.3963378 * x + 0.2158038 * y, 3.0)
+	var m := pow(b - 0.1055613 * x - 0.0638542 * y, 3.0)
+	var s := pow(b - 0.0894842 * x - 1.2914855 * y, 3.0)
+	var c := Color(4.0767417 * l - 3.3077116 * m + 0.2309699 * s, -1.2684380 * l + 2.6097574 * m - 0.3413194 * s, -0.0041961 * l - 0.7034186 * m + 1.7076147 * s)
+	c = c.clamp()
+	return Color(pow(c.r, 0.4545), pow(c.g, 0.4545), pow(c.b, 0.4545))
+
+
 const RES_COL: Array[Color] = [Color(0.95, 0.45, 0.35), Color(0.74, 0.52, 0.30), Color(0.78, 0.78, 0.80), Color(0.85, 0.62, 0.42), Color(0.45, 0.95, 1.0)]
 const TYPES := ["Melee", "Magic", "Ranged"]
 const ORDERS := {0: "No order", 1: "Moves", 2: "Attack-move", 3: "Patrols", 4: "Attacks", 6: "Holds position",

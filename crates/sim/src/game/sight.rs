@@ -383,7 +383,7 @@ impl World {
                     hp: b.hp,
                     max: b.max,
                     done: b.done,
-                    open: b.open,
+                    open: if b.kind == BK::TimeTower { tower_stage(b.crystals) } else { b.open },
                     garrison,
                     pad: b.pad,
                     glider: b.glider != 0,

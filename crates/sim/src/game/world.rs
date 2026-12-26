@@ -216,6 +216,11 @@ pub fn wall_cost(h: i32, d: i32) -> Cost {
     })
 }
 
+/// The stage of growth of a time tower, from 0 to `TOWER_STAGES`: stage n needs 4·n² stored crystals.
+pub fn tower_stage(crystals: i32) -> i32 {
+    (0..TOWER_STAGES).take_while(|n| crystals >= 4 * (n + 1) * (n + 1)).count() as i32
+}
+
 /// Health of a structure at full height, in hundredths of a hit point.
 pub fn max_hp(k: BK, h: i32) -> i32 {
     match k {
@@ -728,6 +733,7 @@ pub struct Seen {
     pub hp: i32,
     pub max: i32,
     pub done: bool,
+    /// How far a gate is open, or the stage of growth of a time tower.
     pub open: i32,
     pub garrison: [u8; 3],
     pub pad: bool,

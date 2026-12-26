@@ -17,7 +17,7 @@ void vertex() {
 #endif
 	float far = length((MODELVIEW_MATRIX * vec4(p, 1.0)).xyz);
 	p += n * clamp(far * 0.0016, 0.008, 0.05);
-	if (COLOR.a < 0.75) {
+	if (COLOR.a < 0.75 && COLOR.a > 0.19) {
 		p = vec3(0.0);
 	}
 	VERTEX = p;

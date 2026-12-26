@@ -593,6 +593,7 @@ impl Mind<'_> {
         // No building stands in the way of the planned walls.
         let home = w.blds.values().find(|b| b.owner == self.p && b.kind == BK::Center).map_or(at, |b| b.cell);
         let walls = self.wall_cells(home);
+        let wide = if k == BK::TimeTower { 2 } else { 1 };
         for d in lo..=hi {
             let mut ring = Vec::new();
             w.grid.ring(at, d, &mut ring);
@@ -603,15 +604,15 @@ impl Mind<'_> {
                     continue;
                 }
                 // A free way of one cell stays open around every building, and sources stay free.
-                let clear = w.grid.disc(c, 2).iter().all(|q| {
+                let clear = w.grid.disc(c, wide + 1).iter().all(|q| {
                     let x = self.ground(*q);
                     !self.known(*q) || !self.built(*q) && x.forage == 0 && (x.top() == 0 || x.kind(x.top() - 1) < STONE)
                 });
                 let lode = w.lodes.iter().any(|l| {
                     w.grid.dist(l.0, c) < 6 && self.known(l.0)
                 });
-                let trees = w.grid.disc(c, 1).iter().filter(|q| self.ground(**q).tree > 0).count();
-                let line = !walls.is_empty() && w.grid.disc(c, 1).iter().any(|q| walls.contains(q));
+                let trees = w.grid.disc(c, wide).iter().filter(|q| self.ground(**q).tree > 0).count();
+                let line = !walls.is_empty() && w.grid.disc(c, wide).iter().any(|q| walls.contains(q));
                 if clear && trees == 0 && !line && (!lode || k == BK::TimeTower) {
                     self.say(op::PLACE, alloc::vec![k as i32, c as i32, 0, -1, h]);
                     return true;
@@ -936,8 +937,15 @@ impl Mind<'_> {
             if me.vis[*c as usize] == 0 {
                 continue;
             }
-            if w.check_place(p, BK::TimeTower, *c, 0, None).is_ok() && self.afford(&BK::TimeTower.data().0, 0) {
-                self.out.push(cmd(op::PLACE, alloc::vec![BK::TimeTower as i32, *c as i32, 0, -1, 1]));
+            if !self.afford(&BK::TimeTower.data().0, 0) {
+                return;
+            }
+            // Any place that touches the ruins takes them over: the nearest that fits.
+            let fits = |q: &u32| {
+                w.check_place(p, BK::TimeTower, *q, 0, None).is_ok_and(|x| w.ruin_at(&x.0).is_some())
+            };
+            if let Some(q) = w.grid.disc(*c, 4).into_iter().find(fits) {
+                self.out.push(cmd(op::PLACE, alloc::vec![BK::TimeTower as i32, q as i32, 0, -1, 1]));
                 return;
             }
         }

@@ -90,7 +90,7 @@ func _draw() -> void:
 				draw_rect(r.grow(-0.5), Color(0.20, 0.23, 0.29), false, 1.0)
 				col = Color.TRANSPARENT
 			elif COLOUR.has(m):
-				col = COLOUR[m]
+				col = COLOUR[m] if m != 4 else R.crystal(c + l)
 				if m == 1 and l == k[1] - 1:
 					col = Color(0.36, 0.58, 0.24)
 			else:

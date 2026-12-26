@@ -116,6 +116,8 @@ pub const CENTER_STORE: i32 = 300;
 pub const STORE: i32 = 1000;
 pub const CENTER_HOUSING: i32 = 15;
 pub const TIME_TOWER_CRYSTALS: i32 = 50;
+/// Stages in which a time tower grows with the crystals in it; everyone who sees it sees its stage.
+pub const TOWER_STAGES: i32 = 12;
 
 // ---- market (§8.8, cards HX34) ----
 pub const RESERVE: i64 = 2500;

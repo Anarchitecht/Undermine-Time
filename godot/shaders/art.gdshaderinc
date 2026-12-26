@@ -1,6 +1,8 @@
 // Figures and structures: vertex colours, parts that move, cuts of the level views.
 // UV2.x is the part, UV2.y the material of a structure, or 100 + 10 * weapons + height of a figure.
-// The alpha of a vertex colour below 0.75 marks a plain colour that shines by itself.
+// The alpha of a vertex colour below 0.75 marks a plain colour that shines by itself. Below 0.375 it
+// marks a time crystal: red is its hue (0, 0.5, 1), green its lightness. Below 0.19 it has an outline.
+#include "res://shaders/crystal.gdshaderinc"
 uniform float cut_y = 1000.0;
 uniform vec4 look = vec4(1.0, 0.0, 0.0, 1000.0);   // solidity, damage, 1 when wheels turn, height built
 // Figures are drawn many at a time. Each brings in INSTANCE_CUSTOM: phase; walk, or the time since a

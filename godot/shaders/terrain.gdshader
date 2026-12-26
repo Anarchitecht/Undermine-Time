@@ -12,6 +12,7 @@ uniform int see = 0;
 uniform bool grid = false;
 uniform float tear = 0.0;
 #include "res://shaders/patterns.gdshaderinc"
+#include "res://shaders/crystal.gdshaderinc"
 
 varying flat ivec2 cell;
 varying flat ivec2 code;
@@ -112,9 +113,16 @@ void fragment() {
 			col += fleck * vec3(0.40, 0.27, 0.13) * (0.75 + 0.25 * sin(TIME * 1.5 + wpos.x * 3.0 + wpos.z * 2.0));
 			slope = relief * 1.5;
 		} else if (mat == 4) {
-			col = mix(vec3(0.30, 0.74, 0.88), vec3(0.85, 1.0, 1.0), p.g) * (0.50 + 0.50 * smoothstep(0.0, 0.14, p.r));
-			glow = 0.35 + 0.18 * sin(TIME * 2.0 + p.g * 9.0);
-			slope = relief * 2.0;
+			// Crystals within crystals: small facets on large ones, each large one with one of the three hues.
+			vec4 small = pattern(at * 3.1 + 7.0, ROCK);
+			float gem = floor(min(p.g * 3.0, 2.0));
+			if (small.g > 0.72) {
+				gem += 1.0;
+			}
+			col = crystal(gem, TIME) * (0.62 + 0.55 * small.g) * (0.45 + 0.55 * smoothstep(0.0, 0.10, p.r));
+			col *= 0.70 + 0.30 * smoothstep(0.0, 0.10, small.r);
+			glow = 0.22;
+			slope = relief * 1.6 + (small.ba - 0.5) * 1.2;
 		} else if (mat == 5) {
 			vec2 q = vec2(uv.x * 2.0 + 0.5 * mod(floor(uv.y * 3.0), 2.0), uv.y * 3.0);
 			vec2 f = abs(fract(q) - 0.5);

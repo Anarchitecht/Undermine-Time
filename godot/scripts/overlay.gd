@@ -72,7 +72,7 @@ func _draw() -> void:
 		var hurt: bool = v[8] == 1 and v[6] < v[7]
 		if not (all or picked or hurt or id == game.hover_bld or (own and v[8] == 0) or (v[10] + v[11] + v[12] > 0)):
 			continue
-		var at: Vector3 = b.node.position + Vector3(0, maxi(1, v[4]) * Art.LH + 0.5, 0)
+		var at: Vector3 = b.node.position + Vector3(0, game.tall(v) + 0.5, 0)
 		if cam.is_position_behind(at):
 			continue
 		var p := cam.unproject_position(at)

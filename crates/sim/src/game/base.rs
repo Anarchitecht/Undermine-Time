@@ -23,6 +23,11 @@ pub fn footprint(g: Grid, k: BK, c: u32, turn: u8) -> Option<Vec<u32>> {
         }
         BK::Wall | BK::Gate | BK::Pump | BK::Sluice => Some(alloc::vec![c]),
         BK::University | BK::Launchpad => None,
+        // A monument: 19 cells.
+        BK::TimeTower => {
+            let v = g.disc(c, 2);
+            (v.len() == 1 + DIRS + 2 * DIRS).then_some(v)
+        }
         _ => {
             let v = g.disc(c, 1);
             (v.len() == DIRS + 1).then_some(v)

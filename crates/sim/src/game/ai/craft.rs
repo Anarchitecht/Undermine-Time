@@ -56,14 +56,16 @@ impl Mind<'_> {
             let (x, y) = w.grid.xy(b.cell);
             let top = (b.base + b.h.max(1)).min(b.base + SPY_BLOCK / 9).min(LEVELS as i32);
             let mask = (b.base..top).fold(0, |m, l| m | 1 << l);
-            let block: Vec<u32> = (y - 1..=y + 1)
-                .flat_map(|j| (x - 1..=x + 1).map(move |i| (i, j)))
+            // A time tower is wider: 4 by 4 cells hit 13 or more of its 19.
+            let far = if b.kind == BK::TimeTower { 2 } else { 1 };
+            let block: Vec<u32> = (y - 1..=y + far)
+                .flat_map(|j| (x - 1..=x + far).map(move |i| (i, j)))
                 .filter_map(|(i, j)| w.grid.at(i, j))
                 .collect();
-            if mask == 0 || block.len() < 9 {
+            if mask == 0 || block.len() as i32 != (far + 2) * (far + 2) {
                 continue;
             }
-            let mut a = alloc::vec![u.id as i32, 1, SPY_FUSE, -1, 0, 9];
+            let mut a = alloc::vec![u.id as i32, 1, SPY_FUSE, -1, 0, block.len() as i32];
             for c in block {
                 a.extend([c as i32, mask]);
             }

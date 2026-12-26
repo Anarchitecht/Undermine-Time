@@ -28,6 +28,8 @@ Open work of the playable game, 2026-12-26:
 - Also measured with it: walls and tunnels cost a computer player goods that it does not get back from them in matches between computer players. Against one fixed earlier version it won 13 of 40 matches with both, 17 of 40 without walls and 18 of 40 without walls and tunnels. 40 matches do not tell these numbers apart with certainty. Both stay, because the game is about undermining walls.
 - How long matches between computer players last, measured with the rules of 2026-12-26: with 2 players (96 × 96) at most 35 minutes in 40 matches, with 3 players (96 × 96) at most 36 minutes in 16, with 6 players (128 × 128) at most 39 minutes in 6, with 8 players (160 × 160) at most 48 minutes in 4. None was without a winner. A computer player digs no tunnel before it has seen 12 cells of enemy walls.
 - The first 5 minutes are still limited by food: a center that trained without a pause would give 25 workers, a computer player has 21.
+- Ground that slides into a mined seam can still lower a cell in a space that a combining center keeps for a barracks; the space then closes until the player levels it. In 14 minutes of 6 matches this happened to 11 cells. Workers without an order open no pit within 2 cells of such a space and put no soil on it.
+- The practice lesson "Walls and towers" stopped once in 4 runs with one enemy left that did not come; the cause is not known.
 - The formations L and cross, and a real "Best merge", have not been seen in the client.
 
 ## `PP0` — The repository is ready for task sessions

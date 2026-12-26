@@ -576,10 +576,11 @@ impl Bridge {
     }
 
     /// Colours of a small picture of the map, 3 bytes for each cell: the surface, or for a level
-    /// from 0 to 14 what is known of that level.
+    /// from 0 to 14 what is known of that level. `crystal` is the colour of time crystals now.
     #[func]
-    fn picture(&self, zones: PackedColorArray, level: i32) -> PackedByteArray {
+    fn picture(&self, zones: PackedColorArray, level: i32, crystal: Color) -> PackedByteArray {
         let k = &self.known;
+        let shine = [crystal.r, crystal.g, crystal.b].map(|v| (v * 255.0) as i32);
         let mut out = Vec::with_capacity(k.cells.len() * 3);
         for (c, x) in k.cells.iter().enumerate() {
             let t = x.top();
@@ -594,7 +595,7 @@ impl Bridge {
                     1 => [70, 48, 32],
                     2 => [120, 120, 126],
                     3 => [150, 100, 60],
-                    4 => [90, 230, 240],
+                    4 => shine,
                     5 => [150, 146, 136],
                     _ => [30, 36, 48],
                 }
@@ -608,7 +609,7 @@ impl Bridge {
                 match x.show(t - 1) {
                     2 => [g + 40, g + 40, g + 45],
                     3 => [g + 30, g, g - 30],
-                    4 => [90, 230, 240],
+                    4 => shine,
                     // Grass.
                     1 if x.mud & 2 != 0 => [g * 9 / 10, g * 7 / 10, g * 9 / 20],
                     1 => [g * 7 / 10, g, g * 2 / 5],

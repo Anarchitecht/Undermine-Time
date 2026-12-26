@@ -19,7 +19,7 @@ const KINDS := {
 	14: "Swaps resources at changing prices, and trades with players.",
 	15: "Lifts water from one cell to another.",
 	16: "Opens and closes a channel.",
-	17: "Stores time crystals and allows rewinds. It falls into a ruin that keeps crystals.",
+	17: "Stores time crystals and allows rewinds. The more crystals it holds, the taller it grows, and everyone who sees it sees that. It falls into a ruin that keeps crystals.",
 	18: "Builds and launches gliders from a tower.",
 }
 
