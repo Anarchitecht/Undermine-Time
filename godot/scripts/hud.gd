@@ -908,10 +908,10 @@ func _structure_card() -> void:
 				else:
 					_put(5, "Add university", func() -> void: game.act(R.Op.UPGRADE, [id]), "Cost: %s. Makes spies and allows more research at once." % R.cost_text(game.kinds[R.K.UNIVERSITY][1]), o[4] == 0)
 			R.K.GRANARY:
-				_put(0, "Farm +7 cells", func() -> void: game.act(R.Op.FARM, [id, o[15] + 7, o[16]]), "2 timber for each cell." + _need(R.T.STANDARD), game.has(R.T.STANDARD))
-				_put(1, "Farm −7 cells", func() -> void: game.act(R.Op.FARM, [id, maxi(0, o[15] - 7), o[16]]), "", o[15] > 0)
+				_put(0, "Farm +7 cells", func() -> void: game.act(R.Op.FARM, [id, 7, -1, 1]), "2 timber for each cell." + _need(R.T.STANDARD), game.has(R.T.STANDARD))
+				_put(1, "Farm −7 cells", func() -> void: game.act(R.Op.FARM, [id, -7, -1, 1]), "", o[15] > 0)
 				for m in 3:
-					_put(5 + m, (["Standard", "Intensive", "Permaculture"][m]) + (" √" if o[16] == m else ""), func() -> void: game.act(R.Op.FARM, [id, o[15], m]), game.techs[R.T.STANDARD + m][1] + _need(R.T.STANDARD + m), game.has(R.T.STANDARD + m))
+					_put(5 + m, (["Standard", "Intensive", "Permaculture"][m]) + (" √" if o[16] == m else ""), func() -> void: game.act(R.Op.FARM, [id, 0, m, 1]), game.techs[R.T.STANDARD + m][1] + _need(R.T.STANDARD + m), game.has(R.T.STANDARD + m))
 			R.K.GATE, R.K.SLUICE:
 				for m in 3:
 					_put(m, ["Closed", "Open", "Automatic"][m] + (" √" if o[5] == m else ""), func() -> void: game.act(R.Op.GATE, [m] + all), ["", "", "Opens for your own and allied units."][m], k == R.K.GATE or m < 2)

@@ -3,7 +3,7 @@
 use super::grid::DIRS;
 use super::tune::*;
 use super::world::*;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 impl World {
@@ -582,6 +582,8 @@ impl World {
                 let mut body: Vec<(u32, i32)> = alloc::vec![(start, l0)];
                 mark[start as usize] |= 1 << l0;
                 let mut open: BTreeMap<(i32, u32), ()> = BTreeMap::new();
+                // Dry prisms that water runs along to lower ground, without filling them.
+                let mut run: Vec<(u32, i32)> = Vec::new();
                 let mut fed = 0;
                 let mut i = 0;
                 while i < body.len() {
@@ -619,6 +621,29 @@ impl World {
                                 k -= 1;
                             }
                             open.insert((k, q), ());
+                            if k == l {
+                                run.push((q, l));
+                            }
+                        }
+                    }
+                }
+                // A bed whose ground is only 1 level lower than the surface of the water lets the
+                // water pass to lower ground behind it. Only below level 0: there is no such run over
+                // open land, onto which a pump lifted the water.
+                let mut passed: BTreeSet<(u32, i32)> = run.iter().copied().collect();
+                while let Some((c, l)) = run.pop() {
+                    for q in self.grid.nbs(c) {
+                        if l >= ZERO || !self.airy(q, l) || !passed.insert((q, l)) {
+                            continue;
+                        }
+                        let mut k = l;
+                        while self.airy(q, k - 1) {
+                            k -= 1;
+                        }
+                        if k < l {
+                            open.insert((k, q), ());
+                        } else {
+                            run.push((q, l));
                         }
                     }
                 }

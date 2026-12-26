@@ -256,6 +256,20 @@ impl World {
                 ][x.t]);
             }
         }
+        // No pit opens within 2 cells of a structure, so an ordinary building there would lock up the
+        // crystals. The player sees them on the surface.
+        let mem = &self.players[p as usize].mem;
+        let shines = |c: &u32| {
+            let x = mem.get(*c);
+            let t = x.column.top();
+            x.known >> 15 == 1 && t > 0 && x.known >> (t - 1) & 1 == 1 && x.column.kind(t - 1) == CRYSTAL
+        };
+        // A pump or a sluice gate serves a pit from its rim, and a tower on ruins takes them over (§5.8).
+        let claims = k == BK::TimeTower && self.ruin_at(&cells).is_some();
+        let free = if matches!(k, BK::Pump | BK::Sluice) { 0 } else { 2 };
+        if !fort && !claims && level.is_none() && cells.iter().any(|c| self.grid.disc(*c, free).iter().any(shines)) {
+            return Err("Time crystals lie there. Leave 2 cells free around them, or nobody can mine them.");
+        }
         if k == BK::TimeTower {
             let has = self.blds.values().any(|b| b.owner == p && b.kind == BK::TimeTower);
             let ruin = self.ruin_at(&cells);
@@ -604,20 +618,26 @@ impl World {
             x.path_to = 0;
         }
         for &c in &cells {
-            self.players[p as usize].breaches.remove(&c);
+            // The site of a player who is gone can still be finished by an ally.
+            if let Some(x) = self.players.get_mut(p as usize) {
+                x.breaches.remove(&c);
+            }
             self.gaps.remove(&c);
             self.touch(c);
         }
         self.water_on = true;
         self.zone_dirty = true;
         if kind == BK::TimeTower
+            && p != NOBODY
             && let Some(r) = self.ruin_at(&cells)
         {
             // The builder takes the crystals of the ruins and ends their former owner (§5.8).
             let r = self.ruins.remove(&r).unwrap();
             self.blds.get_mut(&id).unwrap().crystals += r.goods[CRYSTALS];
             self.players[p as usize].stock[CRYSTALS] += r.goods[CRYSTALS];
+            // The ruins of a neutral tower have no player to end.
             if let Some(v) = r.time_tower
+                && v != NOBODY
                 && v != p
                 && !self.friends(v, p)
                 && !self.blds.values().any(|b| b.owner == v && b.kind == BK::TimeTower && b.done)
@@ -630,7 +650,7 @@ impl World {
         if kind == BK::Combining || kind.barracks().is_some() {
             self.link_tubes();
         }
-        if h > 0 && !matches!(kind, BK::Wall) {
+        if h > 0 && p != NOBODY && !matches!(kind, BK::Wall) {
             let name = if self.blds[&id].uni { BK::University } else { kind };
             self.note(p, &alloc::format!("{} complete.", kind_name(name)));
         }

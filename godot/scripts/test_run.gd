@@ -745,6 +745,36 @@ func run_guide() -> void:
 	await shot("guide_menu")
 
 
+# A volume to dig that begins on the land and ends in a lake lets the water in; one beside the lake
+# says how much deeper it has to be.
+func _channel(g: Node) -> void:
+	var size: Vector2i = g.bridge.size()
+	for c in size.x * size.y:
+		if g.water_level(c) < 0:
+			continue
+		for i in 6:
+			var bank: int = g.bridge.neighbour(c, i)
+			var land: int = g.bridge.neighbour(bank, i) if bank >= 0 else -1
+			if land < 0 or [bank, land].any(func(q: int) -> bool: return g.water_level(q) >= 0 or g.bridge.cell(q)[1] <= g.water_level(c) or g.bridge.on(q) != 0):
+				continue
+			var top: int = g.bridge.cell(land)[1]
+			var lake: int = g.water_level(c)
+			g.start_tool({kind = "dig", deep = 1, mine = true})
+			g.tool.points = [land, c]
+			var d: Dictionary = g.volume()
+			check(d.get(land, 0) >> lake & 1 == 1 and d.get(bank, 0) >> lake & 1 == 1, "a channel from the land into the lake is deep enough")
+			check(g.tool.real == top - lake and g.water_text(d).contains("passes"), "%d levels deep:%s" % [g.tool.real, g.water_text(d)])
+			g.tool.points = [land, bank]
+			g.tool.deep = top - lake + 1
+			check(g.water_text(g.volume()).contains("runs in"), "a pit beside the lake below its surface:" + g.water_text(g.volume()))
+			if g.bridge.cell(bank)[1] - lake > 1:
+				g.tool.deep = 1
+				check(g.water_text(g.volume()).contains("stays out"), "a pit above it:" + g.water_text(g.volume()))
+			g.end_tool()
+			return
+	check(false, "a lake with a bank is known")
+
+
 # Pictures of a forest, bushes, water and deposits, and the cost of a picture.
 func run_nature() -> void:
 	await begin(1, 80, 2)
@@ -771,6 +801,7 @@ func run_nature() -> void:
 				drawn[i] += list[i].multimesh.instance_count
 	print("drawn: ", drawn)
 	check(drawn[0] + drawn[1] == n[1] + n[2] + n[3] and drawn[2] == n[0] and drawn[0] > 0 and drawn[1] > 0, "every known tree and bush is drawn")
+	_channel(g)
 	# The cell with the most trees around it.
 	var best := Vector3.ZERO
 	var most := -1

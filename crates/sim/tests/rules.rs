@@ -1207,3 +1207,129 @@ fn fields_leave_the_spaces_free() {
     let kept = w.reserved(0);
     assert!(kept.iter().all(|c| w.map.get(*c).farm == 0));
 }
+
+/// §7.1: a bed 1 level lower than the surface of the water leads the water to lower ground, and
+/// open land does not.
+#[test]
+fn a_shallow_bed_leads_water_to_lower_ground() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let g = w.grid;
+    let dig = |w: &mut World, c: u32, top: i32| (top..i32::from(G)).for_each(|l| w.map.at(c).mat[l as usize] = OPEN);
+    // The surface of the water lies 1 level lower than the land.
+    let zero = i32::from(G) - 1;
+    // A pond 2 levels deep without a spring, a bed 1 level deep, and a pit 3 levels deep behind it.
+    let (pond, pit) = (at(w, 20, 20), at(w, 34, 20));
+    for q in g.disc(pond, 3) {
+        dig(w, q, zero - 2);
+        w.wetten(q, zero - 1);
+        w.wetten(q, zero - 2);
+    }
+    g.disc(pit, 1).iter().for_each(|q| dig(w, *q, zero - 3));
+    w.water_on = true;
+    let wet = |w: &World| (0..g.len() as u32).map(|c| w.map.get(c).water.count_ones()).sum::<u32>();
+    let all = wet(w);
+    let full = |w: &World| g.disc(pit, 1).iter().map(|c| w.map.get(*c).water.count_ones()).sum::<u32>();
+    for _ in 0..200 {
+        w.flow();
+    }
+    assert_eq!(full(w), 0, "open land keeps the water back");
+    (24..33).for_each(|x| dig(w, at(w, x, 20), zero - 1));
+    w.water_on = true;
+    for _ in 0..200 {
+        w.flow();
+    }
+    assert_eq!(full(w), 14, "the pit is full up to the bed");
+    assert_eq!(wet(w), all, "no water is made or lost");
+    assert!((0..g.len() as u32).all(|c| w.map.get(c).water >> zero == 0), "no water on the land");
+}
+
+/// §7.1: water that stands on open land does not run over it to a pit far away.
+#[test]
+fn water_on_the_land_stays_there() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let g = w.grid;
+    let zero = i32::from(G) - 1;
+    let pit = at(w, 34, 20);
+    for q in g.disc(pit, 1) {
+        (zero - 2..=zero).for_each(|l| w.map.at(q).mat[l as usize] = OPEN);
+    }
+    let c = at(w, 26, 20);
+    w.wetten(c, zero + 1);
+    w.water_on = true;
+    (0..50).for_each(|_| w.flow());
+    assert!(w.map.get(c).wet(zero + 1));
+    assert!(g.disc(pit, 1).iter().all(|q| w.map.get(*q).water == 0));
+}
+
+/// A site that was paid for by a player who is gone can be finished by an ally's worker.
+#[test]
+fn the_site_of_an_eliminated_player_is_finished() {
+    let mut m = arena();
+    let w = &mut m.world;
+    for k in [BK::Hospital, BK::TimeTower] {
+        let c = at(w, 30, if k == BK::Hospital { 20 } else { 30 });
+        let b = w.place(1, k, c, 0, 1, 0, None, 7).unwrap();
+        w.blds.get_mut(&b).unwrap().paid = true;
+        w.blds.get_mut(&b).unwrap().owner = NOBODY;
+        let need = w.blds[&b].need;
+        w.build_on(b, need);
+        assert!(w.blds[&b].done && w.blds[&b].owner == NOBODY);
+    }
+}
+
+/// Clicks that reach the server together all count.
+#[test]
+fn farms_grow_by_every_click() {
+    let mut m = arena();
+    let c = at(&m.world, 20, 20);
+    let b = built(&mut m.world, 0, BK::Granary, c, 1) as i32;
+    for _ in 0..3 {
+        act(&mut m, 0, op::FARM, vec![b, 7, -1, 1]);
+    }
+    act(&mut m, 0, op::FARM, vec![b, 0, 1, 1]);
+    act(&mut m, 0, op::FARM, vec![b, -7, -1, 1]);
+    run(&mut m, 2);
+    let x = &m.world.blds[&(b as u32)];
+    assert_eq!((x.farm_want, x.method), (14, Method::Intensive));
+}
+
+/// No ordinary building locks up time crystals that the player sees (§6.2, §15.5).
+#[test]
+fn no_building_stands_on_crystals() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let c = at(w, 20, 20);
+    let top = w.map.get(c).top() as usize;
+    let near = |w: &World, d: i32, k: BK| w.check_place(0, k, at(w, 20 + d, 20), 0, None).is_ok();
+    assert!(near(w, 0, BK::Hospital));
+    w.map.at(c).mat[top - 1] = CRYSTAL;
+    for p in 0..2 {
+        w.players[p].mem.at(c).column.mat[top - 1] = CRYSTAL;
+    }
+    assert!(!near(w, 0, BK::Hospital) && !near(w, 3, BK::Hospital) && !near(w, 3, BK::Center));
+    assert!(near(w, 4, BK::Hospital) && near(w, 1, BK::Wall));
+    // A pump stands at the rim, but not on the crystals; rubble on them changes nothing.
+    assert!(near(w, 1, BK::Pump) && !near(w, 0, BK::Pump));
+    w.players[0].mem.at(c).column.mat[top - 1] = CRYSTAL | RUBBLE;
+    assert!(!near(w, 3, BK::Hospital));
+    // Ground that the player does not know gives no answer away.
+    w.players[0].mem.at(c).column.mat[top - 1] = SOIL;
+    assert!(near(w, 3, BK::Hospital));
+}
+
+/// §5.8: a time tower on the ruins of a neutral tower takes the crystals and ends nobody.
+#[test]
+fn ruins_of_a_neutral_time_tower_end_nobody() {
+    let mut m = arena();
+    let w = &mut m.world;
+    let c = at(w, 30, 30);
+    let old = built(w, 1, BK::TimeTower, c, 1);
+    w.blds.get_mut(&old).unwrap().crystals = 80;
+    w.change_owner(old, NOBODY);
+    w.destroy(old);
+    assert!(w.ruins.values().any(|r| r.time_tower == Some(NOBODY) && r.goods[CRYSTALS] > 50));
+    built(w, 0, BK::TimeTower, c, 1);
+    assert!(w.players.iter().all(|p| p.alive));
+}

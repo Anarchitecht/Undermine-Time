@@ -295,7 +295,10 @@ impl<'a> Mind<'a> {
             if odds < AI_YIELD && !against.is_empty() {
                 let yard = self.yard(at);
                 self.order(order::MOVE, yard as i32, 0, &group);
-                self.keep(mind::GUARD, w.tick as i32 + AI_REST * TPS);
+                let me = &w.players[self.p as usize];
+                // A full city trains nobody during a long rest: its next wave ends the match sooner.
+                let rest = if me.pop + 3 >= me.cap && self.minute >= 20 { AI_REST_FULL } else { AI_REST };
+                self.keep(mind::GUARD, w.tick as i32 + rest * TPS);
                 continue;
             }
             if siege && against.is_empty() && dist(u.cell, at) < 45 {

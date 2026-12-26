@@ -26,10 +26,8 @@ Open work of the playable game, 2026-12-26:
 - The computer player against the one of 2026-12-25 (then called hard), both seats of maps 1 to 20, 41 to 60 and 101 to 120 (96 × 96): 78 of 120 matches won, 40 lost, 2 without a winner after 45 minutes. Both followed the rules of 2026-12-26 for the spaces. How it plays against people is not measured.
 - Measured with the player of 2026-12-25: in 8 matches of two computer players (maps 61 to 68), 12 of the 16 cities had walls, up to 84 cells, and in 3 matches a player dug a tunnel under them. Such a match ended after 22 to 33 minutes. Walls from minute 13 instead of 18 lost 26 of 40 matches against a version with fewer walls.
 - Also measured with it: walls and tunnels cost a computer player goods that it does not get back from them in matches between computer players. Against one fixed earlier version it won 13 of 40 matches with both, 17 of 40 without walls and 18 of 40 without walls and tunnels. 40 matches do not tell these numbers apart with certainty. Both stay, because the game is about undermining walls.
-- Food is short in the first 5 minutes.
-- Some matches between computer players have no winner after 45 minutes; a computer player digs no tunnel before it has seen 12 cells of enemy walls.
-- Water does not cross a dry cell whose ground is level with its surface; a channel has to start in the lake.
-- A city center can be placed on crystals. Quick repeated clicks on "Farm +7" are lost.
+- How long matches between computer players last, measured with the rules of 2026-12-26: with 2 players (96 × 96) at most 35 minutes in 40 matches, with 3 players (96 × 96) at most 36 minutes in 16, with 6 players (128 × 128) at most 39 minutes in 6, with 8 players (160 × 160) at most 48 minutes in 4. None was without a winner. A computer player digs no tunnel before it has seen 12 cells of enemy walls.
+- The first 5 minutes are still limited by food: a center that trained without a pause would give 25 workers, a computer player has 21.
 - The formations L and cross, and a real "Best merge", have not been seen in the client.
 
 ## `PP0` — The repository is ready for task sessions

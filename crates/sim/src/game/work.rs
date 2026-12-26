@@ -376,7 +376,7 @@ impl World {
                     at!(Goal::Within(cell, 1), self.dig_time(p, STONE), Some((cell, li)));
                     let x = self.map.at(cell);
                     let n = if res as usize == FOOD {
-                        let n = i32::from(x.forage).min(LOAD);
+                        let n = i32::from(x.forage).min(FORAGE_LOAD);
                         x.forage -= n as u16;
                         n
                     } else {

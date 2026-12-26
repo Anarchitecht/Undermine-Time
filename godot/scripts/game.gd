@@ -1568,7 +1568,8 @@ func draw_tool() -> void:
 			var d := volume()
 			prisms_cells(d, Color(1.0, 0.85, 0.3, 0.7) if tool.kind == "dig" else Color(0.4, 0.7, 1.0, 0.7), list, tool.kind == "dig")
 			var word := "deep" if tool.kind == "dig" else "high"
-			tool.text = "%d cells, %d level%s %s: %s The wheel changes the levels." % [d.size(), tool.deep, "" if tool.deep == 1 else "s", word, volume_text(d)]
+			var deep: int = tool.get("real", tool.deep) if tool.kind == "dig" and land.style == 0 else tool.deep
+			tool.text = "%d cells, %d level%s %s: %s%s The wheel changes the levels." % [d.size(), deep, "" if deep == 1 else "s", word, volume_text(d), water_text(d)]
 		"charge":
 			if on:
 				var d := charge_prisms(hover[0], charge_base())
@@ -1676,6 +1677,13 @@ func volume() -> Dictionary:
 	var r := Rect2(Vector2(p.x, p.z), Vector2.ZERO).expand(Vector2(q.x, q.z)).grow(0.05)
 	var s: Vector2i = bridge.size()
 	var start: int = bridge.cell(a)[1]
+	var cells := []
+	# A drag that begins or ends in a lake asks for a channel: it gets deep enough for the water.
+	var lake := 15
+	for c: int in [a, b]:
+		if water_level(c) >= 0:
+			lake = mini(lake, water_level(c))
+	tool.real = maxi(tool.deep, start - lake)
 	for y in range(int(r.position.y / 0.866) - 1, int(r.end.y / 0.866) + 2):
 		for x in range(int(r.position.x) - 1, int(r.end.x) + 2):
 			if x < 0 or y < 0 or x >= s.x or y >= s.y:
@@ -1684,26 +1692,65 @@ func volume() -> Dictionary:
 			var m := place(c, 0)
 			if not r.has_point(Vector2(m.x, m.z)):
 				continue
-			var k := bridge.cell(c) as PackedInt32Array
-			var bits_ := 0
-			if tool.kind == "dig":
-				var top: int = start if land.style == 0 else land.high() + 1
-				var low := maxi(0, top - tool.deep)
-				var high := 15 if land.style == 0 else top
-				for l in range(low, high):
-					if k[11 + l] != 0:
-						bits_ |= 1 << l
-			else:
-				var low: int = start if land.style == 0 else maxi(0, land.high() + 1 - tool.deep)
-				var high := mini(15, low + tool.deep) if land.style == 0 else land.high() + 1
-				for l in range(low if land.style != 0 else mini(low, k[1]), high):
-					if k[11 + l] == 0:
-						bits_ |= 1 << l
-			if bits_:
-				out[c] = bits_
-			if out.size() > 600:
-				return out
+			cells.append(c)
+	for c: int in cells:
+		var k := bridge.cell(c) as PackedInt32Array
+		var bits_ := 0
+		if tool.kind == "dig":
+			var top: int = start if land.style == 0 else land.high() + 1
+			var low := maxi(0, top - (tool.real if land.style == 0 else tool.deep))
+			var high := 15 if land.style == 0 else top
+			for l in range(low, high):
+				if k[11 + l] != 0:
+					bits_ |= 1 << l
+		else:
+			var low: int = start if land.style == 0 else maxi(0, land.high() + 1 - tool.deep)
+			var high := mini(15, low + tool.deep) if land.style == 0 else land.high() + 1
+			for l in range(low if land.style != 0 else mini(low, k[1]), high):
+				if k[11 + l] == 0:
+					bits_ |= 1 << l
+		if bits_:
+			out[c] = bits_
+		if out.size() > 600:
+			return out
 	return out
+
+
+# The level index of the highest water over the ground of a cell, or −1 without water.
+func water_level(c: int) -> int:
+	var k := bridge.cell(c) as PackedInt32Array
+	for l in range(14, k[1] - 1, -1):
+		if k[2] >> l & 1:
+			return l
+	return -1
+
+
+# What the player has to know of the water in and beside a volume to dig: it runs in below its
+# surface, passes along a floor at the level of its surface, and stays out above it.
+func water_text(d: Dictionary) -> String:
+	if tool.kind != "dig" or land.style != 0 or d.is_empty():
+		return ""
+	var low := 15
+	var lake := -1
+	for c: int in d:
+		for l in 15:
+			if d[c] >> l & 1:
+				low = mini(low, l)
+				break
+		lake = maxi(lake, water_level(c))
+		for i in 6:
+			var q: int = bridge.neighbour(c, i)
+			if q >= 0 and not d.has(q):
+				lake = maxi(lake, water_level(q))
+	if lake < 0:
+		return ""
+	if low < lake:
+		return " Water runs in."
+	# Above the level of the lakes stands only water that a pump lifted; it does not pass.
+	if low == lake and lake < 7:
+		return " Water passes along it to lower ground; 1 level deeper fills it."
+	var n := low - lake + (1 if lake >= 7 else 0)
+	return " The water beside it stays out: %d level%s deeper let%s it in." % [n, "" if n == 1 else "s", "s" if n == 1 else ""]
 
 
 func charge_base() -> int:

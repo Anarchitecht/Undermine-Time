@@ -102,6 +102,8 @@ pub const FARM_REBUILD_TIMBER: i32 = 1;
 pub const PERMA_TIMBER: i32 = 1;
 pub const FARM_MAX_CELLS: i32 = 70;
 pub const FORAGE: i32 = 150;
+/// Food in one load from the wild.
+pub const FORAGE_LOAD: i32 = 15;
 pub const TREE_MAX: i32 = 60;
 /// Growth of a tree whose age is its harvest age (k·t = 1), in ten-thousandths.
 pub const RIPE: i32 = 10000;
@@ -209,6 +211,8 @@ pub const AI_STAND: i32 = 38;
 pub const AI_SURE: i32 = 70;
 /// Seconds without attacks after a group withdrew.
 pub const AI_REST: i32 = 60;
+/// The same for a city that is full of people, from minute 20.
+pub const AI_REST_FULL: i32 = 10;
 /// Units with less than this share of their hit points go into a hospital, percent.
 pub const AI_HURT: i32 = 55;
 /// Before this minute single soldiers merge into units of 3, later into units of 6.

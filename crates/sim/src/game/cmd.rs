@@ -419,10 +419,16 @@ impl World {
                 }
             }
             op::FARM => {
+                // Granary, cells, method, and 1 if the cells are added to those that are asked for:
+                // clicks that follow each other faster than the answer all count. A method below 0
+                // stays as it is.
                 if !own(self, a(0)) {
                     return;
                 }
+                let old = &self.blds[&(a(0) as u32)];
+                let want = if a(3) == 1 { old.farm_want.saturating_add(a(1)) } else { a(1) };
                 let m = match a(2) {
+                    ..=-1 => old.method,
                     1 if self.has(p, Tech::Intensive) => Method::Intensive,
                     2 if self.has(p, Tech::Permaculture) => Method::Permaculture,
                     _ => Method::Standard,
@@ -433,7 +439,7 @@ impl World {
                     return;
                 }
                 let b = self.blds.get_mut(&(a(0) as u32)).unwrap();
-                b.farm_want = a(1).clamp(0, FARM_MAX_CELLS);
+                b.farm_want = want.clamp(0, FARM_MAX_CELLS);
                 b.method = m;
             }
             op::JOB => {
