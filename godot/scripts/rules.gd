@@ -40,7 +40,7 @@ const RES := ["Food", "Timber", "Stone", "Metal", "Time crystals"]
 
 # The colour of time crystals now, for one of their three hues: as in shaders/crystal.gdshaderinc.
 static func crystal(k: int) -> Color:
-	var a := TAU * (k / 3.0 + 0.55 + Time.get_ticks_msec() / 180000.0)
+	var a := TAU * (k / 3.0 + 0.55 + Time.get_ticks_msec() / 60000.0)
 	var b := 0.77 + 0.07 * cos(a - 1.9)
 	var x := 0.165 * cos(a)
 	var y := 0.165 * sin(a)
