@@ -19,7 +19,10 @@ void fragment() {
 	// Faces that turn away are denser, so that the shape has a border.
 	float turned = 1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
 	ALBEDO = mix(c, vec3(0.62, 0.78, 0.92), 0.12);
-#ifdef FIGURE
+#ifdef BEHIND
+	ALBEDO = mix(c, vec3(1.0, 0.86, 0.45), 0.5);
+	ALPHA = 0.10 + 0.32 * turned;
+#elif defined(FIGURE)
 	ALPHA = 0.42 + 0.35 * turned;
 #else
 	ALPHA = 0.11 + 0.26 * turned * turned;

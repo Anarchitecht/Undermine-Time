@@ -134,6 +134,9 @@ static func below_material() -> ShaderMaterial:
 		m.next_pass = ShaderMaterial.new()
 		m.next_pass.shader = load("res://shaders/outline_figure_through.gdshader")
 		m.next_pass.render_priority = 3
+		m.next_pass.next_pass = ShaderMaterial.new()
+		m.next_pass.next_pass.shader = load("res://shaders/glass_figure_behind.gdshader")
+		m.next_pass.next_pass.render_priority = 3
 		_mats["below"] = m
 	return _mats["below"]
 
