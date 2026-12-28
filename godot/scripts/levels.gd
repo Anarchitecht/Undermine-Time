@@ -84,10 +84,13 @@ func _draw() -> void:
 			# The longer the bar, the more is dug: 1 prism is just visible, 200 fill the block.
 			var part := clampf(log(1.0 + dug[row]) / log(201.0), 0.12, 1.0)
 			draw_rect(Rect2(b.position + Vector2(0, b.size.y - 3.0), Vector2(b.size.x * part, 3.0)), Color(0.86, 0.62, 0.36))
+		# The colour of the level in the picture (§18.5).
+		if row < 7:
+			draw_rect(Rect2(b.position, Vector2(3, b.size.y)), Art.DEPTH[row])
 		if s == 2:
 			draw_rect(b.grow(-0.5), Color(0.55, 0.92, 1.0), false, 1.5)
 		var word := "0" if row == 7 else "%+d" % (row - 7)
-		draw_string(font, b.position + Vector2(3, b.size.y - 3), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE if s > 0 else Look.DIM)
+		draw_string(font, b.position + Vector2(5, b.size.y - 3), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE if s > 0 else Look.DIM)
 		if mine[row] > 0:
 			draw_string(font, b.position + Vector2(20, b.size.y - 3), str(mine[row]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Look.GOOD)
 		if foes[row] > 0:

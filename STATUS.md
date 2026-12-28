@@ -30,6 +30,7 @@ Open work of the playable game, 2026-12-26:
 - The first 5 minutes are still limited by food: a center that trained without a pause would give 25 workers, a computer player has 21.
 - Ground that slides into a mined seam can still lower a cell in a space that a combining center keeps for a barracks; the space then closes until the player levels it. In 14 minutes of 6 matches this happened to 11 cells. Workers without an order open no pit within 2 cells of such a space and put no soil on it.
 - The practice lesson "Walls and towers" stopped once in 4 runs with one enemy left that did not come; the cause is not known.
+- The check "a held click takes an item off the queue" of the client run `interface` fails in some runs (1 of 4 before the level display of 2026-12-28, 2 of 6 after it). The cause is not known; it may lie in the check, which also counts the workers.
 - The formations L and cross, and a real "Best merge", have not been seen in the client.
 
 ## `PP0` — The repository is ready for task sessions

@@ -65,7 +65,7 @@ func _draw() -> void:
 			# A level view shows what stands above the cut as an outline (§18.5).
 			var q := cam.unproject_position(b.node.position)
 			if get_viewport_rect().grow(60).has_point(q) and not cam.is_position_behind(b.node.position):
-				_outline(v.slice(20), game.land.high() + 1, cam, Art.owner_colour(v[1]).lightened(0.3))
+				_outline(v.slice(20), game.land.high() + 1, cam, Color(Art.owner_colour(v[1]).lightened(0.3), 0.45))
 			continue
 		var picked: bool = id == game.chosen or game.chosen_more.has(id)
 		var own: bool = v[1] == game.player
@@ -151,9 +151,9 @@ func _draw() -> void:
 		_facts(lines, font, s)
 
 
-# In a view of a level an arrow stands over every unit: filled on the level itself, a large outline
-# that points up for a unit above it, a small one that points down for a unit below, with the
-# number of levels between.
+# In a view of a level a filled arrow stands over every unit on the level itself. A line leads from
+# each unit in the ground on another level to the cut, with the number of its level, in the colour of
+# that level. For a unit at the surface the line shows only while it is selected.
 func _arrows(cam: Camera3D, font: Font, s: Vector2) -> void:
 	var cut: int = game.land.high()
 	for id: int in game.units:
@@ -161,24 +161,30 @@ func _arrows(cam: Camera3D, font: Font, s: Vector2) -> void:
 		if u.v[12] & R.HIDDEN:
 			continue
 		var at: Vector3 = u.node.position
-		var d := int(at.y / Art.LH + 0.1) - cut
-		at.y = (cut + 1 if d > 0 else cut) * Art.LH
 		if cam.is_position_behind(at):
 			continue
 		var p := cam.unproject_position(at)
 		if p.x < 0 or p.y < 0 or p.x > s.x or p.y > s.y:
 			continue
-		var col := Art.owner_colour(u.v[0]).lightened(0.3)
-		if d == 0:
+		var l := clampi(int(at.y / Art.LH + 0.1), 0, 14)
+		if l == cut:
+			var col := Art.owner_colour(u.v[0]).lightened(0.3)
 			p.y -= 34
 			draw_colored_polygon(PackedVector2Array([p + Vector2(-6, -8), p + Vector2(6, -8), p + Vector2(0, 2)]), col)
 			continue
-		var w := 7.0 if d > 0 else 4.5
-		var up := -1.0 if d > 0 else 1.0
-		var tri := PackedVector2Array([p + Vector2(-w, -up * w * 0.7), p + Vector2(w, -up * w * 0.7), p + Vector2(0, up * w), p + Vector2(-w, -up * w * 0.7)])
-		draw_polyline(tri, Color(0, 0, 0, 0.8), 3.5, true)
-		draw_polyline(tri, col, 1.6, true)
-		draw_string(font, p + Vector2(w + 2, 4), str(absi(d)), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+		if game.land.style != 1 or not (game.selection.has(id) or (u.v[7] < 15 and u.v[7] < game.bridge.cell(u.v[6])[1])):
+			continue
+		var on := Vector3(at.x, (cut + 1) * Art.LH, at.z)
+		if cam.is_position_behind(on):
+			continue
+		var q := cam.unproject_position(on)
+		var tint: Color = Art.DEPTH[l]
+		draw_line(p, q, Color(tint, 0.85), 1.5, true)
+		draw_circle(q, 2.5, tint)
+		var word := "%+d" % (l - 7) if l != 7 else "0"
+		var t := (q if l < cut else p) + Vector2(5, 4 if l > cut else -3)
+		draw_string_outline(font, t, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.8))
+		draw_string(font, t, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, tint)
 
 
 # A box beside the mouse: the first line is the name, the others are facts.

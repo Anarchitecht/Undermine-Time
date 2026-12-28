@@ -449,6 +449,20 @@ impl Bridge {
         varray![&arrays(&g), &arrays(&w)]
     }
 
+    /// The edges of the open space below the surface of a chunk (`Known::edges`).
+    #[func]
+    fn edges(&self, chunk: i32) -> VarArray {
+        arrays(&self.known.edges(chunk))
+    }
+
+    /// The space around people in tunnels; `people` holds a cell and a floor for each (`Known::rooms`).
+    #[func]
+    fn rooms(&self, people: PackedInt32Array, high: i32) -> VarArray {
+        let list: Vec<(u32, i32)> =
+            people.as_slice().chunks_exact(2).filter(|p| p[0] >= 0).map(|p| (p[0] as u32, p[1])).collect();
+        arrays(&self.known.rooms(&list, high))
+    }
+
     /// The bytes of the two textures of sight, or nothing if they have not changed.
     #[func]
     fn sight(&mut self) -> VarArray {

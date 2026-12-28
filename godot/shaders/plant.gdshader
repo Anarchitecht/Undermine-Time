@@ -2,6 +2,7 @@
 // INSTANCE_CUSTOM holds the cell and a random number; UV2.x is 1 on leaves.
 shader_type spatial;
 render_mode cull_back, specular_disabled;
+stencil_mode write, compare_always, 1;
 
 uniform sampler2D sight_a : filter_nearest, repeat_disable;
 uniform float cut_y = 1000.0;

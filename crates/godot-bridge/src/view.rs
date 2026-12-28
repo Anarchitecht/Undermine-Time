@@ -117,6 +117,23 @@ impl Mesh {
             self.code.push(code);
         }
     }
+    fn edge(&mut self, a: [f32; 3], b: [f32; 3], cell: [f32; 2], level: f32) {
+        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        for (p, side) in [
+            (a, -1.0),
+            (a, 1.0),
+            (b, 1.0),
+            (a, -1.0),
+            (b, 1.0),
+            (b, -1.0),
+        ] {
+            self.v.push(p);
+            self.n.push([d[0] / l, d[1] / l, d[2] / l]);
+            self.cell.push(cell);
+            self.code.push([level, side]);
+        }
+    }
     fn quad(&mut self, p: [[f32; 3]; 4], cell: [f32; 2], code: [f32; 2]) {
         self.tri([p[0], p[1], p[2]], cell, code);
         self.tri([p[0], p[2], p[3]], cell, code);
@@ -417,6 +434,108 @@ impl Known {
         (m, w)
     }
 
+    /// The edges of the open space below the surface of a chunk, as the client draws them through the
+    /// ground (§18.5). Each edge is a strip of two triangles that the shader makes as wide as it
+    /// needs: `n` holds the direction of the edge, `code` the level (plus 100 for the lines between
+    /// the cells of a floor) and the side of the strip.
+    pub fn edges(&self, i: i32) -> Mesh {
+        let mut m = Mesh::default();
+        let g = self.grid;
+        let (cx, cy) = (i % self.cols() * CHUNK, i / self.cols() * CHUNK);
+        for y in cy..(cy + CHUNK).min(g.h) {
+            for x in cx..(cx + CHUNK).min(g.w) {
+                let c = g.at(x, y).unwrap();
+                for l in 0..self.cells[c as usize].top() {
+                    if self.cells[c as usize].open(l) {
+                        self.cage(&mut m, c, l);
+                    }
+                }
+            }
+        }
+        m
+    }
+
+    /// The open space within 3 steps of people in tunnels, each given as a cell and a floor, up to the
+    /// level `high`. The level index of a face holds 200 more for each step, and 200 at the start.
+    pub fn rooms(&self, people: &[(u32, i32)], high: i32) -> Mesh {
+        let mut m = Mesh::default();
+        let roofed = |c: u32, l: i32| {
+            let x = &self.cells[c as usize];
+            (0..x.top()).contains(&l) && l <= high && x.open(l)
+        };
+        // Keyed by the cell and the lowest open level under the person, so that no face appears twice.
+        let foot = |c: u32, mut l: i32| {
+            while l > 0 && self.cells[c as usize].open(l - 1) {
+                l -= 1;
+            }
+            (c, l)
+        };
+        let mut done: BTreeMap<(u32, i32), i32> = BTreeMap::new();
+        let mut now: Vec<(u32, i32)> = people
+            .iter()
+            .filter(|p| (p.0 as usize) < self.cells.len() && roofed(p.0, p.1))
+            .map(|p| foot(p.0, p.1))
+            .collect();
+        for step in 0..4 {
+            let mut next = Vec::new();
+            for (c, l) in now {
+                if done.contains_key(&(c, l)) {
+                    continue;
+                }
+                done.insert((c, l), step);
+                let top = (l..=high.min(14))
+                    .take_while(|k| roofed(c, *k))
+                    .last()
+                    .unwrap_or(l);
+                for q in (0..6).filter_map(|d| self.grid.nb(c, d)) {
+                    next.extend((l..=top).filter(|k| roofed(q, *k)).map(|k| foot(q, k)));
+                }
+            }
+            now = next;
+        }
+        for ((c, l), step) in done {
+            let top = (l..=high.min(14))
+                .take_while(|k| roofed(c, *k))
+                .last()
+                .unwrap_or(l);
+            let from = m.code.len();
+            self.run(&mut m, c, l, top + 1);
+            for k in &mut m.code[from..] {
+                // The floor under level -7 has the level index -1.
+                k[1] = k[1].max(0.0) + (200 * (step + 1)) as f32;
+            }
+        }
+        m
+    }
+
+    /// The edges of one open prism where it meets something that is not open.
+    fn cage(&self, m: &mut Mesh, c: u32, l: i32) {
+        let x = &self.cells[c as usize];
+        let (px, pz) = self.middle(c);
+        let xy = self.grid.xy(c);
+        let cell = [xy.0 as f32, xy.1 as f32];
+        let near = |d: usize| self.grid.nb(c, d).map(|q| &self.cells[q as usize]);
+        let closed = |d: usize, l: i32| near(d).is_none_or(|y| !y.open(l));
+        let floor = !x.open(l - 1);
+        let (lo, hi) = (l as f32 * LEVEL, (l + 1) as f32 * LEVEL);
+        for d in 0..6 {
+            let j = (d + 1) % 6;
+            let at = |k: usize, y: f32| [px + CORNER[k].0, y, pz + CORNER[k].1];
+            if closed(d, l) {
+                m.edge(at(d, hi), at(j, hi), cell, l as f32);
+                if floor || !closed(d, l - 1) {
+                    m.edge(at(d, lo), at(j, lo), cell, l as f32);
+                }
+                m.edge(at(d, lo), at(d, hi), cell, l as f32);
+                if !closed(j, l) {
+                    m.edge(at(j, lo), at(j, hi), cell, l as f32);
+                }
+            } else if floor && (d < 3 || near(d).is_some_and(|y| y.open(l - 1))) {
+                m.edge(at(d, lo), at(j, lo), cell, (l + 100) as f32);
+            }
+        }
+    }
+
     fn surface(&self, m: &mut Mesh, c: u32) {
         let g = self.grid;
         let x = &self.cells[c as usize];
@@ -665,5 +784,95 @@ impl Known {
             t += 0.05;
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A map of `w` × `w` cells whose ground is soil up to the surface, all of it known.
+    fn soil(w: i32) -> Known {
+        let mut x = Cell {
+            known: 0xFFFF,
+            ..Cell::default()
+        };
+        x.mat[..8].fill(1);
+        let n = (w * w) as usize;
+        Known {
+            grid: Grid { w, h: w },
+            cells: vec![x; n],
+            vis: vec![0xFFFF; n],
+            ..Known::default()
+        }
+    }
+
+    fn count(k: &Known) -> (usize, usize) {
+        let m = k.edges(0);
+        let lines = m.code.iter().filter(|c| c[0] >= 100.0).count() / 6;
+        (m.v.len() / 6 - lines, lines)
+    }
+
+    #[test]
+    fn edges_shows_only_space_under_a_roof() {
+        let mut k = soil(8);
+        assert_eq!(count(&k), (0, 0));
+        let c = k.grid.at(4, 4).unwrap();
+        // An open pit has no roof.
+        k.cells[c as usize].mat[7] = OPEN;
+        assert_eq!(count(&k), (0, 0));
+        k.cells[c as usize].mat[7] = 1;
+        // A closed prism has 6 edges at its roof, 6 at its floor and 6 upright ones.
+        k.cells[c as usize].mat[3] = OPEN;
+        assert_eq!(count(&k), (18, 0));
+        // What nobody has seen is not drawn.
+        k.cells[c as usize].known = 1 << 15;
+        assert_eq!(count(&k), (0, 0));
+    }
+
+    #[test]
+    fn rooms_reach_three_steps_from_people() {
+        let mut k = soil(12);
+        let mut row = vec![k.grid.at(1, 5).unwrap()];
+        for _ in 0..8 {
+            row.push(k.grid.nb(row[row.len() - 1], 0).unwrap());
+        }
+        for c in &row {
+            k.cells[*c as usize].mat[2..4].fill(OPEN);
+        }
+        let cells = |m: &Mesh| {
+            let floors =
+                m.n.iter()
+                    .zip(&m.cell)
+                    .filter(|x| x.0[1] > 0.5)
+                    .map(|x| x.1[0] as i32);
+            floors
+                .collect::<std::collections::BTreeSet<i32>>()
+                .into_iter()
+                .collect::<Vec<i32>>()
+        };
+        assert_eq!(cells(&k.rooms(&[(row[4], 2)], 14)), [2, 3, 4, 5, 6, 7, 8]);
+        // Nobody in the ground, or the cut lies above no part of it: nothing is drawn.
+        assert!(k.rooms(&[], 14).v.is_empty());
+        assert!(k.rooms(&[(row[4], 8)], 14).v.is_empty());
+        assert!(k.rooms(&[(row[4], 2)], 1).v.is_empty());
+        // The walls end at the cut.
+        let low = k.rooms(&[(row[4], 2)], 2);
+        assert!(low.v.iter().all(|p| p[1] <= 3.0 * LEVEL + 0.001));
+    }
+
+    #[test]
+    fn edges_joins_neighbours() {
+        let mut k = soil(8);
+        let c = k.grid.at(4, 4).unwrap();
+        let q = k.grid.nb(c, 0).unwrap();
+        k.cells[c as usize].mat[3] = OPEN;
+        k.cells[q as usize].mat[3] = OPEN;
+        // 5 closed sides each, 6 upright edges each, and one line on the floor between them.
+        assert_eq!(count(&k), (2 * (5 + 5 + 6), 1));
+        // Two levels high: the edge between the levels is drawn once for each closed side.
+        k.cells[q as usize].mat[3] = 1;
+        k.cells[c as usize].mat[4] = OPEN;
+        assert_eq!(count(&k), (3 * 6 + 2 * 6, 0));
     }
 }

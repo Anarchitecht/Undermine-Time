@@ -1719,5 +1719,134 @@ func water_cell(g: Node) -> int:
 
 
 # The lessons of the practice, solved with real events. LESSON chooses one of them.
+# Two tunnels that cross under a city at the levels -2 and -5, seen from the surface and in every
+# view of a level.
+func run_levels() -> void:
+	await city(2, func() -> bool: return mine(R.K.TOWER).size() + mine(R.K.MELEE).size() + mine(R.K.RANGED).size() + mine(R.K.MAGIC).size() >= 3 and main.game.stock()[1] >= 220)
+	var g: Node = main.game
+	const A := preload("res://scripts/art.gd")
+	var home: int = g.blds[mine(R.K.CENTER)[0]].v[2]
+	var line := func(mid: int, d: int, n: int, low: int) -> Array:
+		var a := mid
+		var b := mid
+		for i in n:
+			a = g.bridge.neighbour(a, d) if a >= 0 else -1
+			b = g.bridge.neighbour(b, (d + 3) % 6) if b >= 0 else -1
+		if a < 0 or b < 0:
+			return []
+		for c: int in g.bridge.line(a, b):
+			var x: PackedInt32Array = g.bridge.cell(c)
+			if x[0] >> 15 & 1 == 0 or x[1] < 7 or x[1] > 9 or x[2] != 0:
+				return []
+		if g.bridge.on(a) != 0 or g.bridge.on(b) != 0:
+			return []
+		var tops := [g.bridge.cell(a)[1], g.bridge.cell(b)[1]]
+		var cells: PackedInt32Array = g.bridge.line(a, b)
+		return [[a, tops[0]], [cells[tops[0] - low], low], [cells[cells.size() - 1 - (tops[1] - low)], low], [b, tops[1]]]
+	var ways := []
+	for c: int in g.bridge.disc(home, 12):
+		for d in 6:
+			var one: Array = line.call(c, d, 6, 5)
+			var two: Array = line.call(c, (d + 1) % 6, 9, 2)
+			if not one.is_empty() and not two.is_empty():
+				ways = [c, one, two]
+				break
+		if not ways.is_empty():
+			break
+	check(not ways.is_empty(), "there is ground for two tunnels")
+	if ways.is_empty():
+		return
+	var mid: int = ways[0]
+	var plans := []
+	for i in 2:
+		g.tool = {kind = "tunnel", w = 1 + i, h = 2, mine = true, points = ways[1 + i], text = "", good = true}
+		var p: Dictionary = g.tunnel(ways[1 + i])
+		plans.append(p.prisms)
+		var ws: Array = g.units.keys().filter(func(u: int) -> bool: return g.units[u].v[0] == g.player and g.units[u].v[1] == 0)
+		g.choose([] as Array[int])
+		g.act(R.Op.JOB, [0, 1, -1, p.prisms.size()] + g.flat_prisms(p.prisms) + ws.filter(func(u: int) -> bool: return ws.find(u) % 2 == i))
+		g.end_tool()
+	var left := func() -> int:
+		var n := 0
+		for p: Dictionary in plans:
+			for c: int in p:
+				for l in 15:
+					if p[c] >> l & 1 == 1 and g.bridge.cell(c)[11 + l] != 0:
+						n += 1
+		return n
+	var all: int = left.call()
+	main.bridge.pace(32)
+	var end := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < end and left.call() > all / 4:
+		await wait(0.2)
+	main.bridge.pace(1)
+	check(left.call() <= all / 4, "the tunnels are dug: %d of %d prisms are left" % [left.call(), all])
+	g.cam.edge = false
+	g.cam.jump(g.place(mid, 8))
+	g.cam.goal_dist = 17
+	await wait(1.5)
+	mouse_at(mid)
+	await shot("levels_surface")
+	# People go into both tunnels: soldiers and workers.
+	for i in 2:
+		var free: Array = g.units.keys().filter(func(u: int) -> bool: return g.units[u].v[0] == g.player and g.units[u].v[1] < 2)
+		free = free.filter(func(u: int) -> bool: return free.find(u) % 2 == i).slice(0, 7)
+		var way: PackedInt32Array = g.bridge.line(ways[1 + i][1][0], ways[1 + i][2][0])
+		var open := Array(way).filter(func(c: int) -> bool: return g.bridge.cell(c)[11 + [5, 2][i]] == 0)
+		for k in free.size():
+			if not open.is_empty():
+				g.order(R.Do.MOVE, open[(k * 2) % open.size()] * 17 + [5, 2][i], 0, [free[k]] as Array[int])
+	main.bridge.pace(8)
+	await until(func() -> bool: return g.units.values().filter(func(u: Dictionary) -> bool: return g.in_tunnel(u)).size() >= 8, 20.0)
+	main.bridge.pace(1)
+	await wait(1.0)
+	var inside: Array = g.units.values().filter(func(u: Dictionary) -> bool: return g.in_tunnel(u))
+	check(g.land.room.mesh != null and not inside.is_empty(), "%d people are in the tunnels, and the space around them is lit" % inside.size())
+	if not inside.is_empty():
+		for l: int in [99, inside[0].v[7] - 7]:
+			if l != 99:
+				g.show_level(l)
+			g.cam.jump(inside[0].node.position)
+			g.cam.goal_dist = 8
+			await wait(1.0)
+			await shot("levels_people_%d" % l)
+		g.show_level(99)
+		g.cam.goal_dist = 17
+		g.cam.jump(g.place(mid, 8))
+		await wait(1.0)
+	check(g.land.frames.any(func(m: MeshInstance3D) -> bool: return m.mesh != null), "the edges of the tunnels are drawn")
+	var above: int = mine(R.K.CENTER)[0]
+	for l: int in [-1, -2, -5]:
+		g.show_level(l)
+		await wait(0.8)
+		mouse_at(mid)
+		await wait(0.3)
+		await shot("levels%d" % l)
+		check(g.blds[above].node.material_override == A.glass(), "level %+d: the city above is seen through" % l)
+		check(g.lattice.visible, "the grid stands around the mouse")
+	# A unit in the lower tunnel is drawn through the ground from the levels above, one on the cut is solid.
+	for id: int in g.units:
+		var u: Dictionary = g.units[id]
+		var top: int = g.bridge.cell(u.v[6])[1]
+		if u.v[12] & (R.HIDDEN | R.FLIES) == 0 and u.v[7] < 15:
+			check(g.veiled(u) == (u.v[7] > g.land.high() or range(u.v[7], g.land.high() + 1).any(func(k: int) -> bool: return g.bridge.cell(u.v[6])[11 + k] != 0)), "unit %d at floor %d of %d" % [id, u.v[7], top])
+			break
+	g.next_style()
+	await wait(0.6)
+	await shot("levels_alone")
+	g.next_style()
+	await wait(0.6)
+	await shot("levels_all")
+	g.next_style()
+	g.show_level(99)
+	await wait(0.6)
+	check(g.blds[above].node.material_override != A.glass(), "at the surface the city is solid again")
+
+
+# Puts the mouse over a cell and leaves it there.
+func mouse_at(cell: int) -> void:
+	await point(cell)
+
+
 func run_practice() -> void:
 	await load("res://scripts/practice_test.gd").new().all(self)

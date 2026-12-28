@@ -113,6 +113,8 @@ func _draw() -> void:
 			draw_circle(Vector2(x + STEP.x * 0.5, (14.5 - f) * STEP.y), 2.4, Art.owner_colour(v[0]).lightened(0.3))
 		if game.hover.size() == 3 and c == game.hover[0]:
 			draw_rect(Rect2(x, 0, STEP.x, size.y), Color(1, 1, 1, 0.55), false, 1.0)
+	for l in 7:
+		draw_rect(Rect2(x0 - 4.0, (14 - l) * STEP.y, 3.0, STEP.y - 1.0), Art.DEPTH[l])
 	if game.land.style != 0:
 		var y: float = (14.0 - game.land.high()) * STEP.y
 		draw_rect(Rect2(0, y, size.x, STEP.y), Color(0.55, 0.92, 1.0, 0.9), false, 1.0)

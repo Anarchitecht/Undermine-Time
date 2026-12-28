@@ -4,6 +4,7 @@ extends Node3D
 
 const R := preload("res://scripts/rules.gd")
 const Art := preload("res://scripts/art.gd")
+const Lattice := preload("res://scripts/lattice.gd")
 const Terrain := preload("res://scripts/terrain.gd")
 const Cam := preload("res://scripts/camera.gd")
 const Sound := preload("res://scripts/sound.gd")
@@ -45,6 +46,10 @@ var hover := PackedInt32Array()
 var hover_unit := 0
 var hover_bld := 0
 var see := 0
+var lattice: Node3D
+var crowd_glass := {}    # figures that are seen through, by the same keys as `crowd`
+var crowd_below := {}    # figures in tunnels
+var beat := 0
 var view_style := 1     # the style of level views: 1 cut, 2 the level alone, 3 all
 var own_level := false   # the view shows the level of the selected unit
 var alarms: Array = []  # where and when the player was attacked, the newest last
@@ -112,6 +117,10 @@ func _ready() -> void:
 	land = Terrain.new()
 	land.bridge = bridge
 	add_child(land)
+	land.cut_changed.connect(_veil_all)
+	lattice = Lattice.new()
+	lattice.game = self
+	add_child(lattice)
 	bits = Bits.new()
 	add_child(bits)
 	sound = Sound.here
@@ -348,6 +357,7 @@ func unit(id: int, v: PackedInt32Array) -> void:
 	u.to = to
 	u.t = 0.0
 	u.v = v
+	u.roof_at = -1
 	if fl & R.FLIES and u.fly == null:
 		u.fly = MeshInstance3D.new()
 		u.fly.mesh = Art.glider(v[0], maxi(1, v[2] + v[3] + v[4]))
@@ -430,8 +440,67 @@ func shown(u: Dictionary) -> bool:
 	return land.style == 1 or land.mask >> clampi(int(y / LH + 0.1), 0, 14) & 1 == 1
 
 
+# Whether a unit is drawn seen through: it stands under ground that hides it, or above the cut.
+func veiled(u: Dictionary) -> bool:
+	var v: PackedInt32Array = u.v
+	if v[12] & R.HIDDEN or land.style == 2:
+		return false
+	var f: int = v[7]
+	if v[12] & R.FLIES or f > 14:
+		return land.style == 3 or (land.style == 1 and u.node.position.y > (land.high() + 1) * LH + 0.1)
+	var c: PackedInt32Array = bridge.cell(v[6])
+	if land.style == 3:
+		return f >= c[1]
+	if land.style == 0:
+		return f < c[1]
+	if f > land.high():
+		return true
+	for l in range(f, land.high() + 1):
+		if c[11 + l] != 0:
+			return true
+	return false
+
+
+# Whether a unit stands in a tunnel that the view lights up: under a roof, and not above the cut.
+func in_tunnel(u: Dictionary) -> bool:
+	var v: PackedInt32Array = u.v
+	if v[12] & (R.HIDDEN | R.FLIES) or v[7] > 14 or land.style == 2 or (land.style == 0 and see == 2):
+		return false
+	return v[7] < bridge.cell(v[6])[1] and (land.style != 1 or v[7] <= land.high())
+
+
+# In a view of a level the structures above the cut are seen through, with their tubes and scaffolds.
+func _veil(b: Dictionary) -> bool:
+	var veil: bool = land.style == 3 or (land.style == 1 and b.v[3] > land.high())
+	if veil == b.node.get_meta("veil", false):
+		return false
+	b.node.set_meta("veil", veil)
+	return true
+
+
+func _veil_all() -> void:
+	for u: Dictionary in units.values():
+		u.roof_at = -1
+	for b: Dictionary in blds.values():
+		if _veil(b):
+			Art.dress(b.node, b.node.mesh, b.look if not b.look.is_empty() else [1.0, 0.0, 1.0, false, 1])
+			_veil_parts(b)
+
+
+func _veil_parts(b: Dictionary) -> void:
+	var veil: bool = b.node.get_meta("veil", false)
+	if b.site != null:
+		b.site.material_override = Art.glass() if veil else Art.material(1.0, 0.0, 1.0, false, 1, false)
+	if b.tube != null:
+		b.tube.material_override = Art.glass() if veil else Art.material()
+
+
 func move_units(delta: float) -> void:
 	var lists := {}
+	var glass := {}
+	var below := {}
+	var people := PackedInt32Array()
+	beat += 1
 	var spots := []
 	# Figures outside the picture are not drawn; 3 cell widths beyond its edge they are, for shadows.
 	var sides := cam.get_frustum().slice(2) if cam.is_inside_tree() else []
@@ -442,13 +511,25 @@ func move_units(delta: float) -> void:
 		node.position = (u.from as Vector3).lerp(u.to, minf(u.t, 1.15))
 		node.rotation.y = lerp_angle(node.rotation.y, u.face, 1.0 - exp(-14.0 * delta))
 		node.visible = shown(u)
-		if not node.visible:
+		# The ground over a unit that stands still changes seldom: it is looked at every 16th picture.
+		if u.get("roof_at", -1) < 0 or (beat + id) % 16 == 0:
+			u.roof_at = 1 if veiled(u) else 0
+			u.dug = in_tunnel(u)
+		var veil: bool = u.roof_at == 1
+		var dug: bool = u.dug
+		if dug:
+			people.append(u.v[6])
+			people.append(u.v[7])
+		if not node.visible and not veil:
 			continue
 		if u.fly == null and sides.any(func(p: Plane) -> bool: return p.distance_to(node.position) > 3.0 + (4.0 if u.v[1] == 3 else 0.0)):
 			continue
-		if not lists.has(u.key):
-			lists[u.key] = []
-		lists[u.key].append(u)
+		var to: Dictionary = below if dug else (glass if veil else lists)
+		if not to.has(u.key):
+			to[u.key] = []
+		to[u.key].append(u)
+		if u.fly != null:
+			u.fly.material_override = Art.glass() if veil else Art.material()
 		if selection.has(id):
 			var s: float = 0.38 + 0.045 * (u.v[2] + u.v[3] + u.v[4])
 			spots.append(Transform3D(Basis.IDENTITY.scaled(Vector3(s, 1, s)), node.position + Vector3(0, 0.05, 0)))
@@ -461,24 +542,41 @@ func move_units(delta: float) -> void:
 			if not lists.has(f.key):
 				lists[f.key] = []
 			lists[f.key].append({node = {transform = f.at}, struck = -9.0, hurt = -9.0, pose = Color(f.id, f.t, 9, 1)})
+	for key: String in glass:
+		if not crowd_glass.has(key):
+			crowd_glass[key] = _crowd(crowd[key].multimesh.mesh, true)
+			crowd_glass[key].material_override = Art.glass(true)
+			crowd_glass[key].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for key: String in below:
+		if not crowd_below.has(key):
+			crowd_below[key] = _crowd(crowd[key].multimesh.mesh, true)
+			crowd_below[key].material_override = Art.below_material()
+			crowd_below[key].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for key: String in crowd_below:
+		_figures(crowd_below[key].multimesh, key, below.get(key, []))
+	land.light_rooms(people, delta)
 	for key: String in crowd:
-		var mm: MultiMesh = crowd[key].multimesh
-		var mesh: Mesh = crowd[key].get_meta("far" if cam.dist > 10.0 else "near")
-		if mm.mesh != mesh:
-			mm.mesh = mesh
-		var list: Array = lists.get(key, [])
-		_room(mm, list.size())
-		for i in list.size():
-			var pose: Color = list[i].pose
-			if pose.b == 2.0:
-				pose.g = clampf(bits.now - list[i].struck, 0.0, 1.0)
-			if bits.now - list[i].hurt < 0.25 and pose.a == 1.0:
-				pose.a = 1.0 + 0.6 * (1.0 - (bits.now - list[i].hurt) * 4.0)
-			mm.set_instance_transform(i, list[i].node.transform)
-			mm.set_instance_custom_data(i, pose)
+		_figures(crowd[key].multimesh, key, lists.get(key, []))
+	for key: String in crowd_glass:
+		_figures(crowd_glass[key].multimesh, key, glass.get(key, []))
 	_room(rings.multimesh, spots.size())
 	for i in spots.size():
 		rings.multimesh.set_instance_transform(i, spots[i])
+
+
+func _figures(mm: MultiMesh, key: String, list: Array) -> void:
+	var mesh: Mesh = crowd[key].get_meta("far" if cam.dist > 10.0 else "near")
+	if mm.mesh != mesh:
+		mm.mesh = mesh
+	_room(mm, list.size())
+	for i in list.size():
+		var pose: Color = list[i].pose
+		if pose.b == 2.0:
+			pose.g = clampf(bits.now - list[i].struck, 0.0, 1.0)
+		if bits.now - list[i].hurt < 0.25 and pose.a == 1.0:
+			pose.a = 1.0 + 0.6 * (1.0 - (bits.now - list[i].hurt) * 4.0)
+		mm.set_instance_transform(i, list[i].node.transform)
+		mm.set_instance_custom_data(i, pose)
 
 
 func _room(mm: MultiMesh, n: int) -> void:
@@ -506,7 +604,7 @@ func tall(v: PackedInt32Array) -> float:
 	var h := maxi(1, v[4]) * LH + (0.9 if v[15] == 1 else 0.0)
 	if v[0] == R.K.TIME_TOWER:
 		h = Art.monument(v[9]) * (1.0 if v[8] == 1 else 0.4)
-	# A level view cuts off what stands above it.
+	# A level view shows what stands above it only seen through.
 	return minf(h, (land.high() + 1 - v[3]) * LH) if land.style in [1, 2] else h
 
 
@@ -569,6 +667,7 @@ func building(id: int, v: PackedInt32Array) -> void:
 		_grow(b, part, before)
 		part = 1.0
 	b.look = [solid, clampf(1.0 - float(v[6]) / maxf(1.0, v[7]), 0.0, 1.0) if v[8] == 1 else 0.0, part, bits.busy(self, b), maxi(1, v[4])]
+	_veil(b)
 	Art.dress(b.node, b.node.mesh, b.look)
 	if v[8] == 0 and v[0] != R.K.TIME_TOWER and (not own.has(id) or own[id][1] > 0):
 		# The scaffold grows with the structure.
@@ -591,6 +690,7 @@ func building(id: int, v: PackedInt32Array) -> void:
 		b.node.tree_exited.connect(t.queue_free)
 		b.tube = t
 		b.tube_to = v[16]
+	_veil_parts(b)
 
 
 # The ends of a tube: a socket of the center and the wall of the barracks. The way between them is
@@ -809,7 +909,7 @@ func look_under_mouse() -> void:
 		hover_bld = tall_at(m)
 		if hover_bld == 0:
 			hover_bld = bridge.on(hover[0])
-		if hover_bld != 0 and blds.has(hover_bld) and land.style == 1 and blds[hover_bld].v[3] > land.high():
+		if hover_bld != 0 and blds.has(hover_bld) and land.style != 0 and blds[hover_bld].v[3] > land.high():
 			hover_bld = 0
 
 
@@ -2084,6 +2184,9 @@ func key(e: InputEventKey) -> void:
 		KEY_TAB:
 			see = (see + 1) % 3
 			land.mat.set_shader_parameter("see", see)
+			land.wire.set_shader_parameter("see", see)
+			for u: Dictionary in units.values():
+				u.roof_at = -1
 			hud.note("See-through ground: %s." % ["above everything known", "only in sight", "off"][see])
 		KEY_QUOTELEFT:
 			next_style()

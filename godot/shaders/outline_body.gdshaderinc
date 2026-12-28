@@ -1,5 +1,8 @@
 // The dark outline: the back faces of a slightly larger copy.
 #include "res://shaders/art.gdshaderinc"
+#ifdef THROUGH
+#include "res://shaders/through.gdshaderinc"
+#endif
 
 #ifdef FIGURE
 void vertex() {
@@ -22,6 +25,9 @@ void vertex() {
 	}
 	VERTEX = p;
 	wy = (MODEL_MATRIX * vec4(p, 1.0)).y;
+#ifdef THROUGH
+	POSITION = through(PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(p, 1.0));
+#endif
 }
 
 void fragment() {
@@ -31,4 +37,7 @@ void fragment() {
 	}
 #endif
 	ALBEDO = vec3(0.012, 0.012, 0.016);
+#ifdef THROUGH
+	ALPHA = 1.0;
+#endif
 }

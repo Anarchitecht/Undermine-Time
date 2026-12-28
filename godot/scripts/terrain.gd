@@ -5,9 +5,21 @@ extends Node3D
 const Art := preload("res://scripts/art.gd")
 const PER_FRAME := 10
 
+# The levels that the view shows have changed.
+signal cut_changed
+
 var bridge: Object
 var ground: Array[MeshInstance3D] = []
 var water: Array[MeshInstance3D] = []
+# The edges of tunnels and rooms, drawn through the ground.
+var frames: Array[MeshInstance3D] = []
+var frames_wait := {}
+var wire := ShaderMaterial.new()
+# The parts of tunnels around the people in them.
+var room := MeshInstance3D.new()
+var room_mat := ShaderMaterial.new()
+var room_wait := 0.0
+var room_of := PackedInt32Array([-1])
 var waiting: Array[int] = []
 var mat := ShaderMaterial.new()
 var wet := ShaderMaterial.new()
@@ -25,6 +37,17 @@ func _ready() -> void:
 	mat.shader = load("res://shaders/terrain.gdshader")
 	wet.shader = load("res://shaders/water.gdshader")
 	mat.set_shader_parameter("colours", PackedColorArray(Art.COLOURS))
+	mat.set_shader_parameter("depth", PackedColorArray(Art.DEPTH))
+	wire.shader = load("res://shaders/wire.gdshader")
+	wire.set_shader_parameter("depth", PackedColorArray(Art.DEPTH))
+	room_mat.shader = load("res://shaders/room.gdshader")
+	room_mat.render_priority = -1
+	room_mat.set_shader_parameter("colours", PackedColorArray(Art.COLOURS))
+	room_mat.set_shader_parameter("depth", PackedColorArray(Art.DEPTH))
+	Art.patterns(room_mat)
+	room.material_override = room_mat
+	room.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(room)
 	Art.patterns(mat)
 	Art.patterns(wet)
 	# The cut of the match before does not hold for this one.
@@ -32,8 +55,10 @@ func _ready() -> void:
 
 
 func reset() -> void:
-	for m in ground + water:
+	for m in ground + water + frames:
 		m.queue_free()
+	frames.clear()
+	frames_wait.clear()
 	ground.clear()
 	water.clear()
 	waiting.clear()
@@ -48,10 +73,10 @@ func reset() -> void:
 	var c: Vector2i = bridge.chunks()
 	for i in c.x * c.y:
 		plants.append([null, null, null])
-		for list: Array[MeshInstance3D] in [ground, water]:
+		for list: Array[MeshInstance3D] in [ground, water, frames]:
 			var m := MeshInstance3D.new()
-			m.material_override = mat if list == ground else wet
-			if list == water:
+			m.material_override = mat if is_same(list, ground) else (wet if is_same(list, water) else wire)
+			if not is_same(list, ground):
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(m)
 			list.append(m)
@@ -67,6 +92,9 @@ func show_levels(new_style: int, new_mask: int) -> void:
 		high -= 1
 	mat.set_shader_parameter("style", style)
 	mat.set_shader_parameter("cut", high)
+	wire.set_shader_parameter("style", style)
+	wire.set_shader_parameter("cut", high)
+	wire.set_shader_parameter("mask", mask)
 	Art.set_cut((high + 1) * Art.LH + 0.02 if style == 1 or style == 2 else 1000.0)
 	waiting.assign(range(ground.size()))
 	full = true
@@ -74,6 +102,10 @@ func show_levels(new_style: int, new_mask: int) -> void:
 		for m: MultiMeshInstance3D in list:
 			if m != null:
 				m.visible = plants_shown()
+	room_mat.set_shader_parameter("style", style)
+	room_wait = 0.0
+	room_of = PackedInt32Array([-1])
+	cut_changed.emit()
 
 
 func plants_shown() -> bool:
@@ -87,11 +119,26 @@ func high() -> int:
 	return h
 
 
+# Lights the space around people in tunnels: `people` holds the cell and the floor of each.
+func light_rooms(people: PackedInt32Array, delta: float) -> void:
+	room_wait -= delta
+	if room_wait > 0.0:
+		return
+	room_wait = 0.15
+	# Digging changes the space while the people stand still, so it is built again as long as there are any.
+	if people.is_empty() and room_of.is_empty():
+		return
+	room_of = people
+	_lay(room, bridge.rooms(people, high() if style == 1 else 14))
+
+
 # Rebuilds what changed, the chunks near the camera first.
 func refresh(eye: Vector3) -> void:
 	for i: int in bridge.dirty():
 		if not waiting.has(i):
 			waiting.append(i)
+		# An edge depends on the neighbours of its cell, which may lie in the next chunk.
+		frames_wait[i] = true
 	var s: Array = bridge.sight()
 	if s.size() == 2:
 		var size: Vector2i = bridge.size()
@@ -104,6 +151,9 @@ func refresh(eye: Vector3) -> void:
 			mat.set_shader_parameter("sight_b", tex_b)
 			wet.set_shader_parameter("sight_a", tex_a)
 			wet.set_shader_parameter("sight_b", tex_b)
+			wire.set_shader_parameter("sight_a", tex_a)
+			room_mat.set_shader_parameter("sight_a", tex_a)
+			room_mat.set_shader_parameter("sight_b", tex_b)
 			Art.plant_material().set_shader_parameter("sight_a", tex_a)
 		else:
 			tex_a.update(a)
@@ -121,6 +171,10 @@ func refresh(eye: Vector3) -> void:
 				_lay(ground[i], m[0])
 				_lay(water[i], m[1])
 		waiting = waiting.slice(n)
+	for i: int in frames_wait.keys().slice(0, PER_FRAME):
+		frames_wait.erase(i)
+		if i < frames.size():
+			_lay(frames[i], bridge.edges(i))
 	for i: int in bridge.plants_dirty():
 		plants_wait[i] = true
 	# At most 6 chunks in a picture, so that a new match does not stop the picture.

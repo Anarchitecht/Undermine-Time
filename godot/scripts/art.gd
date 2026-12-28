@@ -20,6 +20,11 @@ const HOLE := Color(0.08, 0.075, 0.07)
 const STRAW := Color(0.86, 0.74, 0.40)
 const GLOW := Color(0.45, 0.95, 1.0)
 
+# The colours of the 15 levels, from −7 to +7: violet far below, yellow just under the surface.
+const DEPTH: Array[Color] = [Color(0.69, 0.42, 0.85), Color(0.50, 0.50, 0.90), Color(0.30, 0.62, 0.86), Color(0.18, 0.74, 0.70),
+	Color(0.32, 0.82, 0.48), Color(0.66, 0.87, 0.30), Color(0.99, 0.90, 0.30), Color(0.82, 0.88, 0.94), Color(0.82, 0.88, 0.94), Color(0.82, 0.88, 0.94),
+	Color(0.82, 0.88, 0.94), Color(0.82, 0.88, 0.94), Color(0.82, 0.88, 0.94), Color(0.82, 0.88, 0.94), Color(0.82, 0.88, 0.94)]
+
 static var _cache := {}
 static var _mats := {}
 static var _pats: Texture2DArray
@@ -109,11 +114,37 @@ static func figure_material(thin := false) -> ShaderMaterial:
 	return _mats[key] if _mats.has(key) else _keep(key, _pair("_figure"), thin)
 
 
+# The material of what lies above the cut of a level view, or below its ground: seen through (§18.5).
+static func glass(figure := false) -> ShaderMaterial:
+	var key := "glass_figure" if figure else "glass"
+	if not _mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/%s.gdshader" % key)
+		m.render_priority = 2 if figure else 1
+		_mats[key] = m
+	return _mats[key]
+
+
+# People in a tunnel: solid, and seen through the ground above them.
+static func below_material() -> ShaderMaterial:
+	if not _mats.has("below"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/art_figure_through.gdshader")
+		m.render_priority = 3
+		m.next_pass = ShaderMaterial.new()
+		m.next_pass.shader = load("res://shaders/outline_figure_through.gdshader")
+		m.next_pass.render_priority = 3
+		_mats["below"] = m
+	return _mats["below"]
+
+
 # Shows a mesh with its material; `look` holds the first values of `material`. The details lie in a
 # child without outline and shadow, which is not drawn from far away.
 static func dress(n: MeshInstance3D, mesh: ArrayMesh, look := [1.0, 0.0, 1.0, false, 1]) -> void:
 	n.mesh = mesh
-	n.material_override = material.callv(look)
+	var veil: bool = n.get_meta("veil", false)
+	n.material_override = glass() if veil else material.callv(look)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if veil else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var f: MeshInstance3D = n.get_node_or_null("fine")
 	if not mesh.has_meta("fine"):
 		if f != null:
@@ -126,7 +157,7 @@ static func dress(n: MeshInstance3D, mesh: ArrayMesh, look := [1.0, 0.0, 1.0, fa
 		f.visibility_range_end = 44.0
 		n.add_child(f)
 	f.mesh = mesh.get_meta("fine")
-	f.material_override = material.callv(look + [false])
+	f.material_override = glass() if veil else material.callv(look + [false])
 
 
 static func set_cut(y: float) -> void:

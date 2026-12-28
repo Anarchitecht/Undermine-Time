@@ -1,5 +1,8 @@
 // Figures (art_figure.gdshader, art_figure_cut.gdshader); art.gdshaderinc moves their limbs.
 #include "res://shaders/art.gdshaderinc"
+#ifdef THROUGH
+#include "res://shaders/through.gdshaderinc"
+#endif
 
 void vertex() {
 	vec3 p = VERTEX;
@@ -11,6 +14,9 @@ void vertex() {
 	NORMAL = n;
 	COLOR.rgb = person(COLOR, pose.x);
 	wy = (MODEL_MATRIX * vec4(p, 1.0)).y;
+#ifdef THROUGH
+	POSITION = through(PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(p, 1.0));
+#endif
 }
 
 void fragment() {
@@ -34,6 +40,12 @@ void fragment() {
 		ALBEDO = c;
 	}
 	ROUGHNESS = 1.0;
+#ifdef THROUGH
+	// Light of their own, because no sun reaches them, and a bright border against the earth.
+	float border = pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 2.0);
+	EMISSION += c * 0.22 + vec3(1.0, 0.92, 0.70) * 0.30 * border;
+	ALPHA = 1.0;
+#endif
 }
 
 void light() {
