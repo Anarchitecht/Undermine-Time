@@ -309,3 +309,27 @@ fn soil_displaces_water() {
     assert_eq!(wet(&m), 19);
     assert!(!m.world.map.get(c).wet(5));
 }
+
+/// §11.2: the soil of the spaces that a combining center keeps for its barracks does not slide
+/// into a pit beside it, so the spaces stay open.
+#[test]
+fn a_space_for_a_barracks_does_not_slide_into_a_pit() {
+    let mut m = plain();
+    let c = at(30, 30);
+    let b = stand(&mut m, 0, BK::Combining, c, 1);
+    let spaces = |m: &Match| m.world.open_plots(&m.world.blds[&b]).iter().map(|p| p.cell).collect::<Vec<_>>();
+    let before = spaces(&m);
+    assert_eq!(before.len(), 6);
+    let mut kept: Vec<u32> = before.iter().flat_map(|q| m.world.grid.disc(*q, 1)).collect();
+    kept.extend(m.world.open_plots(&m.world.blds[&b]).iter().map(|p| p.lane));
+    for q in m.world.grid.disc(c, 7) {
+        if !kept.contains(&q) && m.world.map.get(q).bld == 0 {
+            for _ in 0..3 {
+                let top = m.world.map.get(q).top();
+                m.world.take_prism(q, top - 1);
+            }
+        }
+    }
+    secs(&mut m, 5);
+    assert_eq!(spaces(&m), before);
+}

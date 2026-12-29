@@ -1170,12 +1170,12 @@ func run_interface() -> void:
 	await shot("if_queue")
 	apart("a structure selected")
 	check(h.queue_row.get_child_count() == g.own[home][31] and g.own[home][31] > 3, "the queue shows %d workers" % g.own[home][31])
-	# What is in the queue or already made goes down by 1.
-	var sum := func() -> int: return g.own[home][31] + men(0).size()
-	var had: int = sum.call()
+	# The click falls in the first half of an item, so that no finished item is counted for it.
+	await until(func() -> bool: return g.own[home][36] < 40, 20.0)
+	var had: int = g.own[home][31]
 	var made: int = g.own[home][36]
 	await mouse((h.queue_row.get_child(-1) as Button).get_global_rect().get_center(), MOUSE_BUTTON_LEFT, 0.8)
-	check(await until(func() -> bool: return sum.call() == had - 1), "a held click takes an item off the queue, while the first went from %d %% to %d %%" % [made, g.own[home][36]])
+	check(g.own[home][31] == had - 1 and g.own[home][36] >= made, "a held click takes an item off the queue, %d to %d, while the first went from %d %% to %d %%" % [had, g.own[home][31], made, g.own[home][36]])
 	# The rally point.
 	var c: int = g.bridge.disc(g.blds[home].v[2], 6)[-1]
 	await mouse(g.cam.unproject_position(g.place(c, g.bridge.cell(c)[1])), MOUSE_BUTTON_RIGHT)
@@ -1846,6 +1846,84 @@ func run_levels() -> void:
 # Puts the mouse over a cell and leaves it there.
 func mouse_at(cell: int) -> void:
 	await point(cell)
+
+
+# The formations and the button "Best merge", in the prepared world of the lesson "Soldiers".
+func run_army() -> void:
+	await press_text("Practice")
+	await wait(0.4)
+	await press_text("3.  Soldiers")
+	var runner := func() -> Node:
+		for c in (main.game.get_children() if main.game != null else []):
+			if c.get_script() == load("res://scripts/practice.gd").Run:
+				return c
+		return null
+	await until(func() -> bool: return runner.call() != null and runner.call().at >= 0, 20.0)
+	var r: Node = runner.call()
+	check(r != null, "the prepared world is there")
+	if r == null:
+		return
+	var g: Node = main.game
+	g.cam.edge = false
+	for i in 9:
+		r.add([r.Part.UNIT, 0, 1, r.cell(-1 + i % 3, 14 + i / 3), 0, 1, 0, -1])
+	r.add([r.Part.TECH, 0, R.T.INTELLIGENCE])
+	await until(func() -> bool: return r.people(1, [0, 1, 0]).size() >= 10)
+	var near := func(u: int) -> bool: return g.bridge.dist(g.units[u].v[6], r.cell(0, 15)) <= 6
+	var us: Array[int] = []
+	us.assign(r.people(1, [0, 1, 0]).filter(near))
+	check(us.size() == 9, "9 soldiers stand together")
+	r.layer.visible = false
+	for k: String in ["L", "cross"]:
+		g.choose(us)
+		await wait(0.3)
+		while g.formation != g.hud.FORMS.find(k):
+			await press_text("Formation: ")
+			await wait(0.15)
+		var goal: int = r.cell(0, 18 if k == "L" else 20)
+		g.cam.goal_dist = 16
+		g.cam.jump(g.place(goal, 8))
+		await wait(1.0)
+		var p: Vector2 = g.cam.unproject_position(g.place(goal, 8))
+		await move_to(p)
+		await wait(0.3)
+		goal = g.hover[0]
+		await mouse(p, MOUSE_BUTTON_RIGHT)
+		main.bridge.pace(4)
+		await until(func() -> bool: return us.any(func(u: int) -> bool: return g.units[u].v[19] != 0), 3.0)
+		await until(func() -> bool: return us.all(func(u: int) -> bool: return g.units[u].v[19] == 0), 20.0)
+		main.bridge.pace(1)
+		await wait(0.5)
+		await shot("army_" + k)
+		# Offsets in rows and columns of cells: every arm of the shape is one straight line of cells.
+		var at := us.map(func(u: int) -> int: return g.units[u].v[6])
+		var arms := {}
+		for c: int in at:
+			for d in 6:
+				var q := goal
+				for i in 9:
+					if q == c and i > 0:
+						arms[d] = arms.get(d, 0) + 1
+					q = g.bridge.neighbour(q, d) if q >= 0 else -1
+		var want := [4, 4] if k == "L" else [2, 2, 2, 2]
+		var got := arms.values()
+		got.sort()
+		check(at.has(goal) and got == want, "formation %s: one soldier in the middle and arms of %s; %s" % [k, got, at.map(func(c: int) -> Vector2i: return g.bridge.axial(c) - g.bridge.axial(goal))])
+	# The intelligence counts what the player sees; then the button joins soldiers against it.
+	check(g.has(R.T.INTELLIGENCE), "the intelligence is researched")
+	r.add([r.Part.UNIT, 1, 1, r.cell(8, 20), 0, 0, 3, -1])
+	await until(func() -> bool: return not r.enemies().is_empty(), 5.0)
+	check(not r.enemies().is_empty(), "an enemy unit of 3 ranged soldiers is in sight")
+	g.choose(us.filter(func(u: int) -> bool: return g.units.has(u)))
+	await wait(0.3)
+	await press_text("Best merge")
+	main.bridge.pace(8)
+	var big := func() -> Array: return g.units.values().filter(func(u: Dictionary) -> bool: return u.v[0] == 0 and u.v[1] == 1 and u.v[2] + u.v[3] + u.v[4] > 1)
+	await until(func() -> bool: return not big.call().is_empty(), 25.0)
+	main.bridge.pace(1)
+	await wait(0.5)
+	await shot("army_merged")
+	check(not big.call().is_empty(), "\"Best merge\" makes a unit of %s soldiers" % str(big.call().map(func(u: Dictionary) -> Array: return Array(u.v.slice(2, 5)))))
 
 
 func run_practice() -> void:

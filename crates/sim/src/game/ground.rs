@@ -162,7 +162,21 @@ impl World {
     pub fn settle(&mut self) {
         let mut n = 0;
         let mut first = 0;
+        // The soil of the spaces that a combining center keeps for its barracks is packed: it does
+        // not slide into a pit beside it (§11.2).
+        let mut packed = BTreeSet::new();
+        if !self.slide.is_empty() {
+            for b in self.blds.values().filter(|b| b.kind == BK::Combining) {
+                for x in self.open_plots(b) {
+                    packed.insert(x.lane);
+                    packed.extend(self.grid.disc(x.cell, 1));
+                }
+            }
+        }
         while let Some(c) = self.slide.pop_first() {
+            if packed.contains(&c) {
+                continue;
+            }
             let x = *self.map.get(c);
             let t = x.top();
             if t == 0

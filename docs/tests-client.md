@@ -11,6 +11,7 @@
 | `look` | One picture of a grown city |
 | `spaces` | The tubes of a grown city cross free cells, and no structure reaches over its cells; every combining center has six spaces, three of them open before the research; pictures of the spaces around a combining center. `fit` checks the structures alone; with `TURNS=1` it prints the size at which each fits, for the table `LOT` in `godot/scripts/art.gd` |
 | `levels` | Two tunnels that cross under a city at the levels -2 and -5, dug by workers; people walk in them and the space around them is lit; the city above a cut is seen through; pictures from the surface, of three levels and of every style |
+| `army` | In the prepared world of the lesson "Soldiers": 9 soldiers take the formations L and cross after a right click, and "Best merge" joins soldiers against an enemy unit in sight |
 | `monument` | A time tower stands on 19 cells (`fit` checks that it stays on them at every stage) and is as high as the crystals in it demand; its ruins show crystals; pictures of the tower, of its ruins and of crystals in the ground |
 | `guide` | The arrival by glider with keys and a right click, the landing, and the steps shown to a new player |
 | `nature` | Every known tree and bush is drawn; pictures of a forest near and far, and of water |

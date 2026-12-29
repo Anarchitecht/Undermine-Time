@@ -824,9 +824,9 @@ func _soldier_card() -> void:
 			if game.units[i].v[2] + game.units[i].v[3] + game.units[i].v[4] > 1:
 				game.act(R.Op.SPLIT, [i]), "Divides each unit into single soldiers. It takes 5 s for each soldier." if n > ss.size() else "Every selected unit is a single soldier already.", n > ss.size())
 	_put(7, "Go inside", func() -> void: _on_bld("Click a tower, a hospital or a combining center.", [R.K.TOWER, R.K.HOSPITAL, R.K.COMBINING], func() -> void:
-		game.order(R.Do.ENTER, game.hover_bld, 0)), "Soldiers in a combining center can be joined into larger units.")
+		game.order(R.Do.ENTER, game.hover_bld, 0)), "They stay in the lower levels of a tower, unseen, and do not shoot. Soldiers in a combining center can be joined into larger units.")
 	_put(8, "Tower top", func() -> void: _on_bld("Click a tower.", [R.K.TOWER], func() -> void:
-		game.order(R.Do.ENTER, game.hover_bld, 1)), "Climbs to the roof, where gliders start.")
+		game.order(R.Do.ENTER, game.hover_bld, 1)), "One unit climbs to the top: the tower shoots with its attacks, and gliders start there. A right click on a tower does the same.")
 	_put(14, "Best merge", func() -> void: game.act(R.Op.REGROUP, game.soldiers()), "Regroups the selected units, which stand within 6 cells of each other, into the units that beat the most enemy units counted by the intelligence. Cost: 10 food, timber and metal for each soldier in a new unit.", ss.size() > 1 and game.has(R.T.INTELLIGENCE))
 	_put(9, "Leave", func() -> void: game.order(R.Do.LEAVE))
 	_put(10, "Cross wall", func() -> void: _on_bld("Click the wall to cross with a ladder.", [R.K.WALL, R.K.GATE], func() -> void:

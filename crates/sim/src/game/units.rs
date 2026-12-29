@@ -1392,6 +1392,21 @@ impl World {
         }
     }
 
+    /// The unit in the top of a tower died: a soldier from the lower levels takes its place, unless
+    /// an enemy stands on the tower and takes it (§13.11).
+    fn relieve(&mut self, bid: u32) {
+        let b = &self.blds[&bid];
+        let raided = self.units.values().any(|u| {
+            u.hp > 0 && u.inside == 0 && u.f == ROOF && b.cells.contains(&u.cell) && self.enemies(b.owner, u.owner)
+        });
+        let next = b.inside.iter().copied().find(|i| {
+            self.units.get(i).is_some_and(|u| u.kind == UK::Soldier && u.hp > 0 && self.friends(b.owner, u.owner))
+        });
+        if let Some(n) = next.filter(|_| b.kind == BK::Tower && !raided) {
+            self.blds.get_mut(&bid).unwrap().garrison = n;
+        }
+    }
+
     /// Removes the dead and leaves what they carried.
     pub fn reap(&mut self) {
         let dead: Vec<u32> =
@@ -1403,6 +1418,7 @@ impl World {
                 b.inside.retain(|i| *i != id);
                 if b.garrison == id {
                     b.garrison = 0;
+                    self.relieve(u.inside);
                 }
             }
             let mut drop = [0; 5];

@@ -235,7 +235,15 @@ impl World {
                 }
         }
         for ((c, e), r) in eyes {
+            // Who stands on a structure looks down from its edge: it does not hide its own foot.
+            let on = self.on(c).filter(|b| b.done && !b.under() && e > b.top());
+            for q in on.iter().flat_map(|b| &b.cells) {
+                tall[*q as usize] = s.tops[*q as usize];
+            }
             self.look(s, &mut vis, c, e, r, low, &tall, None);
+            for q in on.iter().flat_map(|b| b.cells.iter().map(move |q| (b, q))).filter(|x| self.map.get(*x.1).bld == x.0.id) {
+                tall[*q.1 as usize] = q.0.top().clamp(0, 255) as u8;
+            }
         }
         for ((c, f), r) in deep {
             self.look_under(&mut vis, c, f, r);

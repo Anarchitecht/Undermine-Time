@@ -1170,7 +1170,8 @@ func smart() -> void:
 		if rest.is_empty():
 			return
 		if v[8] == 1 and v[0] in [R.K.TOWER, R.K.HOSPITAL, R.K.COMBINING]:
-			order(R.Do.ENTER, hover_bld, 0, rest)
+			# The first soldier takes the top, from which the tower fires; the others stay below.
+			order(R.Do.ENTER, hover_bld, 1 if v[0] == R.K.TOWER else 0, rest)
 			mark(p, Color(0.5, 1, 0.6))
 			return
 		if v[0] in [R.K.WALL, R.K.GATE, R.K.TOWER]:
