@@ -1,5 +1,7 @@
 // The ground: lightness by elevation, grass on the surface of soil, other materials by pattern (§18.4), sight (§10.6), zones (§5.8),
 // see-through ground and level views (§18.5). UV holds the cell, UV2 the material and level.
+// Solid shapes of stone, metal and crystals (solid.rs) have more bits beside the material, and their shade
+// in the fraction of the level.
 
 uniform sampler2D sight_a : filter_nearest, repeat_disable;
 uniform sampler2D sight_b : filter_nearest, repeat_disable;
@@ -17,6 +19,10 @@ varying flat ivec2 cell;
 varying flat ivec2 code;
 varying vec3 wpos;
 varying vec3 wnrm;
+// Bits of a solid shape: 1 a shape, 2 on a wall, 4 the ground of the joints, then the tone from 0 to 15.
+varying flat int hidden;
+varying flat int solid;
+varying float shade_of;
 #ifdef ROOM
 #include "res://shaders/through.gdshaderinc"
 varying flat float away;
@@ -27,6 +33,14 @@ void vertex() {
 	code = ivec2(UV2 + 0.5);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = NORMAL;
+	int dir = code.x >> 10;
+	solid = (code.x >> 3) & 127;
+	code.x &= 7;
+	// A wall is one thing: seen from behind, none of its blocks shows.
+	float turn = float(dir) * 1.0471976;
+	vec3 out_ = -vec3(cos(turn), 0.0, sin(turn));
+	hidden = (solid & 2) == 2 && dot(CAMERA_POSITION_WORLD - wpos, out_) < 0.0 ? 1 : 0;
+	shade_of = (UV2.y - floor(UV2.y + 0.5)) * 2.5;
 #ifdef ROOM
 	// The number of steps from the nearest person stands in the hundreds above the level.
 	away = float(code.y / 200) - 1.0;
@@ -40,6 +54,9 @@ const vec3 SUN = vec3(-0.3531, 0.7880, 0.5043);
 const float SCALE[8] = { 1.5, 1.5, 2.3, 2.9, 3.4, 1.0, 1.5, 4.6 };
 
 void fragment() {
+	if (hidden == 1) {
+		discard;
+	}
 	int lvl = code.y;
 	bool sky = lvl >= 100;
 	if (sky) {
@@ -50,7 +67,9 @@ void fragment() {
 	int state = int(a.r);
 	int bits = int(a.b) | (int(a.a) << 8);
 	int mat = code.x;
-	bool up = wnrm.y > 0.3;
+	bool shape = (solid & 1) == 1;
+	bool on_wall = (solid & 2) == 2;
+	bool up = shape ? !on_wall : wnrm.y > 0.3;
 	if (style == 0 && sky && up && see != 2 && state != 0) {
 		// Ordered dither: the ground stays in the opaque pass.
 		int h = int(b.r);
@@ -63,7 +82,7 @@ void fragment() {
 			}
 		}
 	}
-	bool wall = abs(wnrm.y) <= 0.5;
+	bool wall = shape ? on_wall : abs(wnrm.y) <= 0.5;
 	vec2 uv = wall ? vec2(wpos.x * 0.6 + wpos.z, wpos.y * 1.3) : wpos.xz;
 	float g = 0.13 + 0.70 * float(clamp(lvl, 0, 14)) / 14.0;
 	vec3 col = vec3(g);
@@ -76,13 +95,78 @@ void fragment() {
 	bool mud = sky && up && (look & 2) == 2;
 	// The pattern is read once, at the scale of the material.
 	vec2 at = farm ? uv * 2.0 : uv * SCALE[clamp(mat, 0, 7)];
-	vec4 p = pattern(at, !farm && (mat == 2 || mat == 3 || mat == 4 || mat == 7) ? ROCK : SOIL);
+	vec4 p = pattern(at, !farm && !shape && (mat == 2 || mat == 3 || mat == 4 || mat == 7) ? ROCK : SOIL);
 	vec2 relief = p.ba - 0.5;
 	// Broad, faint patches keep the patterns from showing that they repeat.
 	vec4 broad = pattern(uv * 0.31 + 5.0, SOIL);
 	if (mat == 6 || (sky && state == 0)) {
 		// Unknown cells have the colour of the background, whatever light falls on them.
 		dark = 0.7 + 0.6 * broad.r;
+	} else if (shape && !farm) {
+		// Blocks, nuggets and crystals: the form gives the light, so one look into a pattern is enough.
+		float tone = float(solid >> 3) / 15.0;
+		float ao = 1.0 - shade_of;
+		if (mat == 4) {
+			float gem = floor(min(tone * 3.0, 2.0));
+			col = crystal(gem, TIME) * (0.42 + 0.34 * ao + 0.12 * fract(tone * 3.0));
+			// The faces of a crystal mirror the sky at different angles.
+			col += 0.45 * pow(max(dot(reflect(-normalize(CAMERA_POSITION_WORLD - wpos), wnrm), SUN), 0.0), 6.0);
+			glow = 0.06 + 0.16 * ao;
+		} else {
+			// Rock of a quarry. A steep face shows the layers of the rock, a level one its weathered top.
+			float steep = smoothstep(0.75, 0.45, abs(wnrm.y));
+			vec2 q = steep > 0.5 ? vec2(wpos.x * 0.8 + wpos.z * 0.6, wpos.y) : wpos.xz;
+			vec4 grain = pattern(q * vec2(6.0, 7.0), SOIL);
+			vec4 crack = pattern(q * 5.0 + 3.0, ROCK);
+			float bed_y = wpos.y - 0.07 * wpos.x - 0.05 * wpos.z + 0.05 * broad.r;
+			float layer = pattern(vec2(bed_y * 26.0, 0.5 + broad.g), SOIL).r;
+			vec3 stone = mix(vec3(0.45, 0.44, 0.42), vec3(0.62, 0.61, 0.58), tone);
+			stone = mix(stone, vec3(0.55, 0.47, 0.36), 0.40 * smoothstep(0.52, 0.70, broad.g));
+			if (mat == 3) {
+				stone = mix(vec3(0.34, 0.30, 0.28), vec3(0.47, 0.43, 0.40), tone);
+			}
+			if (mat == 7) {
+				stone *= 0.92;
+			}
+			stone *= 0.62 + 0.62 * grain.r + 0.10 * grain.g;
+			stone *= mix(1.0, 0.50 + 0.85 * layer, steep);
+			// Fine cracks, and lichen on what the weather reaches.
+			stone *= mix(mat == 3 ? 0.72 : 0.86, 1.0, smoothstep(0.02, 0.09, crack.r));
+			float moss = sky && up ? (1.0 - steep) * smoothstep(0.56, 0.68, grain.r * 0.4 + broad.r * 0.6) : 0.0;
+			stone = mix(stone, vec3(0.45, 0.47, 0.28), (mat == 3 ? 0.25 : 0.40) * moss);
+			slope = (grain.ba - 0.5) * 0.9 + (crack.ba - 0.5) * (mat == 3 ? 0.35 : 0.15);
+			if (mat == 3) {
+				// Seams of ore cut through all blocks as sheets that stand steeply in the rock.
+				vec2 s = wpos.xz + wpos.y * vec2(0.5, 0.35);
+				float bend = pattern(s * 0.9 + 9.0, SOIL).r - 0.5;
+				float d = abs(fract(dot(s, vec2(0.46, 0.80)) * 0.95 + 0.9 * bend) - 0.5) / 0.95;
+				float wide = 0.045 + 0.16 * smoothstep(0.35, 0.70, pattern(s * 0.7 + 1.0, SOIL).r);
+				float ragged = d + 0.09 * (crack.g - 0.5) + 0.05 * (grain.g - 0.5);
+				float rust = smoothstep(wide + 0.13, wide, ragged);
+				float ore = smoothstep(wide, wide - 0.025, ragged);
+				stone = mix(stone, vec3(0.46, 0.25, 0.13) * (0.7 + 0.6 * grain.r), 0.75 * rust);
+				vec3 metal = mix(vec3(0.72, 0.42, 0.20), vec3(0.98, 0.76, 0.42), crack.g) * (0.55 + 0.65 * grain.r);
+				stone = mix(stone, metal, ore);
+				// Bits of bare metal glitter as the view moves.
+				vec3 n = normalize(wnrm + vec3(crack.g - 0.5, 0.0, fract(crack.g * 7.0) - 0.5) * 1.3);
+				float shine = pow(max(dot(reflect(-normalize(CAMERA_POSITION_WORLD - wpos), n), SUN), 0.0), 12.0);
+				stone += ore * shine * vec3(1.0, 0.85, 0.60);
+				glow = 0.06 * ore;
+			}
+			col = stone * (0.45 + 0.85 * g) * mix(0.42, 1.0, smoothstep(0.0, 0.75, ao));
+		}
+		if ((solid & 4) == 4) {
+			// Between the shapes lies broken rock and earth.
+			vec4 grit = pattern(uv * 9.0, ROCK);
+			vec3 dust = mat == 3 ? vec3(0.34, 0.24, 0.17) : vec3(0.50, 0.44, 0.35);
+			col = (mat == 4 ? vec3(0.22, 0.20, 0.24) : dust) * (0.35 + 0.80 * g) * (0.65 + 0.5 * grit.g) * mix(0.6, 1.0, smoothstep(0.02, 0.12, grit.r));
+			slope = (grit.ba - 0.5) * 1.2;
+			glow = 0.0;
+		}
+		if (mud) {
+			col = mix(vec3(0.20, 0.155, 0.11), vec3(0.36, 0.30, 0.23), smoothstep(0.35, 0.65, p.r)) * (0.7 + 0.5 * g) * mix(0.45, 1.05, ao);
+			glow = 0.0;
+		}
 	} else {
 		if (mat == 1) {
 			col *= (0.92 + 0.10 * p.r + 0.06 * p.g) * (0.955 + 0.09 * broad.r);

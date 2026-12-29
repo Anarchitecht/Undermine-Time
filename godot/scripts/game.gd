@@ -532,7 +532,7 @@ func move_units(delta: float) -> void:
 			u.fly.material_override = Art.glass() if veil else Art.material()
 		if selection.has(id):
 			var s: float = 0.38 + 0.045 * (u.v[2] + u.v[3] + u.v[4])
-			spots.append(Transform3D(Basis.IDENTITY.scaled(Vector3(s, 1, s)), node.position + Vector3(0, 0.05, 0)))
+			spots.append(Transform3D(Basis.IDENTITY.scaled(Vector3(s, 1, s)), node.position + Vector3(0, 0.08, 0)))
 	for id: int in fallen.keys():
 		var f: Dictionary = fallen[id]
 		f.t += delta / (3.0 if f.dead else 0.4)

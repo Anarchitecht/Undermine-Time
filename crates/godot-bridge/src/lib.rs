@@ -4,6 +4,7 @@
 //! defines. The class `Bridge` holds the connection to a server and what the player knows.
 
 mod look;
+mod solid;
 mod view;
 
 use godot::classes::mesh::ArrayType;
@@ -440,6 +441,15 @@ impl Bridge {
             self.known.dirty.iter().enumerate().filter(|x| *x.1).map(|x| x.0 as i32).collect();
         self.known.dirty.fill(false);
         ints(&d)
+    }
+
+    /// Whether stone, metal and crystals are solid shapes or painted. All chunks are out of date then.
+    #[func]
+    fn solid(&mut self, on: bool) {
+        if self.known.solid != on {
+            self.known.solid = on;
+            self.known.dirty.fill(true);
+        }
     }
 
     /// The arrays of the ground and of the water of a chunk.

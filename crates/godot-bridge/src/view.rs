@@ -3,6 +3,7 @@
 //!
 //! World units: 1 is the width of a cell; rows lie `ROW` apart; a level is `LEVEL` tall.
 
+use crate::solid::{CRYSTAL, Face, RUBBLE, STONE, rise};
 use server::sim::game::grid::Grid;
 use server::sim::game::view::Reader;
 use server::sim::game::world::{OPEN, ROOF};
@@ -101,7 +102,7 @@ pub struct Mesh {
 }
 
 impl Mesh {
-    fn tri(&mut self, p: [[f32; 3]; 3], cell: [f32; 2], code: [f32; 2]) {
+    pub fn tri(&mut self, p: [[f32; 3]; 3], cell: [f32; 2], code: [f32; 2]) {
         let d = |a: [f32; 3], b: [f32; 3]| [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
         let (u, w) = (d(p[0], p[1]), d(p[0], p[2]));
         // Godot shows the side from which the corners run clockwise.
@@ -159,6 +160,8 @@ pub struct Known {
     /// Chunks whose plants changed.
     pub plants: Vec<bool>,
     pub whole: bool,
+    /// Stone, metal and crystals are drawn as solid shapes (solid.rs).
+    pub solid: bool,
     /// Cells on which a structure stands, with the level index of its base and top.
     pub built: BTreeMap<u32, (u32, i32, i32)>,
 }
@@ -285,7 +288,12 @@ impl Known {
             let (g, cols) = (self.grid, self.cols());
             for q in gone.chain(&new).flat_map(|c| g.disc(*c, 1)) {
                 let (x, y) = g.xy(q);
-                self.plants[(y / CHUNK * cols + x / CHUNK) as usize] = true;
+                let i = (y / CHUNK * cols + x / CHUNK) as usize;
+                self.plants[i] = true;
+                let k = &self.cells[q as usize];
+                if self.rocky(k.show(k.top() - 1)) {
+                    self.dirty[i] = true;
+                }
             }
         }
     }
@@ -334,7 +342,16 @@ impl Known {
         while e < 15 && x.water >> e & 1 == 1 {
             e += 1;
         }
-        e as f32 * LEVEL - if e > f { 0.3 } else { 0.0 }
+        if e > f {
+            return e as f32 * LEVEL - 0.3;
+        }
+        // On an outcrop of rock people stand on its blocks.
+        let mat = x.show(f - 1);
+        if self.rocky(mat) && (f < x.top() && x.open(f) || f == x.top() && !self.built.contains_key(&c)) {
+            let (px, pz) = self.middle(c);
+            return f as f32 * LEVEL + rise(mat, [px, pz], &|p| self.depth_in(p, mat, f));
+        }
+        f as f32 * LEVEL
     }
 
     /// Heights of the six corners of the surface of a cell: the mean with the neighbours that
@@ -381,6 +398,64 @@ impl Known {
         }
     }
 
+    /// True for a material that is drawn as solid shapes.
+    fn rocky(&self, code: u8) -> bool {
+        self.solid && ((STONE..=CRYSTAL).contains(&code) || code == RUBBLE)
+    }
+
+    /// True if the ground of a cell at a floor consists of a material, with nothing built on it.
+    fn floor_of(&self, c: u32, mat: u8, f: i32) -> bool {
+        let y = &self.cells[c as usize];
+        y.open(f) && y.show(f - 1) == mat && (f < y.top() || y.seen() && !self.built.contains_key(&c))
+    }
+
+    /// How far inside a deposit a point of the map lies: 0 outside, 1 where the same ground lies on all
+    /// sides of its cell.
+    fn depth_in(&self, p: [f32; 2], mat: u8, f: i32) -> f32 {
+        match self.cell_at(p[0], p[1]) {
+            Some(c) if self.floor_of(c, mat, f) => {
+                let n = (0..6).filter(|d| self.grid.nb(c, *d).is_some_and(|q| self.floor_of(q, mat, f))).count();
+                n as f32 / 6.0
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// The top of a cell as solid shapes. `h` holds the heights of the six corners and of the middle,
+    /// `open` the sides across which the same ground goes on.
+    fn ground(&self, m: &mut Mesh, c: u32, h: [f32; 7], open: [bool; 6], code: u8, l: i32) {
+        let (x, z) = self.middle(c);
+        let xy = self.grid.xy(c);
+        // The face lies in the plane of the map, so that the plates go on in the next cell.
+        let rim = CORNER.map(|k| [x + k.0, z + k.1]);
+        let lift = |p: [f32; 2]| {
+            // The height in the triangle between the middle and two corners.
+            let (a, b) = (p[0] - x, p[1] - z);
+            (0..6)
+                .find_map(|i| {
+                    let (k, q) = (CORNER[i], CORNER[(i + 1) % 6]);
+                    let det = k.0 * q.1 - k.1 * q.0;
+                    let (s, t) = ((a * q.1 - b * q.0) / det, (k.0 * b - k.1 * a) / det);
+                    (s >= -1e-4 && t >= -1e-4).then(|| h[6] + s * (h[i] - h[6]) + t * (h[(i + 1) % 6] - h[6]))
+                })
+                .unwrap_or(h[6])
+        };
+        let face = Face {
+            o: [0.0; 3],
+            u: [1.0, 0.0, 0.0],
+            v: [0.0, 0.0, 1.0],
+            rim: &rim,
+            open: &open,
+            lift: &lift,
+            wall: None,
+            deep: &|p| if code == RUBBLE { 0.0 } else { self.depth_in(p, code, if l >= 100 { l - 99 } else { l + 1 }) },
+            mat: code,
+            cell: [xy.0 as f32, xy.1 as f32],
+            level: l as f32,
+        };
+        face.build(m);
+    }
+
     /// A side face between two cells, seen from the cell `c`, from height `lo` to `hi` at both
     /// ends. It belongs to the neighbour `q`, whose material it shows.
     #[allow(clippy::too_many_arguments)]
@@ -391,6 +466,28 @@ impl Known {
         let (x, z) = self.middle(c);
         let (a, b) = (CORNER[d], CORNER[(d + 1) % 6]);
         let p = |k: (f32, f32), y: f32| [x + k.0, y, z + k.1];
+        // Low steps stay painted: there is no room for a block.
+        if self.rocky(code) && (hi[0] - lo[0]).min(hi[1] - lo[1]) > 0.25 {
+            let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+            let u = [(b.0 - a.0) / len, 0.0, (b.1 - a.1) / len];
+            // The pattern goes on along a row of faces that look the same way.
+            let s = (x + a.0) * u[0] + (z + a.1) * u[2];
+            Face {
+                o: [x + a.0 - s * u[0], 0.0, z + a.1 - s * u[2]],
+                u,
+                v: [0.0, -1.0, 0.0],
+                rim: &[[s, -hi[0]], [s + len, -hi[1]], [s + len, -lo[1]], [s, -lo[0]]],
+                open: &[false; 4],
+                lift: &|_| 0.0,
+                wall: Some(d),
+                deep: &|_| 0.8,
+                mat: code,
+                cell: [q.0 as f32, q.1 as f32],
+                level: l as f32,
+            }
+            .build(m);
+            return;
+        }
         m.quad(
             [p(a, lo[0]), p(a, hi[0].max(lo[0])), p(b, hi[1].max(lo[1])), p(b, lo[1])],
             [q.0 as f32, q.1 as f32],
@@ -402,7 +499,14 @@ impl Known {
     fn run(&self, m: &mut Mesh, c: u32, lo: i32, hi: i32) {
         let g = self.grid;
         let x = &self.cells[c as usize];
-        self.flat(m, c, lo as f32 * LEVEL, x.show(lo - 1), lo - 1);
+        let ground = x.show(lo - 1);
+        if self.rocky(ground) {
+            let near = |d: usize| g.nb(c, d).map(|q| &self.cells[q as usize]);
+            let open = core::array::from_fn(|d| near(d).is_some_and(|y| lo < y.top() && y.open(lo) && y.show(lo - 1) == ground));
+            self.ground(m, c, [lo as f32 * LEVEL; 7], open, ground, lo - 1);
+        } else {
+            self.flat(m, c, lo as f32 * LEVEL, ground, lo - 1);
+        }
         for d in 0..6 {
             let Some(q) = g.nb(c, d) else { continue };
             let y = &self.cells[q as usize];
@@ -502,7 +606,8 @@ impl Known {
             self.run(&mut m, c, l, top + 1);
             for k in &mut m.code[from..] {
                 // The floor under level -7 has the level index -1.
-                k[1] = k[1].max(0.0) + (200 * (step + 1)) as f32;
+                let l = (k[1] + 0.5).floor();
+                k[1] += l.max(0.0) - l + (200 * (step + 1)) as f32;
             }
         }
         m
@@ -548,7 +653,21 @@ impl Known {
             let cell = [xy.0 as f32, xy.1 as f32];
             // Level index 100 and more marks faces under the open sky.
             let code = [f32::from(x.show(t - 1)), (t - 1 + 100) as f32];
-            for i in 0..6 {
+            // Structures stand on level, painted ground.
+            let rock = self.rocky(x.show(t - 1)) && !self.built.contains_key(&c);
+            if rock {
+                let open = core::array::from_fn(|d| {
+                    g.nb(c, d).is_some_and(|q| {
+                        let n = &self.cells[q as usize];
+                        let same = n.seen() && n.top() == t && n.show(t - 1) == x.show(t - 1) && !self.built.contains_key(&q);
+                        let o = self.corners(q);
+                        same && (o[(d + 4) % 6] - h[d]).abs() < 0.004 && (o[(d + 3) % 6] - h[(d + 1) % 6]).abs() < 0.004
+                    })
+                });
+                let h = core::array::from_fn(|i| if i < 6 { h[i] } else { y });
+                self.ground(m, c, h, open, x.show(t - 1), t - 1 + 100);
+            }
+            for i in (0..6).filter(|_| !rock) {
                 let j = (i + 1) % 6;
                 let (a, b) = (CORNER[i], CORNER[j]);
                 m.tri([[px, y, pz], [px + a.0, h[i], pz + a.1], [px + b.0, h[j], pz + b.1]], cell, code);
@@ -574,6 +693,10 @@ impl Known {
                 };
                 let y = &self.cells[q as usize];
                 if !y.seen() {
+                    // Without this face one could look through under the rock at the edge of the known.
+                    if t > 8 {
+                        self.side_back(m, c, q, d, [8.0 * LEVEL; 2], [h[d], h[j]], UNKNOWN, 107);
+                    }
                     continue;
                 }
                 let u = y.top();

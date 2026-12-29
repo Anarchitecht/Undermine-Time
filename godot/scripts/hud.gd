@@ -1698,7 +1698,9 @@ func _leave() -> void:
 
 
 func settings() -> void:
-	_open("settings", "Settings", Look.column([Settings.page(get_window(), func(i: int) -> void: Quality.use(i, get_viewport(), game.sun, game.env),
+	_open("settings", "Settings", Look.column([Settings.page(get_window(), func(i: int) -> void:
+			Quality.use(i, get_viewport(), game.sun, game.env)
+			game.land.solid = i > 0,
 		func(x: bool) -> void:
 			guide_on = x
 			guide_t = 1.0),

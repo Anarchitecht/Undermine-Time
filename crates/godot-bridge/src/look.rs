@@ -6,7 +6,7 @@ use crate::view::{CHUNK, Known, LEVEL};
 /// Patterns repeat after this many plates.
 const PERIOD: i32 = 16;
 
-fn hash(x: i32, y: i32, k: u32) -> f32 {
+pub fn hash(x: i32, y: i32, k: u32) -> f32 {
     let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ k.wrapping_mul(0xC2B2_AE3D);
     h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
     h = (h ^ (h >> 12)).wrapping_mul(0x297A_2D39);
@@ -14,7 +14,7 @@ fn hash(x: i32, y: i32, k: u32) -> f32 {
 }
 
 /// Smooth noise that repeats after `n` steps.
-fn noise(x: f32, y: f32, n: i32, k: u32) -> f32 {
+pub fn noise(x: f32, y: f32, n: i32, k: u32) -> f32 {
     let (i, j) = (x.floor() as i32, y.floor() as i32);
     let s = |t: f32| t * t * (3.0 - 2.0 * t);
     let (u, v) = (s(x - x.floor()), s(y - y.floor()));

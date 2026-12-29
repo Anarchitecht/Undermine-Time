@@ -923,15 +923,37 @@ func run_bench() -> void:
 	if not await bench_match():
 		return
 	var g: Node = main.game
-	for d: Array in [["city", 26.0], ["wide", 60.0], ["near", 12.0]]:
-		g.go_home()
-		g.cam.goal_dist = d[1]
+	# The place with the most stone, metal and crystals on the surface.
+	var size: Vector2i = g.bridge.size()
+	var rocky := func(c: int) -> int: return Array(g.bridge.disc(c, 6)).filter(func(q: int) -> bool:
+		var x: PackedInt32Array = g.bridge.cell(q)
+		return x[1] > 0 and x[10 + x[1]] in [2, 3, 4]).size()
+	var most := 0
+	var where := 0
+	for c in range(0, size.x * size.y, 7):
+		if rocky.call(c) > most:
+			most = rocky.call(c)
+			where = c
+	for on: bool in [false, true]:
+		g.land.solid = on
+		print("stone, metal and crystals ", "as solid shapes" if on else "painted")
+		for d: Array in [["city", 26.0], ["wide", 60.0], ["near", 12.0]]:
+			g.go_home()
+			g.cam.goal_dist = d[1]
+			await wait(1.5)
+			await cost(d[0])
+		g.cam.jump(Vector3(8, 5, 20))
+		g.cam.goal_dist = 26.0
 		await wait(1.5)
-		await cost(d[0])
-	g.cam.jump(Vector3(8, 5, 20))
-	g.cam.goal_dist = 26.0
-	await wait(1.5)
-	await cost("forest")
+		await cost("forest")
+		g.cam.jump(g.place(where, 8))
+		await wait(1.5)
+		await cost("rocks")
+	print("%d of 127 cells at \"rocks\" are stone, metal or crystals" % most)
+	var t := Time.get_ticks_usec()
+	for i in g.land.ground.size():
+		g.bridge.mesh(i, 0, 0x7FFF)
+	print("all %d chunks: %.1f ms" % [g.land.ground.size(), (Time.get_ticks_usec() - t) / 1000.0])
 
 
 func bench_match() -> bool:
@@ -1848,8 +1870,8 @@ func mouse_at(cell: int) -> void:
 	await point(cell)
 
 
-# The formations and the button "Best merge", in the prepared world of the lesson "Soldiers".
-func run_army() -> void:
+# The lesson "Soldiers" as a prepared world, to which a run adds parts.
+func prepared() -> Node:
 	await press_text("Practice")
 	await wait(0.4)
 	await press_text("3.  Soldiers")
@@ -1859,8 +1881,105 @@ func run_army() -> void:
 				return c
 		return null
 	await until(func() -> bool: return runner.call() != null and runner.call().at >= 0, 20.0)
-	var r: Node = runner.call()
-	check(r != null, "the prepared world is there")
+	check(runner.call() != null, "the prepared world is there")
+	return runner.call()
+
+
+# Stone, metal and crystals on the surface, as a cliff and in a pit, painted and as solid shapes.
+func run_rocks() -> void:
+	var r: Node = await prepared()
+	if r == null:
+		return
+	var g: Node = main.game
+	g.cam.edge = false
+	r.layer.visible = false
+	var spots := [r.cell(-5, 17), r.cell(1, 17), r.cell(7, 17)]
+	for i in 3:
+		r.add([r.Part.PUT, spots[i], 2, 2 + i, 4])
+	# Stone two levels high, and a pit with walls of stone and metal.
+	for c: int in g.bridge.disc(r.cell(-3, 23), 2):
+		r.add([r.Part.ROCK, c, 10])
+	r.add([r.Part.PUT, r.cell(5, 23), 3, 3, 5])
+	for c: int in g.bridge.disc(r.cell(5, 23), 1):
+		r.add([r.Part.ROCK, c, 6])
+	for i in 6:
+		r.add([r.Part.UNIT, 0, 0, r.cell(-6 + 3 * i, 20), 0, 0, 0, -1])
+	r.add([r.Part.UNIT, 0, 0, spots[0], 0, 0, 0, -1])
+	await wait(2.0)
+	g.choose([] as Array[int])
+	for on: bool in [false, true]:
+		g.land.solid = on
+		await wait(1.0)
+		var name: String = "solid" if on else "painted"
+		for d: Array in [["all", r.cell(1, 20), 17.0], ["stone", spots[0], 6.5], ["metal", spots[1], 6.5], ["crystal", spots[2], 6.5], ["cliff", r.cell(-3, 23), 9.0], ["pit", r.cell(5, 23), 8.0], ["wide", r.cell(1, 18), 45.0]]:
+			g.cam.jump(g.place(d[1], 8))
+			g.cam.goal_dist = d[2]
+			await wait(0.8)
+			await shot("rocks_%s_%s" % [d[0], name])
+		var n := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+		print("%s: %d triangles in the wide view" % [name, n])
+	# People on the rocks, with the rings of a selection.
+	g.show_level(99)
+	for i in 9:
+		r.add([r.Part.UNIT, 0, 1, g.bridge.disc(spots[i % 3], 1)[i / 3 * 2], 1, 0, 0, -1])
+	await wait(1.0)
+	var team: Array[int] = r.people(1)
+	g.choose(team)
+	for i in 3:
+		g.cam.jump(g.place(spots[i], 8))
+		g.cam.goal_dist = 7.5
+		await wait(0.8)
+		await shot("rocks_people_%d" % i)
+	g.choose([] as Array[int])
+	# The rubble of two towers.
+	for x in [12, 14]:
+		r.add([r.Part.BUILD, 0, R.K.TOWER, r.cell(x, 13), 0, 4, 0])
+		r.add([r.Part.RUIN, r.cell(x, 13)])
+	await wait(1.5)
+	g.cam.jump(g.place(r.cell(13, 13), 8))
+	await wait(0.8)
+	await shot("rocks_rubble")
+	# A tunnel through all three, with people in it.
+	for i in 3:
+		r.add([r.Part.PUT, spots[i], 2, 2 + i, 8])
+	await wait(0.5)
+	var way := [[r.cell(-9, 17), 8], [r.cell(-7, 17), 5], [r.cell(8, 17), 5], [r.cell(10, 17), 8]]
+	g.tool = {kind = "tunnel", w = 1, h = 2, mine = true, points = way, text = "", good = true}
+	var plan: Dictionary = g.tunnel(way).prisms
+	g.end_tool()
+	var ws: Array[int] = r.people(0)
+	g.act(R.Op.JOB, [0, 1, -1, plan.size()] + g.flat_prisms(plan) + ws)
+	var left := func() -> int:
+		var n := 0
+		for c: int in plan:
+			for l in 15:
+				n += int(plan[c] >> l & 1 == 1 and g.bridge.cell(c)[11 + l] != 0)
+		return n
+	main.bridge.pace(32)
+	await until(func() -> bool: return left.call() <= 2, 60.0)
+	main.bridge.pace(8)
+	check(left.call() <= 2, "the tunnel is dug: %d prisms are left" % left.call())
+	for i in ws.size():
+		g.order(R.Do.MOVE, r.cell(-5 + 13 * i / ws.size(), 17) * 17 + 5, 0, [ws[i]] as Array[int])
+	await until(func() -> bool: return g.units.values().filter(func(u: Dictionary) -> bool: return g.in_tunnel(u)).size() >= 6, 15.0)
+	main.bridge.pace(1)
+	for on: bool in [false, true]:
+		g.land.solid = on
+		for l: int in [99, -2]:
+			g.show_level(l)
+			g.cam.jump(g.place(r.cell(1, 17), 8))
+			g.cam.goal_dist = 14
+			await wait(1.0)
+			await shot("rocks_tunnel_%d_%s" % [l, "solid" if on else "painted"])
+			g.cam.goal_dist = 6.5
+			g.cam.jump(g.place(r.cell(4, 17), 6))
+			await wait(1.0)
+			await shot("rocks_tunnel_near_%d_%s" % [l, "solid" if on else "painted"])
+
+
+# The formations and the button "Best merge", in the prepared world of the lesson "Soldiers".
+func run_army() -> void:
+	var r: Node = await prepared()
 	if r == null:
 		return
 	var g: Node = main.game

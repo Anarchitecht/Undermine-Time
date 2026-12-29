@@ -12,11 +12,12 @@
 | `spaces` | The tubes of a grown city cross free cells, and no structure reaches over its cells; every combining center has six spaces, three of them open before the research; pictures of the spaces around a combining center. `fit` checks the structures alone; with `TURNS=1` it prints the size at which each fits, for the table `LOT` in `godot/scripts/art.gd` |
 | `levels` | Two tunnels that cross under a city at the levels -2 and -5, dug by workers; people walk in them and the space around them is lit; the city above a cut is seen through; pictures from the surface, of three levels and of every style |
 | `army` | In the prepared world of the lesson "Soldiers": 9 soldiers take the formations L and cross after a right click, and "Best merge" joins soldiers against an enemy unit in sight |
+| `rocks` | In a prepared world: stone, metal ore and crystals on the surface, as a cliff, in a pit and around a tunnel, each painted and as solid shapes, for pictures |
 | `monument` | A time tower stands on 19 cells (`fit` checks that it stays on them at every stage) and is as high as the crystals in it demand; its ruins show crystals; pictures of the tower, of its ruins and of crystals in the ground |
 | `guide` | The arrival by glider with keys and a right click, the landing, and the steps shown to a new player |
 | `nature` | Every known tree and bush is drawn; pictures of a forest near and far, and of water |
 | `effects` | An explosion and its pieces, water, the three levels of graphics (uses the match of `bench`) |
-| `bench` | The time of a picture in four views of one saved match that stands still. The first start plays and keeps the match (`user://bench.match`); later starts measure it. Two versions are compared on the same machine, in turn, with nothing else running |
+| `bench` | The time of a picture in five views of one saved match that stands still, with stone, metal and crystals painted and as solid shapes. The first start plays and keeps the match (`user://bench.match`); later starts measure it. Two versions are compared on the same machine, in turn, with nothing else running |
 | `gallery` | Every structure, thing and figure in rows, building sites, damage, and 8 moments of every movement, for pictures; the number of triangles of each |
 | `person` | Nothing by itself: it carries out the steps that somebody writes into `steps.txt` in the folder while the program runs (keys, clicks, pictures, the words on the screen; the list is at the top of `godot/scripts/person.gd`), and answers in `done.txt`. For playing a whole match with nothing but what the screen shows |
 | `play` | Selection, build card, placing a tower, a tunnel, all windows, saving, a rewind |

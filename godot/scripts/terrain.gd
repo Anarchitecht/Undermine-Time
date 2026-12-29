@@ -3,6 +3,7 @@
 extends Node3D
 
 const Art := preload("res://scripts/art.gd")
+const Quality := preload("res://scripts/quality.gd")
 const PER_FRAME := 10
 
 # The levels that the view shows have changed.
@@ -31,6 +32,8 @@ var mask := 0x7FFF
 var plants: Array = []
 var plants_wait := {}
 var full := false
+# Stone, metal and crystals are solid shapes; the level "Fast" of the graphics paints them.
+var solid := Quality.level() > 0
 
 
 func _ready() -> void:
@@ -134,6 +137,7 @@ func light_rooms(people: PackedInt32Array, delta: float) -> void:
 
 # Rebuilds what changed, the chunks near the camera first.
 func refresh(eye: Vector3) -> void:
+	bridge.solid(solid)
 	for i: int in bridge.dirty():
 		if not waiting.has(i):
 			waiting.append(i)
