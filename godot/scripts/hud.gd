@@ -15,6 +15,7 @@ const Guide := preload("res://scripts/guide.gd")
 const Quality := preload("res://scripts/quality.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Chart := preload("res://scripts/chart.gd")
+const Tree_ := preload("res://scripts/tree.gd")
 
 const KEYS := [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_T, KEY_A, KEY_S, KEY_D, KEY_F, KEY_G, KEY_Z, KEY_X, KEY_C, KEY_V, KEY_B, KEY_Y, KEY_H, KEY_J, KEY_K, KEY_L]
 const WORKS := ["Building", "Digging", "Food", "Timber", "Stone", "Metal", "Time crystals"]
@@ -57,7 +58,7 @@ var chat_box := LineEdit.new()
 var banner := Label.new()
 var window: Control
 var window_name := ""
-var tech_buttons := {}
+var tree: Control              # the research tree, while its window is open
 var designer: Designer
 var page := "main"
 var inspected := 0
@@ -285,7 +286,7 @@ func lobby(_seats: Array) -> void:
 func techs_changed() -> void:
 	game.card_dirty = true
 	if window_name == "research":
-		_mark_techs()
+		tree.mark()
 
 
 func note(text: String) -> void:
@@ -466,7 +467,8 @@ func refresh(delta: float) -> void:
 		last_window = 0.0
 		match window_name:
 			"research":
-				_mark_techs()
+				tree.mark()
+				_shrink()
 			"trade":
 				_quote()
 
@@ -919,7 +921,7 @@ func _structure_card() -> void:
 						_put(4 + n, "Spy, %d crystals" % n, func() -> void: produce.call(2, n), "Cost: 100 food and %d time crystals, 40 s. Needs a time tower, from which the spy draws its crystals.\n1: cloaking, 2: phasing, 3: stasis bombs, 4: warp explosions (each with its research)." % n, tower)
 					_put(9, "Research", func() -> void: open("research"))
 				else:
-					_put(5, "Add university", func() -> void: game.act(R.Op.UPGRADE, [id]), "Cost: %s. Makes spies and allows more research at once." % R.cost_text(game.kinds[R.K.UNIVERSITY][1]), o[4] == 0)
+					_put(5, "Add university", func() -> void: game.act(R.Op.UPGRADE, [id]), "Cost: %s. It stands on top of this center, does all research from then on and trains spies. If the center falls, the university falls too." % R.cost_text(game.kinds[R.K.UNIVERSITY][1]), o[4] == 0)
 			R.K.GRANARY:
 				_put(0, "Farm +7 cells", func() -> void: game.act(R.Op.FARM, [id, 7, -1, 1]), "2 timber for each cell." + _need(R.T.STANDARD), game.has(R.T.STANDARD))
 				_put(1, "Farm −7 cells", func() -> void: game.act(R.Op.FARM, [id, -7, -1, 1]), "", o[15] > 0)
@@ -1213,7 +1215,7 @@ func _unit_text(id: int) -> String:
 
 func _structure_text(id: int) -> String:
 	var v: PackedInt32Array = game.blds[id].v
-	var t := "[b]%s[/b]  %s" % [game.kinds[v[0]][0].capitalize(), "" if v[1] == game.player else player_name(v[1])]
+	var t := "[b]%s[/b]  %s" % [game.kinds[v[0]][0].capitalize() + (" with University" if v[0] == R.K.COMBINING and v[15] == 1 else ""), "" if v[1] == game.player else player_name(v[1])]
 	if game.chosen_more.size() > 0:
 		t += "  and %d more" % game.chosen_more.size()
 	t += "   Hit points %d / %d" % [v[6], v[7]]
@@ -1351,24 +1353,19 @@ func _sure(text: String, act: Callable) -> void:
 
 
 func _research() -> void:
-	tech_buttons.clear()
-	var cols := []
-	var heads := ["Structures", "Farming", "Forestry", "Mining and water", "Spies"]
-	for b in 5:
-		var items: Array = [Look.label(heads[b], 16, Look.GOLD)]
-		var cells := GridContainer.new()
-		cells.columns = 2 if b == 0 else 1
-		for i in game.techs.size():
-			if game.techs[i][4] == b:
-				var x := Look.button(game.techs[i][0], _tech.bind(i), "", 14)
-				x.custom_minimum_size = Vector2(168, 34)
-				tech_buttons[i] = x
-				cells.add_child(x)
-		items.append(cells)
-		cols.append(Look.column(items))
-	_open("research", "Research", Look.column([Look.row(cols, 8),
-		Look.text("A click starts an item, with everything it needs before it. A second click stops it and returns its cost. Each city center researches 1 item until the first university stands; after that each university does.", 1000)]))
-	_mark_techs()
+	tree = Tree_.new(game, self)
+	tree.note.add_theme_font_size_override("font_size", 15)
+	tree.note.custom_minimum_size = Vector2(1000, 46)
+	_open("research", "Research", Look.column([tree, tree.note], 8))
+	window.resized.connect(_shrink)
+	_shrink()
+
+
+# With large text the tree would be larger than the screen: then the window is drawn smaller.
+func _shrink() -> void:
+	var space := root.size - Vector2(8, 8)
+	window.pivot_offset = window.size * 0.5
+	window.scale = Vector2.ONE * minf(1.0, minf(space.x / window.size.x, space.y / window.size.y))
 
 
 func _tech(i: int) -> void:
@@ -1393,32 +1390,6 @@ func _tech_state() -> Dictionary:
 	for j in me[i]:
 		out.queue[me[i + 1 + j]] = j + 1
 	return out
-
-
-func _mark_techs() -> void:
-	var s := _tech_state()
-	for i: int in tech_buttons:
-		var b: Button = tech_buttons[i]
-		var t: Array = game.techs[i]
-		var need := []
-		for p: int in t[5]:
-			if not game.has(p):
-				need.append(game.techs[p][0])
-		b.text = t[0]
-		var col := Look.INK
-		if game.has(i):
-			col = Look.GOOD
-			b.text += " √"
-		elif s.now.has(i):
-			col = Look.GOLD
-			b.text += "  %d %%" % s.now[i]
-		elif s.queue.has(i):
-			col = Color(0.65, 0.85, 1.0)
-			b.text += "  (%d.)" % s.queue[i]
-		elif not need.is_empty():
-			col = Color(0.55, 0.60, 0.67)
-		b.add_theme_color_override("font_color", col)
-		b.tooltip_text = "%s\nCost: %s, %d s%s" % [t[1], R.cost_text(t[2]), t[3], "\nNeeds: " + ", ".join(need) if not need.is_empty() else ""]
 
 
 func _trade() -> void:

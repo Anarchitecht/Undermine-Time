@@ -13,6 +13,7 @@
 | `levels` | Two tunnels that cross under a city at the levels -2 and -5, dug by workers; people walk in them and the space around them is lit; the city above a cut is seen through; pictures from the surface, of three levels and of every style |
 | `army` | In the prepared world of the lesson "Soldiers": 9 soldiers take the formations L and cross after a right click, and "Best merge" joins soldiers against an enemy unit in sight |
 | `rocks` | In a prepared world: stone, metal ore and crystals on the surface, as a cliff, in a pit and around a tunnel, each painted and as solid shapes, for pictures |
+| `research` | The research tree: every item has a place, a picture and what it needs before it; the line of text under the tree; a click that orders and a second that takes back; a university at work, and its look |
 | `monument` | A time tower stands on 19 cells (`fit` checks that it stays on them at every stage) and is as high as the crystals in it demand; its ruins show crystals; pictures of the tower, of its ruins and of crystals in the ground |
 | `guide` | The arrival by glider with keys and a right click, the landing, and the steps shown to a new player |
 | `nature` | Every known tree and bush is drawn; pictures of a forest near and far, and of water |

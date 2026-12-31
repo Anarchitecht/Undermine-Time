@@ -1885,6 +1885,87 @@ func prepared() -> Node:
 	return runner.call()
 
 
+# The research tree: its order on the page, what it says under the mouse, and its clicks.
+func run_research() -> void:
+	await begin(0, 40, 2)
+	var g: Node = main.game
+	var h: Node = main.hud
+	h.open("research")
+	await wait(1.0)
+	var t: Control = h.tree
+	whole("the research tree")
+	check(t.nodes.size() == g.techs.size(), "all %d items are in the tree" % g.techs.size())
+	var bad := []
+	for i: int in t.nodes:
+		var a: Rect2 = t.nodes[i].b.get_rect()
+		if a != t.rect(i):
+			bad.append("%s is as large as its text: %s" % [g.techs[i][0], a])
+		for j: int in t.nodes:
+			if j > i and a.intersects(t.rect(j)):
+				bad.append("%s lies on %s" % [g.techs[i][0], g.techs[j][0]])
+		if t.nodes[i].pic.texture == null:
+			bad.append("%s has no picture" % g.techs[i][0])
+		for p: int in g.techs[i][5]:
+			if p != R.T.COMBINING and signf(t.rect(i).get_center().x - t.size_of().get_center().x) * (t.rect(i).position.x - t.rect(p).position.x) < 100.0:
+				bad.append("%s does not lie behind %s" % [g.techs[i][0], g.techs[p][0]])
+	check(bad.is_empty(), "every item has its own place, a picture, and what it needs before it %s" % [bad])
+	await shot("research_new")
+	if t._sheet != null:
+		t._sheet.get_image().save_png(out + "/research_pictures.png")
+	var warp: Button = t.nodes[R.T.WARP].b
+	move_to(warp.get_global_rect().get_center())
+	await wait(0.4)
+	check(t.over == R.T.WARP and "Needs first: Stasis bombs" in t.note.text, "the line below tells what the item under the mouse needs")
+	check(t.missing(R.T.WARP).size() == 5, "5 items are missing for warp explosions")
+	await shot("research_mouse")
+	await mouse(warp.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+	var state := func() -> Dictionary: return main.hud._tech_state()
+	check(await until(func() -> bool: return state.call().queue.has(R.T.COMBINING) and state.call().queue.has(R.T.WARP), 10.0), "a click puts the item and all that it needs in order")
+	await wait(0.7)
+	await shot("research_order")
+	await mouse(warp.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+	check(await until(func() -> bool: return not state.call().queue.has(R.T.WARP), 10.0), "a second click takes the item out")
+	# A city with a university: what is known, in work and waiting; and the building itself.
+	h.leave.emit()
+	await wait(0.6)
+	var r: Node = await prepared()
+	if r == null:
+		return
+	g = main.game
+	h = main.hud
+	g.cam.edge = false
+	r.layer.visible = false
+	var spot: int = r.cell(0, 18)
+	r.add([r.Part.GROUND, spot, 7, 8])
+	r.add([r.Part.BUILD, 0, R.K.UNIVERSITY, spot, 0, 1, 0])
+	r.add([r.Part.STOCK, 0, 900, 900, 900, 900, 200])
+	r.add([r.Part.TECH, 0, R.T.COMBINING, R.T.TOWER, R.T.GRANARY, R.T.STANDARD])
+	await wait(1.5)
+	var id := -1
+	for b: int in g.own:
+		if g.blds.has(b) and g.blds[b].v[0] == R.K.COMBINING and g.blds[b].v[15] == 1:
+			id = b
+	check(id > 0, "a university stands")
+	if id < 0:
+		return
+	g.cam.jump(g.where(id))
+	g.cam.goal_dist = 13.0
+	g.choose([] as Array[int])
+	g.chosen = id
+	g.card_dirty = true
+	h.open("research")
+	h._tech(R.T.PHASING)
+	h._tech(R.T.WALL)
+	check(await until(func() -> bool: return state.call().now.has(R.T.CLOAKING), 10.0), "the first item is in work")
+	await wait(4.0)
+	check(h.tree.nodes[R.T.CLOAKING].bar.size.x > 0.0, "a bar shows the progress")
+	check(h.tree.who.text == "In the university", "the window tells who does the research")
+	await shot("research_city")
+	h.close()
+	await wait(0.5)
+	await shot("university")
+
+
 # Stone, metal and crystals on the surface, as a cliff and in a pit, painted and as solid shapes.
 func run_rocks() -> void:
 	var r: Node = await prepared()
